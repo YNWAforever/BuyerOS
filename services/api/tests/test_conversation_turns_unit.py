@@ -273,7 +273,7 @@ def test_registered_tables_match_the_readiness_contract():
     from buyeros_api.db.base import Base
     from buyeros_api.services.schema_readiness import sales_requirements
     required = sales_requirements()
-    assert required['compatible_heads'] == ['0072_turn_event_boundaries','0073_commercial_records','0074_market_plans','0075_plan_accounts']
+    assert required['compatible_heads'] == ['0072_turn_event_boundaries','0073_commercial_records','0074_market_plans','0075_plan_accounts','0076_accepted_deals']
     for name in ('conversation_turns', 'conversation_turn_proposals',
                  'conversation_turn_decisions', 'conversation_thread_messages',
                  'conversation_turn_events', 'conversation_turn_reconciliations',

@@ -71,12 +71,10 @@ function Qualification({plan,locale,t}:{plan:Plan;locale:string;t:Translate}){
   const date=new Intl.DateTimeFormat(locale,{dateStyle:'medium'});
   if(error)return <ReadFailure error={error} retry={()=>reload()} t={t}/>;
   if(!page)return <p role="status">{t('Loading qualification…')}</p>;
-  const measures={accounts_assessed:'Accounts assessed',deals_accepted:'Deals accepted',paid_trials:'Paid trials'} as const;
   return <>
     <dl className="grid two-col">
       <div><dt>{t('Accounts assessed')}</dt><dd>{page.accounts_assessed.toLocaleString(locale)} / {page.total.toLocaleString(locale)}</dd></div>
-      {plan.target_measure!=='accounts_assessed'&&<div><dt>{t(measures[plan.target_measure])}</dt>
-        <dd>{t(plan.target_measure==='deals_accepted'?'Requires accepted sales handoffs':'Requires payment evidence')}</dd></div>}
+      {plan.target_measure==='paid_trials'&&<div><dt>{t('Paid trials')}</dt><dd>{t('Requires payment evidence')}</dd></div>}
     </dl>
     <p>{t('The assessment count includes accepted or rejected reviews of the latest assessment for this plan’s profile.')}</p>
     {!page.items.length&&<p>{t('No participating accounts to assess.')}</p>}

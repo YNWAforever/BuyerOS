@@ -3,7 +3,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 TrimmedText = Annotated[str, StringConstraints(strip_whitespace=True)]
 OpportunityStage = Literal['discovery', 'qualified', 'proposal', 'negotiation', 'won', 'lost']
@@ -191,3 +191,41 @@ class PlanOutcomePage(BaseModel):
     offset: int
     limit: int
     total: int
+
+
+class DealProposalInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    account_id: UUID
+    opportunity_id: UUID
+    opportunity_version: int = Field(strict=True, ge=1, le=2_147_483_647)
+    action: Literal['accept', 'withdraw']
+    supersedes_id: UUID | None = None
+    accepting_person: TrimmedText = Field(min_length=1, max_length=200, pattern=r'^[^\x00]*$')
+    occurred_at: AwareDatetime
+    source_reference: TrimmedText = Field(min_length=3, max_length=1000, pattern=r'^[^\x00]*$')
+    reason: TrimmedText = Field(min_length=3, max_length=1000, pattern=r'^[^\x00]*$')
+
+
+class DealDecisionInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    approved: bool = Field(strict=True)
+    reason: TrimmedText = Field(min_length=3, max_length=1000, pattern=r'^[^\x00]*$')
+
+
+class DealProposalView(DealProposalInput):
+    id: UUID
+    plan_id: UUID
+    opportunity_name: str
+    status: Literal['pending', 'accepted', 'withdrawn', 'superseded', 'rejected']
+    proposed_at: datetime
+    reviewed_at: datetime | None
+    review_reason: str | None
+    can_review: bool
+
+
+class DealProposalPage(BaseModel):
+    items: list[DealProposalView]
+    offset: int
+    limit: int
+    total: int
+    deals_accepted: int

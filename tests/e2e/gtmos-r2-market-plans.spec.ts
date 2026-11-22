@@ -121,8 +121,9 @@ test('one reviewed account can participate in two plans independently',async({pa
   const direct=await createPlan('Direct wholesale trial','direct');
   const distributor=await createPlan('Distributor trial','distributor');
   const imports=`${workspaceApi}/projects/${project}/buyer-imports`;
+  const eastDomain=`east-${project}.example.test`,westDomain=`west-${project}.example.test`;
   const previewResponse=await request.post(`${imports}/preview`,{headers:write('access'),multipart:{file:{
-    name:'wholesalers.csv',mimeType:'text/csv',buffer:Buffer.from('Company,Website\nHarbour Foods,https://east.example.test\nHarbour Foods,https://west.example.test\n'),
+    name:'wholesalers.csv',mimeType:'text/csv',buffer:Buffer.from(`Company,Website\nHarbour Foods,https://${eastDomain}\nHarbour Foods,https://${westDomain}\n`),
   }}});
   expect(previewResponse.status(),await previewResponse.text()).toBe(201);
   const {data:preview}=await previewResponse.json();
@@ -138,8 +139,8 @@ test('one reviewed account can participate in two plans independently',async({pa
     expect(response.status(),await response.text()).toBe(201);
     accounts.push((await response.json()).data);
   }
-  const east=accounts.find(account=>account.domain==='east.example.test');
-  const west=accounts.find(account=>account.domain==='west.example.test');
+  const east=accounts.find(account=>account.domain===eastDomain);
+  const west=accounts.find(account=>account.domain===westDomain);
   expect(east?.id).toBeTruthy();
   expect(west?.id).toBeTruthy();
   expect(east.id).not.toBe(west.id);
@@ -165,7 +166,37 @@ test('one reviewed account can participate in two plans independently',async({pa
   await page.goto(entry(distributor));
   await expect(panel.getByText('No accounts are linked to this plan.',{exact:true})).toBeVisible();
   await addEast();
+  const opportunityResponse=await request.post(`${path}/accounts/${east.id}/opportunities`,{
+    headers:write('access'),data:{name:'Wholesale trial handoff',offer:'First 100 cartons',stage:'qualified',
+      currency:'USD',next_action:'Confirm first shipment',owner_membership_id:owner},
+  });
+  expect(opportunityResponse.status(),await opportunityResponse.text()).toBe(201);
+  const {data:opportunity}=await opportunityResponse.json();
+  const dealPanel=page.getByRole('region',{name:'Accepted deals',exact:true});
+  await dealPanel.getByRole('button',{name:'Propose accepted handoff',exact:true}).click();
+  const proposed=dealPanel.getByRole('form',{name:'Propose accepted handoff',exact:true});
+  await proposed.getByRole('combobox',{name:'Commercial account',exact:true}).selectOption(east.id);
+  await proposed.getByRole('combobox',{name:'Opportunity',exact:true}).selectOption(opportunity.id);
+  await proposed.getByLabel('Accepting person',{exact:true}).fill('Regional sales owner');
+  await proposed.getByLabel('Handoff time in your time zone',{exact:true}).fill('2026-01-10T14:30');
+  await proposed.getByLabel('Source reference',{exact:true}).fill('https://source.example.test/handoff/44');
+  await proposed.getByLabel('Reason',{exact:true}).fill('Sales accepted the wholesale trial.');
+  await proposed.getByRole('button',{name:'Save handoff',exact:true}).click();
+  await expect(dealPanel.getByText('Awaiting handoff review · Opportunity revision 1',{exact:true})).toBeVisible();
+  const reviewContext=await browser.newContext({baseURL,viewport:{width:390,height:844}});
+  try{
+    const reviewer=await reviewContext.newPage();
+    await signInWorkbench(reviewer,false,'reviewer',entry(distributor));
+    const ledger=reviewer.getByRole('region',{name:'Accepted deals',exact:true});
+    await ledger.getByRole('button',{name:'Review handoff',exact:true}).click();
+    const decision=ledger.getByRole('form',{name:'Review handoff',exact:true});
+    await decision.getByLabel('Reason',{exact:true}).fill('Verified the accepting person and attached source.');
+    await decision.getByRole('button',{name:'Save handoff',exact:true}).click();
+    await expect(ledger.getByText('Accepted handoff · Opportunity revision 1',{exact:true})).toBeVisible();
+    await expect(ledger.getByText('1',{exact:true})).toBeVisible();
+  }finally{await reviewContext.close();}
   await page.goto(entry(direct));
+  await expect(dealPanel.getByText('No handoff proposals yet.',{exact:true})).toBeVisible();
   await eastCard.getByRole('button',{name:'Remove from plan',exact:true}).click();
   await expect(panel.getByText('Account removed from this plan.',{exact:true})).toBeVisible();
   await expect(panel.getByText('No accounts are linked to this plan.',{exact:true})).toBeVisible();
@@ -184,7 +215,9 @@ test('one reviewed account can participate in two plans independently',async({pa
   const westEvent=await request.post(outcomes,{headers:write('access'),data:{buyer_id:west.buyer_id,
     occurred_at,stage:'reply',source:'manual',notes:'West distributor activity.'}});
   expect(westEvent.status(),await westEvent.text()).toBe(201);
-  await page.getByRole('region',{name:'Plan progress',exact:true}).getByRole('button',{name:'Project outcomes',exact:true}).click();
+  const directProgress=page.getByRole('region',{name:'Plan progress',exact:true});
+  await expect(directProgress).toHaveCount(1);
+  await directProgress.getByRole('button',{name:'Project outcomes',exact:true}).click();
   await expect(page.getByText('No project outcomes for these accounts.',{exact:true})).toBeVisible();
 
   const viewer=await browser.newContext({baseURL,viewport:{width:390,height:844}});

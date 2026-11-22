@@ -148,5 +148,5 @@ def test_migration_preserves_existing_runtime_fences_and_refuses_to_abandon_data
         with pytest.raises(RuntimeError, match='Preserve populated commercial'):
             command.downgrade(cfg, '0072_turn_event_boundaries')
     with psycopg.connect(dsn) as conn:
-        assert conn.execute('SELECT version_num FROM alembic_version').fetchone() == ('0075_plan_accounts',)
+        assert conn.execute('SELECT version_num FROM alembic_version').fetchone() == ('0076_accepted_deals',)
         assert conn.execute('SELECT count(*) FROM commercial_prospect_links').fetchone() == (1,)

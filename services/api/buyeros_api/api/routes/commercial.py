@@ -4,11 +4,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
-from ...services import commercial_service as commercial, market_plan_progress as progress
+from ...services import accepted_deals as deals, commercial_service as commercial, market_plan_progress as progress
 from ...services import market_plan_service as plans, plan_account_service as participation
 from ..auth import Principal, get_principal
 from ..commercial_schemas import (
-    CommercialAccountPage, CommercialAccountView, MarketPlanCreate, MarketPlanInput, MarketPlanPage, MarketPlanView,
+    CommercialAccountPage, CommercialAccountView, DealDecisionInput, DealProposalInput, DealProposalPage, DealProposalView,
+    MarketPlanCreate, MarketPlanInput, MarketPlanPage, MarketPlanView,
     OpportunityInput, OpportunityPage, OpportunityView, PlanAccountInput, PlanAccountMembership, PlanAccountPage,
     PlanEvidencePage, PlanOutcomePage, PlanQualificationPage, ProspectLinkInput,
 )
@@ -240,4 +241,55 @@ async def list_market_plan_outcomes(workspace_id: UUID, project_id: UUID, plan_i
     async with tenant_scoped(workspace_id) as session:
         await authorize(session, principal, workspace_id, project_id, 'listMarketPlanOutcomes')
         data = await progress.list_plan_outcomes(session, workspace_id, project_id, plan_id, offset, limit)
+    return envelope(data, request.state.request_id)
+
+
+@router.get(PLAN + '/accepted-deals', operation_id='listPlanAcceptedDeals', response_model=LeadEnvelope[DealProposalPage])
+async def list_accepted_deals(workspace_id: UUID, project_id: UUID, plan_id: UUID, request: Request,
+                              principal: Principal = Depends(get_principal),
+                              offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
+    async with tenant_scoped(workspace_id) as session:
+        member = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        if not permission_for_roles(member['roles'], 'listPlanAcceptedDeals'):
+            raise ApiError(403, 'PERMISSION_DENIED', 'insufficient role')
+        status = await commercial.require_project(session, workspace_id, project_id)
+        data = await deals.list_deals(session, workspace_id, project_id, plan_id, member['user_id'],
+            status == 'active' and permission_for_roles(member['roles'], 'reviewPlanAcceptedDeal'), offset, limit)
+    return envelope(data, request.state.request_id)
+
+
+@router.post(PLAN + '/accepted-deals', operation_id='proposePlanAcceptedDeal', status_code=201,
+             response_model=LeadEnvelope[DealProposalView])
+async def propose_deal(workspace_id: UUID, project_id: UUID, plan_id: UUID, payload: DealProposalInput, request: Request,
+                       principal: Principal = Depends(get_principal), idempotency_key: str = Header(alias='Idempotency-Key')):
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'proposePlanAcceptedDeal', write=True)
+        record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='proposePlanAcceptedDeal', key=idempotency_key, body=payload.model_dump(mode='json'),
+            target={'project_id': str(project_id), 'plan_id': str(plan_id)})
+        if record.replay:
+            data = record.response['data']
+        else:
+            result = await deals.propose(session, workspace_id, project_id, plan_id, actor, payload)
+            data = DealProposalView.model_validate(result).model_dump(mode='json')
+            complete_idempotency(record, data['id'], response={'http_status': 201, 'data': data})
+    return envelope(data, request.state.request_id)
+
+
+@router.post(PLAN + '/accepted-deals/{proposal_id}/decision', operation_id='reviewPlanAcceptedDeal', status_code=201,
+             response_model=LeadEnvelope[DealProposalView])
+async def review_deal(workspace_id: UUID, project_id: UUID, plan_id: UUID, proposal_id: UUID, payload: DealDecisionInput,
+                      request: Request, principal: Principal = Depends(get_principal),
+                      idempotency_key: str = Header(alias='Idempotency-Key')):
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'reviewPlanAcceptedDeal', write=True)
+        record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='reviewPlanAcceptedDeal', key=idempotency_key, body=payload.model_dump(mode='json'),
+            target={'project_id': str(project_id), 'plan_id': str(plan_id), 'proposal_id': str(proposal_id)})
+        if record.replay:
+            data = record.response['data']
+        else:
+            result = await deals.decide(session, workspace_id, project_id, plan_id, proposal_id, actor, payload)
+            data = DealProposalView.model_validate(result).model_dump(mode='json')
+            complete_idempotency(record, data['id'], response={'http_status': 201, 'data': data})
     return envelope(data, request.state.request_id)

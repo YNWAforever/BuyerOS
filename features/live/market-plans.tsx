@@ -10,6 +10,7 @@ import {LeadLink} from './lead-workflow/link';
 import {useOwnerDirectory} from './lead-workflow/owner-directory';
 import {MarketPlanAccounts} from './market-plan-accounts';
 import {MarketPlanProgress} from './market-plan-progress';
+import {AcceptedDeals} from './accepted-deals';
 
 type Plan=components['schemas']['MarketPlanView'];
 type PlanPage=components['schemas']['MarketPlanPage'];
@@ -71,7 +72,9 @@ export function LiveMarketPlans({planId,canEdit,ownMembershipId,locale,t,onNavig
           {(!basis||basis.profile_id!==plan.profile_id)&&<p role="status">{t('This plan keeps its original reviewed offer.')}</p>}
         </section>
         <MarketPlanAccounts key={plan.id} planId={plan.id} canEdit={canEdit} t={t} onChanged={()=>setProgressRevision(value=>value+1)}/>
-        <MarketPlanProgress key={`${plan.id}:${progressRevision}`} plan={plan} locale={locale} t={t}/>
+        <MarketPlanProgress key={`progress:${plan.id}:${progressRevision}`} plan={plan} locale={locale} t={t}/>
+        <AcceptedDeals key={`deals:${plan.id}:${progressRevision}`} planId={plan.id} canPropose={canEdit} locale={locale} t={t}
+          target={plan.target_measure==='deals_accepted'?plan.target_count:undefined}/>
         </>:planId?
         <p role="status">{t('This market plan is unavailable in the selected project.')}</p>:
         <section className="panel" aria-label={t('Market plans')}>

@@ -1,8 +1,8 @@
 """Local commercial identity and work, separate from qualification history."""
 import uuid
-from datetime import date
+from datetime import date, datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, CheckConstraint, Date, DateTime, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -53,6 +53,7 @@ class CommercialOpportunity(Base, TenantMixin):
     __tablename__ = 'commercial_opportunities'
     __table_args__ = (
         UniqueConstraint('workspace_id', 'id'),
+        UniqueConstraint('workspace_id', 'project_id', 'account_id', 'id', name='uq_opportunity_project_account_id'),
         ForeignKeyConstraint(['workspace_id'], ['workspaces.id']),
         ForeignKeyConstraint(['workspace_id', 'project_id', 'account_id'],
                              ['commercial_prospect_links.workspace_id', 'commercial_prospect_links.project_id',
@@ -129,3 +130,50 @@ class CommercialPlanAccount(Base, TenantMixin):
     account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     active: Mapped[bool] = mapped_column(nullable=False, server_default='true')
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')
+
+
+class CommercialDealProposal(Base, TenantMixin):
+    __tablename__ = 'commercial_deal_proposals'
+    __table_args__ = (
+        UniqueConstraint('workspace_id', 'id'),
+        UniqueConstraint('workspace_id', 'project_id', 'account_id', 'opportunity_id', 'id'),
+        ForeignKeyConstraint(['workspace_id'], ['workspaces.id']),
+        ForeignKeyConstraint(['workspace_id', 'project_id', 'plan_id', 'account_id'], [
+            'commercial_plan_accounts.workspace_id', 'commercial_plan_accounts.project_id',
+            'commercial_plan_accounts.plan_id', 'commercial_plan_accounts.account_id']),
+        ForeignKeyConstraint(['workspace_id', 'project_id', 'account_id', 'opportunity_id'], [
+            'commercial_opportunities.workspace_id', 'commercial_opportunities.project_id',
+            'commercial_opportunities.account_id', 'commercial_opportunities.id']),
+        ForeignKeyConstraint(['workspace_id', 'project_id', 'account_id', 'opportunity_id', 'supersedes_id'], [
+            'commercial_deal_proposals.workspace_id', 'commercial_deal_proposals.project_id',
+            'commercial_deal_proposals.account_id', 'commercial_deal_proposals.opportunity_id', 'commercial_deal_proposals.id']),
+        ForeignKeyConstraint(['proposed_by'], ['users.id']),
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    plan_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    opportunity_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    opportunity_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    opportunity_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    supersedes_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    action: Mapped[str] = mapped_column(String(12), nullable=False)
+    accepting_person: Mapped[str] = mapped_column(String(200), nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    source_reference: Mapped[str] = mapped_column(String(1000), nullable=False)
+    reason: Mapped[str] = mapped_column(String(1000), nullable=False)
+    proposed_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+
+
+class CommercialDealDecision(Base, TenantMixin):
+    __tablename__ = 'commercial_deal_decisions'
+    __table_args__ = (
+        UniqueConstraint('workspace_id', 'proposal_id'),
+        ForeignKeyConstraint(['workspace_id'], ['workspaces.id']),
+        ForeignKeyConstraint(['workspace_id', 'proposal_id'],
+                             ['commercial_deal_proposals.workspace_id', 'commercial_deal_proposals.id']),
+        ForeignKeyConstraint(['reviewed_by'], ['users.id']),
+    )
+    proposal_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    approved: Mapped[bool] = mapped_column(nullable=False)
+    reviewed_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    reason: Mapped[str] = mapped_column(String(1000), nullable=False)

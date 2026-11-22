@@ -23,6 +23,7 @@ async def require_project(session, workspace_id, project_id, *, write=False):
         raise ApiError(404, 'NOT_FOUND', 'project not found')
     if write and status != 'active':
         raise ApiError(409, 'INVALID_STATE', 'project is archived')
+    return status
 
 
 def project_links(workspace_id, project_id):

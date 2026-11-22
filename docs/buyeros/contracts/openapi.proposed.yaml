@@ -12000,6 +12000,243 @@ paths:
         version.
       x-cost: none
       x-idempotency: Read-only.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accepted-deals:
+    get:
+      tags:
+      - commercial
+      summary: List Accepted Deals
+      operationId: listPlanAcceptedDeals
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_DealProposalPage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - viewer
+      - operator
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Exact project and market plan. Proposal and decision reference a scoped opportunity.
+      x-policy: Reviewed local sales acceptance.
+      x-cost: none
+      x-idempotency: Read-only.
+    post:
+      tags:
+      - commercial
+      summary: Propose Deal
+      operationId: proposePlanAcceptedDeal
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DealProposalInput'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_DealProposalView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - operator
+      - workspace_admin
+      x-tenant-authorization: Exact project and market plan. Proposal and decision reference a scoped opportunity.
+      x-policy: Reviewed local sales acceptance.
+      x-cost: none
+      x-idempotency: Replay returns the original proposal or review.
+  ? /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accepted-deals/{proposal_id}/decision
+  : post:
+      tags:
+      - commercial
+      summary: Review Deal
+      operationId: reviewPlanAcceptedDeal
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Proposal Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DealDecisionInput'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_DealProposalView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Exact project and market plan. Proposal and decision reference a scoped opportunity.
+      x-policy: Reviewed local sales acceptance.
+      x-cost: none
+      x-idempotency: Replay returns the original proposal or review.
 components:
   securitySchemes:
     BearerAuth:
@@ -12074,6 +12311,254 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
   schemas:
+    LeadEnvelope_DealProposalPage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/DealProposalPage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[DealProposalPage]
+    DealProposalPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/DealProposalView'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+        deals_accepted:
+          type: integer
+          title: Deals Accepted
+      type: object
+      required:
+      - items
+      - offset
+      - limit
+      - total
+      - deals_accepted
+      title: DealProposalPage
+    DealProposalView:
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          title: Account Id
+        opportunity_id:
+          type: string
+          format: uuid
+          title: Opportunity Id
+        opportunity_version:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Opportunity Version
+        action:
+          type: string
+          enum:
+          - accept
+          - withdraw
+          title: Action
+        supersedes_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supersedes Id
+        accepting_person:
+          type: string
+          maxLength: 200
+          minLength: 1
+          pattern: ^[^\x00]*$
+          title: Accepting Person
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+        source_reference:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          pattern: ^[^\x00]*$
+          title: Source Reference
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          pattern: ^[^\x00]*$
+          title: Reason
+        id:
+          type: string
+          format: uuid
+          title: Id
+        plan_id:
+          type: string
+          format: uuid
+          title: Plan Id
+        opportunity_name:
+          type: string
+          title: Opportunity Name
+        status:
+          type: string
+          enum:
+          - pending
+          - accepted
+          - withdrawn
+          - superseded
+          - rejected
+          title: Status
+        proposed_at:
+          type: string
+          format: date-time
+          title: Proposed At
+        reviewed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Reviewed At
+        review_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Review Reason
+        can_review:
+          type: boolean
+          title: Can Review
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - opportunity_id
+      - opportunity_version
+      - action
+      - accepting_person
+      - occurred_at
+      - source_reference
+      - reason
+      - id
+      - plan_id
+      - opportunity_name
+      - status
+      - proposed_at
+      - reviewed_at
+      - review_reason
+      - can_review
+      title: DealProposalView
+    DealProposalInput:
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          title: Account Id
+        opportunity_id:
+          type: string
+          format: uuid
+          title: Opportunity Id
+        opportunity_version:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Opportunity Version
+        action:
+          type: string
+          enum:
+          - accept
+          - withdraw
+          title: Action
+        supersedes_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supersedes Id
+        accepting_person:
+          type: string
+          maxLength: 200
+          minLength: 1
+          pattern: ^[^\x00]*$
+          title: Accepting Person
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+        source_reference:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          pattern: ^[^\x00]*$
+          title: Source Reference
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          pattern: ^[^\x00]*$
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - opportunity_id
+      - opportunity_version
+      - action
+      - accepting_person
+      - occurred_at
+      - source_reference
+      - reason
+      title: DealProposalInput
+    LeadEnvelope_DealProposalView_:
+      properties:
+        data:
+          $ref: '#/components/schemas/DealProposalView'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[DealProposalView]
+    DealDecisionInput:
+      properties:
+        approved:
+          type: boolean
+          title: Approved
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          pattern: ^[^\x00]*$
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - approved
+      - reason
+      title: DealDecisionInput
     LeadEnvelope_PlanQualificationPage_:
       properties:
         data:
