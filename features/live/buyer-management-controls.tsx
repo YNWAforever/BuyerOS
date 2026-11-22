@@ -115,7 +115,7 @@ export function LiveBuyerManagementControls({query,onApplyQuery,selection,canMan
   }
   const listReady=lists.some(item=>item.id===listId);
   const presetReady=presets.some(item=>item.id===presetId);
-  return <section className="panel" aria-label={t('Buyer lists and saved filters')}>
+  return <section className="panel live-buyer-management" aria-label={t('Buyer lists and saved filters')}>
     <h3>{t('Lists and saved filters')}</h3>
     {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
     <div className="inline"><label>{t('Buyer list')} <select aria-label={t('Buyer list')} value={listId} onChange={event=>setListId(event.target.value)}><option value="">{t('Choose list')}</option>{lists.map(item=><option value={item.id} key={item.id}>{item.name} ({item.member_count})</option>)}</select></label>

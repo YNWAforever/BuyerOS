@@ -77,6 +77,24 @@ def test_missing_name_duplicate_headers_and_ragged_csv_do_not_silently_shift_val
     assert row["errors"]
 
 
+def test_buyer_csv_exports_accept_company_fields_and_exclude_contact_exports():
+    from buyeros_api.services.csv_export import to_csv
+    from buyeros_api.services.export_service import BUYER_COLUMNS, CONTACT_COLUMNS
+
+    record = {"display_name": "Atlas Trading", "domain": "atlas.example", "contact_value": "buyer@example.test"}
+    exported = to_csv([record], list(BUYER_COLUMNS), "live").encode()
+    row = parse(exported)["rows"][0]
+    assert (row["name"], row["normalized_domain"], row["errors"]) == ("Atlas Trading", "atlas.example", [])
+    contact_export = to_csv([record], list(CONTACT_COLUMNS), "live").encode()
+    with pytest.raises(ValueError, match="Choose a company-only BuyerOS export for import"):
+        parse(contact_export)
+
+
+def test_csv_validation_reports_the_physical_line_after_a_multiline_cell():
+    with pytest.raises(ValueError, match="row 4 has a different number of columns"):
+        parse(b'Company,Notes\nAtlas,"First line\nsecond line"\nShort row\n')
+
+
 def test_formula_cells_are_reported_as_invalid_without_using_cached_values():
     content = workbook([(1, ["Company", "Website"]), (2, ["Buyer", "https://example.com"])], formulas={"B2": 'HYPERLINK("https://evil.example","https://example.com")'})
     row = parse(content, "buyers.xlsx")["rows"][0]

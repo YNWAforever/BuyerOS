@@ -28,6 +28,8 @@ def _key(value):
     return re.sub(r"[^\w]", "", unicodedata.normalize("NFKC", value).casefold())
 
 
+_BUYER_EXPORT_HEADERS = {"buyer_id", "company_id", "display_name", "domain", "evidence_refs", "data_mode"}
+
 _ALIASES = {
     "name": {"company", "companyname", "companytradingname", "tradingname", "buyer", "buyername", "name", "公司", "公司名稱"},
     "website": {"website", "websiteurl", "url", "domain", "公司網站"},
@@ -196,14 +198,17 @@ def parse_buyer_file(content: bytes, filename: str) -> dict:
             decoded = content.decode("utf-8-sig")
             rows = []
             source_chars = 0
-            for index, values in enumerate(csv.reader(io.StringIO(decoded), strict=True), 1):
+            reader = csv.reader(io.StringIO(decoded), strict=True)
+            row_number = 1
+            for values in reader:
                 if any(values):
                     source_chars += sum(len(value) for value in values)
                     if source_chars > MAX_SOURCE_CHARS:
                         raise ValueError("CSV source text exceeds 2000000 characters")
-                    rows.append((index, values, set()))
+                    rows.append((row_number, values, set()))
                 if len(rows) > MAX_ROWS + 20:
                     raise ValueError("CSV exceeds 500 buyer rows")
+                row_number = reader.line_num + 1
         except (UnicodeError, csv.Error) as exc:
             raise ValueError("CSV must be valid UTF-8 with consistent quoting") from exc
         sheet, epoch = "CSV", None
@@ -211,9 +216,15 @@ def parse_buyer_file(content: bytes, filename: str) -> dict:
         rows, sheet, epoch = _xlsx(content)
     else:
         raise ValueError("only UTF-8 CSV and XLSX files are supported")
-    header_index = next((index for index, (_, values, _) in enumerate(rows[:20]) if any(_key(value) in _ALIASES["name"] for value in values)), None)
-    if header_index is None:
+    for header_index, (_, values, _) in enumerate(rows[:20]):
+        header_keys = {_key(value) for value in values}
+        buyer_export = sheet == "CSV" and _BUYER_EXPORT_HEADERS <= header_keys
+        if buyer_export or header_keys & _ALIASES["name"]:
+            break
+    else:
         raise ValueError("a Company or Company / trading name header is required")
+    if buyer_export and header_keys & {"contact_id", "contact_value"}:
+        raise ValueError("Choose a company-only BuyerOS export for import")
     headers = [value.strip() for value in rows[header_index][1]]
     while headers and not headers[-1]:
         headers.pop()
@@ -221,6 +232,8 @@ def parse_buyer_file(content: bytes, filename: str) -> dict:
         raise ValueError("headers must be unique, nonempty and at most 64 columns")
     aliases = {}
     for field, variants in _ALIASES.items():
+        if field == "name" and buyer_export:
+            variants = variants | {"display_name"}
         matches = [header for header in headers if _key(header) in variants]
         if len(matches) > 1:
             raise ValueError(f"ambiguous {field} headers")

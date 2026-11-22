@@ -47,26 +47,39 @@ async def _matching_companies(session, workspace_id, project_id, rows):
 
 
 def _classify(rows, known):
-    classified, seen = [], {}
-    companies = {"company:" + str(company.id): (company, buyer_id)
-                 for matches in known.values() for company, buyer_id in matches}
+    classified = []
+    by_key = {key: {str(company.id) for company, _ in matches} for key, matches in known.items()}
+    buyer_ids = {str(company.id): buyer_id for matches in known.values() for company, buyer_id in matches}
+    domain_by_identity = {identity: key.removeprefix("domain:")
+                          for key, identities in by_key.items() if key.startswith("domain:")
+                          for identity in identities}
     for index, source in enumerate(rows):
         row = dict(source)
-        keys = identity_keys(row["name"], row["normalized_domain"])
-        matches = {"company:" + str(company.id) for key in keys for company, _ in known.get(key, [])}
-        identities = matches | {identity for key in keys for identity in seen.get(key, set())}
+        domain = row["normalized_domain"]
+        keys = identity_keys(row["name"], domain)
+        names = by_key.get(keys[-1], set())
+        domains = by_key.get(keys[0], set()) if domain else set()
+        if domain and (not domains or names & domains):
+            # A different known domain can distinguish namesakes. Keep conflicts
+            # when the name and supplied domain point to disjoint existing records.
+            names = {identity for identity in names if domain_by_identity.get(identity) in (None, domain)}
+        identities = domains | names
         identity = next(iter(identities)) if len(identities) == 1 else None
-        duplicate = companies[identity][1] if identity in companies else None
+        duplicate = buyer_ids.get(identity)
         if not row["errors"]:
             if len(identities) > 1:
                 row["errors"] = ["Name and domain identify different or ambiguous companies; manual identity mapping is required"]
-            elif identity in companies and duplicate is None:
+            elif identity in buyer_ids and duplicate is None:
                 row["errors"] = ["A company outside this project has a similar name or domain; manual identity mapping is required"]
         row["duplicate_buyer_id"] = str(duplicate) if duplicate and not row["errors"] else None
         row["status"] = "invalid" if row["errors"] else "duplicate" if identities else "ready"
         if not row["errors"]:
+            if identity is None:
+                identity = f"row:{index}"
+                if domain:
+                    domain_by_identity[identity] = domain
             for key in keys:
-                seen.setdefault(key, set()).add(identity or f"row:{index}")
+                by_key.setdefault(key, set()).add(identity)
         classified.append(row)
     return classified
 

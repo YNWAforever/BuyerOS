@@ -29,7 +29,7 @@ test('private attachments become ready and the complete profile saves with sched
   await page.getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('button',{name:'Save profile',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Profile version 1 · saved',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Edit offer',exact:true}).click();
+  await page.getByRole('button',{name:'Offer & ideal customer profile',exact:true}).click();
   await page.getByLabel('Offer file',{exact:true}).setInputFiles({name:'source.txt',mimeType:'text/plain',buffer:Buffer.from('Product: Proposed rice supply\nValue proposition: Trial proposal awaiting product approval.\n')});
   await page.getByRole('button',{name:'Upload document',exact:true}).click();
   await expect(page.getByText('source.txt',{exact:true})).toBeVisible();
@@ -42,13 +42,17 @@ test('private attachments become ready and the complete profile saves with sched
   await page.getByRole('button',{name:'Save profile',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Profile version 2 · saved',exact:true})).toBeVisible();
   await expect(page.getByText('Sources: —',{exact:true})).toHaveCount(0);
-  await page.getByRole('button',{name:'Edit offer',exact:true}).click();
+  await page.getByRole('button',{name:'Offer & ideal customer profile',exact:true}).click();
   await expect(page.getByText('source.txt',{exact:true})).toBeVisible();
   await expect(page.getByRole('checkbox',{name:'Use in profile',exact:true})).toBeChecked();
   await page.screenshot({path:'test-results/private-attachment-profile-readback.png',fullPage:true});
 });
 test('CSV preview, lost-response recovery, provenance and duplicate reimport use the real database',async({page})=>{
   test.setTimeout(120_000);await signIn(page);
+  const longList=`Mobile import fixture for purchasing records ${crypto.randomUUID()}`;
+  await page.getByRole('textbox',{name:'List name',exact:true}).fill(longList);
+  await page.getByRole('button',{name:'Create list',exact:true}).click();
+  await expect(page.getByRole('combobox',{name:'Buyer list',exact:true}).locator('option').filter({hasText:longList})).toHaveCount(1);
   const paidRequests:string[]=[];page.on('request',request=>{if(request.method()==='POST'&&/\/(?:research-runs|draft-generations|send|quotes)(?:\?|$)/.test(request.url()))paidRequests.push(request.url());});
   await page.getByText('Import buyers from Excel or CSV',{exact:true}).click();
   const invalid='Company,Website\n,https://bad-import.example.test\n';
@@ -63,7 +67,7 @@ test('CSV preview, lost-response recovery, provenance and duplicate reimport use
   await page.getByRole('button',{name:'Preview import',exact:true}).click();
   await expect(page.getByText(/Ready to import: 2.*Duplicates skipped: 1/)).toBeVisible();
   await page.setViewportSize({width:390,height:844});
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.getByRole('checkbox',{name:'I checked these source rows and want to add the eligible candidates as unreviewed buyers.'}).check();
   // Commit the real API request once, then lose only the browser response.
   await page.route('**/buyer-imports/*/confirm',async route=>{const response=await route.fetch();expect(response.status()).toBe(200);await route.abort('connectionreset');},{times:1});

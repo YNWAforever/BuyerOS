@@ -129,7 +129,7 @@ body{margin:0;background:var(--buyeros-background);color:var(--buyeros-ink);font
 .live-buyer-import summary{cursor:pointer;font-weight:650;color:var(--buyeros-copy)}
 .live-buyer-import p,.live-buyer-import>label{display:block;margin:12px 0;line-height:1.6}
 .live-buyer-import input[type=file]{max-width:100%;min-width:0}
-.live-buyer-import .inline>label{min-width:0;max-width:100%}
+.live-buyer-import .inline>label,.live-buyer-management .inline>label{min-width:0;max-width:100%}
 .live-buyer-import button,.live-buyer-source button{border:1px solid var(--buyeros-border);border-radius:var(--buyeros-radius-control);background:var(--buyeros-surface);color:var(--buyeros-copy);padding:8px 12px;line-height:1.4}
 .live-buyer-import button:disabled{opacity:.55;cursor:not-allowed}
 .live-buyer-import .table-scroll{overflow:auto;max-height:360px;margin:12px 0;border:1px solid var(--buyeros-border);border-radius:var(--buyeros-radius-small);background:var(--buyeros-surface)}
