@@ -11,6 +11,7 @@ import type {components} from '@/services/generated/buyeros-api';
 import {explicitSelection,snapshotSelection,type ReviewSelection} from '@/services/live/buyer-selection';
 import {toBuyers,type LiveBuyer,type LiveBuyerPage} from '@/services/live/mapping';
 import {LiveBuyerDetail} from './buyer-detail';
+import type {OutcomeEditor} from './manual-outcome';
 import {LiveBuyerImport} from './buyer-import';
 import {ExportDialog} from './export-dialog';
 import {LiveBuyerManagementControls} from './buyer-management-controls';
@@ -25,7 +26,7 @@ const fitLabels:Record<BuyerFit,string>={match:'Match',needs_review:'Needs revie
 const reviewLabels:Record<BuyerReview,string>={awaiting_review:'Awaiting review',accepted:'Accepted',rejected:'Rejected',needs_information:'Needs information'};
 /** Visual tone for fit/review status pills; text is unchanged so status stays readable without colour. */
 function toneFor(value?:string|null){if(!value)return 'gray';if(['match','accepted','approved'].includes(value))return 'green';if(['needs_review','awaiting_review','pending'].includes(value))return 'amber';if(['not_a_match','rejected'].includes(value))return 'red';return 'blue';}
-export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,canAssign=false,canImport=false,contextualStudio=false,ownMembershipId=null,locale='en',onManualOutcome,manualOutcomeBusy=false}:{canReview?:boolean;canEdit?:boolean;canQuote?:boolean;canAssign?:boolean;canImport?:boolean;contextualStudio?:boolean;ownMembershipId?:string|null;locale?:'en'|'zh-HK';onManualOutcome?:(buyerId:string,buyerName:string)=>void;manualOutcomeBusy?:boolean}){
+export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,canAssign=false,canImport=false,contextualStudio=false,ownMembershipId=null,locale='en',outcomeEditor,showOutcomeAction=false}:{canReview?:boolean;canEdit?:boolean;canQuote?:boolean;canAssign?:boolean;canImport?:boolean;contextualStudio?:boolean;ownMembershipId?:string|null;locale?:'en'|'zh-HK';outcomeEditor?:OutcomeEditor;showOutcomeAction?:boolean}){
   const {session,client}=useWorkspaceSession();
   const t=(value:string)=>locale==='zh-HK'?(liveZh[value]||value):value;
   const sessionSnapshot=useSessionSnapshot(),scope=sessionSnapshot.scope;
@@ -255,7 +256,7 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
           <p>{t('Sources')}: {buyer.evidenceCount} · {t('Fit evidence freshness')}: {buyer.fitFreshness?t(buyer.fitFreshness):t('Unknown')}</p>
           <p><span className={`pill ${toneFor(buyer.fitVerdict)}`}>{t(buyer.fitVerdict||'Fit not assessed')}</span> · <span className={`pill ${toneFor(buyer.reviewStatus)}`}>{t(buyer.reviewStatus||'Not reviewed')}</span> · {buyer.note||t('No note')}</p></div>
         <button type="button" data-buyer-id={buyer.id} onClick={event=>{lastDetailTrigger.current=event.currentTarget;clearLinked();setDetailId(buyer.id);}}>{t('Details')}</button>
-        {onManualOutcome&&<button type="button" disabled={manualOutcomeBusy} onClick={()=>onManualOutcome(buyer.id,buyer.name)}>{t('Log outcome')}</button>}
+        {showOutcomeAction&&outcomeEditor&&<button type="button" disabled={outcomeEditor.busy} onClick={()=>outcomeEditor.openBuyer(buyer.id,buyer.name)}>{t('Log outcome')}</button>}
       </div>):<p>{t('No buyers in this snapshot.')}</p>}
       <div className="inline spread"><div className="inline"><button type="button" disabled={query.offset===0||loading} onClick={()=>changeQuery({offset:Math.max(0,query.offset-query.size)})}>{t('Previous page')}</button>
         <span>{t('Rows {from}–{to} of {total}').replace('{from}',String(page.total?query.offset+1:0)).replace('{to}',String(Math.min(query.offset+page.items.length,page.total))).replace('{total}',String(page.total))}</span>
@@ -274,7 +275,7 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
     {jobId&&<BulkJobPanel key={`job:${sessionSnapshot.identity}:${jobId}`} locale={locale} jobId={jobId} onManifestRetry={previewFailedManifest} onJob={onJob} onCommitted={onCommitted} onClose={closeJob}/>}
     <LiveBuyerManagementControls key={`management:${workspace}:${project}`} locale={locale} onJob={onJob} query={query} onApplyQuery={patch=>changeQuery(patch,true)} selection={selection()} canManage={canEdit}/>
     {current&&<LiveBuyerDetail key={current.id} buyer={current} contextualStudio={contextualStudio} locale={locale} canEdit={canEdit} canQuote={canQuote} canReview={canReview} ownMembershipId={ownMembershipId}
-      onReviewAndNext={(version,nextStatus,nextReason)=>reviewOneAndNext(current.id,version,nextStatus,nextReason)}
+      outcomeEditor={outcomeEditor} onReviewAndNext={(version,nextStatus,nextReason)=>reviewOneAndNext(current.id,version,nextStatus,nextReason)}
       onChanged={updated=>{detailChanged.current=true;if(linkedId)setLinkedResult({key:linkedKey,buyer:updated});setPage(previous=>previous?{...previous,items:previous.items.map(row=>row.id===updated.id?updated:row)}:previous);setSelected({});setAllFiltered(false);setExcluded([]);}}
       onClose={()=>{
         const changed=detailChanged.current;

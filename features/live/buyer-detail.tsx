@@ -13,6 +13,7 @@ import {ContactQuotePreview} from './contact-quote';
 import {BuyerImportSourcePanel} from './buyer-import-source';
 import {LeadEvidencePanel} from './lead-workflow/evidence-panel';
 import {LeadCasePanel} from './lead-workflow/case-panel';
+import {OutcomeFields,type OutcomeEditor} from './manual-outcome';
 import {useRouter} from 'next/navigation';
 
 const tabs=['Overview','Evidence','Contacts','Activity'] as const;
@@ -26,11 +27,11 @@ function permittedUrl(value:string|null):string|null{
   if(!value)return null;
   try{const url=new URL(value);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&!/\s/.test(value)?url.href:null;}catch{return null;}
 }
-export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMembershipId,contextualStudio=false,onReviewAndNext,onChanged,onClose,onPrevious,onNext}:{
+export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMembershipId,contextualStudio=false,outcomeEditor,onReviewAndNext,onChanged,onClose,onPrevious,onNext}:{
   buyer:LiveBuyer;locale:'en'|'zh-HK';canEdit:boolean;canQuote:boolean;canReview:boolean;ownMembershipId:string|null;
   onReviewAndNext:(version:number,status:'accepted'|'rejected'|'needs_information',reason:string)=>Promise<boolean>;
   onChanged:(buyer:LiveBuyer)=>void;onClose:()=>void;
-  onPrevious?:()=>void;onNext?:()=>void;contextualStudio?:boolean;
+  onPrevious?:()=>void;onNext?:()=>void;contextualStudio?:boolean;outcomeEditor?:OutcomeEditor;
 }) {
   const {session,client}=useWorkspaceSession();
   const router=useRouter();
@@ -46,7 +47,16 @@ export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMemb
   const [saveError,setSaveError]=useState('');
   const [saving,setSaving]=useState(false);
   const drawer=useRef<HTMLDialogElement>(null),titleRef=useRef<HTMLHeadingElement>(null);
+  const [outcomeOpen,setOutcomeOpen]=useState(false),[outcomeSaved,setOutcomeSaved]=useState(false);
+  const outcomeTrigger=useRef<HTMLButtonElement>(null),restoreOutcomeFocus=useRef(false);
+  const outcomeBusy=outcomeOpen&&Boolean(outcomeEditor?.busy);
   const panelId=useId();
+  useLayoutEffect(()=>{
+    if(!outcomeOpen&&!outcomeEditor?.busy&&restoreOutcomeFocus.current){
+      restoreOutcomeFocus.current=false;
+      outcomeTrigger.current?.focus();
+    }
+  },[outcomeOpen,outcomeEditor?.busy]);
   const saveIntent=useRef(new ActionIntent<LiveBuyer>());
   const [sourceCheckData,setSourceCheckData]=useState<{buyerId:string;checks:LiveBuyerSourceCheck[]|null;error:string}>(()=>({buyerId:buyer.id,checks:null,error:''}));
   const sourceCheckDataForBuyer=sourceCheckData.buyerId===buyer.id?sourceCheckData:{buyerId:buyer.id,checks:null,error:''};
@@ -174,7 +184,7 @@ export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMemb
     }finally{setSourceSaving(false);if(!retainNavigation){sourceNavigationBlockedRef.current=false;setSourceNavigationBlocked(false);}}
   }
   function mayLeaveBuyer(){
-    return !saving&&!sourceNavigationBlockedRef.current&&(!canEdit||!full||note===(full.note??'')||
+    return !saving&&!outcomeBusy&&!sourceNavigationBlockedRef.current&&(!canEdit||!full||note===(full.note??'')||
       window.confirm(t('Discard this unsaved buyer note?')));
   }
   function closeDetails(){if(mayLeaveBuyer())onClose();}
@@ -211,7 +221,11 @@ export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMemb
     });
   }
   const sourceFormValid=!!sourceForm.checkedOn&&!!sourceForm.grade&&!!sourceForm.rationale.trim()&&sourceForm.references.length>=1&&sourceForm.references.length<=10&&sourceForm.references.every(reference=>!!reference.title.trim()&&reference.title.trim().length<=300&&isPublicSourceUrl(reference.url.trim())&&reference.url.trim().length<=2048);
-  const navigationBlocked=saving||sourceNavigationBlocked;
+  const navigationBlocked=saving||sourceNavigationBlocked||outcomeBusy;
+  function closeOutcome(saved:boolean){
+    restoreOutcomeFocus.current=true;
+    setOutcomeSaved(saved);setOutcomeOpen(false);
+  }
   return <dialog ref={drawer} className="panel live-buyer-drawer" aria-label={t('Buyer details: {buyer}').replace('{buyer}',buyer.name)}
     onCancel={event=>{if(event.target===event.currentTarget){event.preventDefault();closeDetails();}}}
     onClick={event=>{
@@ -224,6 +238,16 @@ export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMemb
       <button type="button" disabled={!onNext||navigationBlocked} onClick={()=>{if(mayLeaveBuyer())onNext?.();}}>{t('Next buyer')}</button>
       <button type="button" disabled={navigationBlocked} onClick={closeDetails}>{t('Close details')}</button>
     </div></div>
+    {full&&outcomeEditor&&<div>
+      <button ref={outcomeTrigger} type="button" aria-expanded={outcomeOpen} disabled={navigationBlocked||outcomeEditor.busy} onClick={()=>{
+        if(outcomeOpen){closeOutcome(false);return;}
+        outcomeEditor.openBuyer(full.id,full.name);setOutcomeSaved(false);setOutcomeOpen(true);
+      }}>{t('Log outcome')}</button>
+      {outcomeOpen&&outcomeEditor.buyer?.id===full.id&&!outcomeEditor.correcting&&<section className="panel" aria-label={t('Manual outcomes')}>
+        <OutcomeFields editor={outcomeEditor} t={t} onSaved={()=>closeOutcome(true)} onCancel={()=>closeOutcome(false)}/>
+      </section>}
+      {outcomeSaved&&<p role="status">{t('Outcome recorded.')}</p>}
+    </div>}
     <div role="tablist" aria-label={t('Buyer dossier tabs')} className="inline">{tabs.map(name=>
       <button type="button" role="tab" id={`${panelId}-${name}`} aria-controls={panelId} aria-selected={tab===name}
         tabIndex={tab===name?0:-1} key={name} onClick={()=>setTab(name)} onKeyDown={event=>moveTab(event,name)}>{t(name)}</button>)}</div>

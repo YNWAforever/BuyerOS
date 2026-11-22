@@ -650,7 +650,7 @@ export const liveZh: Record<string,string> = {
   'No manual outcomes recorded.':'尚未有人手成果紀錄。','Correct event':'更正紀錄',
   'Corrects':'更正原紀錄','Actor':'操作人員','manual':'人手',
   'reply':'回覆','meeting':'會議','opportunity':'商機','disqualified':'不合資格',
-  'Log outcome':'記錄成果','Work queue filter':'工作佇列篩選',
+  'Log outcome':'記錄成果','Outcome recorded.':'已記錄成果。','Open prospect':'開啟潛在客戶','Work queue filter':'工作佇列篩選',
   'Unassigned':'未分派','Unknown fit':'適合度未明','Saving…':'儲存中…',
 
   'Live workspace':'正式工作區','Sign out':'登出','Workspaces':'工作區','Workspace':'工作區',

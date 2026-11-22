@@ -116,6 +116,70 @@ test('outcome drafts, corrections and retry keys stay with the buyer',async({pag
   expect(rows.map((row:{buyer_id:string})=>row.buyer_id).sort()).toEqual([buyerA,buyerA,buyerB]);
 });
 
+test('the open prospect keeps outcomes and retries with the exact buyer',async({page,request})=>{
+  test.setTimeout(90_000);
+  const note=`Purchasing follow-up from the open dossier ${crypto.randomUUID()}`;
+  const writes:{key:string;body:Record<string,unknown>}[]=[];
+  let commit!:()=>void,release!:()=>void;
+  const committed=new Promise<void>(resolve=>{commit=resolve;});
+  const held=new Promise<void>(resolve=>{release=resolve;});
+  await page.route('**/projects/*/outcomes',async route=>{
+    if(route.request().method()!=='POST')return route.continue();
+    writes.push({key:route.request().headers()['idempotency-key'],body:route.request().postDataJSON()});
+    if(writes.length>1)return route.continue();
+    const result=await route.fetch();
+    expect(result.status(),await result.text()).toBe(201);
+    commit();await held;
+    await route.fulfill({status:503,json:{code:'TEMPORARY_UNAVAILABLE',message:'Fixture lost the outcome response',retryable:true}});
+  });
+  await signInWorkbench(page,true,'access',`/app/discover?${scope}&buyer=${buyerA}`);
+  const dossier=page.getByRole('dialog',{name:`Buyer details: ${labelA}`,exact:true});
+  const log=dossier.getByRole('button',{name:'Log outcome',exact:true});
+  const form=dossier.getByRole('region',{name:'Manual outcomes',exact:true});
+  const stage=form.getByLabel('Outcome stage',{exact:true});
+  await log.click();
+  await expect(stage).toBeFocused();
+  await expect(form.getByText(`Selected buyer: ${labelA}`,{exact:true})).toBeVisible();
+  await stage.selectOption('meeting');
+  await form.getByRole('textbox',{name:'Outcome notes',exact:true}).fill(note);
+  const save=form.getByRole('button',{name:'Record manual outcome',exact:true});
+  await save.click();
+  try{
+    await committed;
+    await expect(dossier.getByRole('button',{name:'Close details',exact:true})).toBeDisabled();
+    await expect(dossier.getByRole('button',{name:'Next buyer',exact:true})).toBeDisabled();
+  }finally{release();}
+  await expect(form.getByRole('alert')).toBeVisible();
+  await expect(form.getByRole('textbox',{name:'Outcome notes',exact:true})).toHaveValue(note);
+  await dossier.getByRole('button',{name:'Close details',exact:true}).click();
+  const open=page.locator('.live-buyer-row').filter({hasText:labelA}).getByRole('button',{name:'Details',exact:true});
+  await open.click();
+  await log.click();
+  await expect(form.getByRole('textbox',{name:'Outcome notes',exact:true})).toHaveValue(note);
+  await save.click();
+  await expect(dossier.getByText('Outcome recorded.',{exact:true})).toBeVisible();
+  await expect(form).toHaveCount(0);
+  await expect(log).toBeFocused();
+  expect(writes).toHaveLength(2);
+  expect(writes[0].key).toBeTruthy();
+  expect(writes[0].body).toMatchObject({buyer_id:buyerA,stage:'meeting',notes:note});
+  expect(writes[1]).toEqual(writes[0]);
+
+  await dossier.getByRole('button',{name:'Close details',exact:true}).click();
+  await expect(open).toBeFocused();
+  await page.goto(`/app/results?${scope}`);
+  const row=page.getByRole('region',{name:'Manual outcomes',exact:true}).locator('.activity').filter({hasText:note});
+  await expect(row).toHaveCount(1);
+  await row.getByRole('link',{name:'Open prospect',exact:true}).click();
+  await expect(page).toHaveURL(url=>url.pathname==='/app/discover'&&url.searchParams.get('buyer')===buyerA);
+  await expect(dossier).toBeVisible();
+  const response=await request.get(api,{params:{limit:100},headers:{Authorization:'Bearer fixture-access'}});
+  expect(response.ok(),await response.text()).toBe(true);
+  const rows=(await response.json()).data.items.filter((item:{notes:string})=>item.notes===note);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({buyer_id:buyerA,stage:'meeting'});
+});
+
 test('viewers can read outcomes without write controls',async({page,request})=>{
   test.setTimeout(75_000);
   await resetLead(request);
@@ -125,4 +189,9 @@ test('viewers can read outcomes without write controls',async({page,request})=>{
   await expect(outcomes).toBeVisible();
   await expect(outcomes.getByRole('textbox')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Log outcome',exact:true})).toHaveCount(0);
+  await page.locator('.live-buyer-row').filter({hasText:labelA}).getByRole('button',{name:'Details',exact:true}).click();
+  const dossier=page.getByRole('dialog',{name:`Buyer details: ${labelA}`,exact:true});
+  await expect(dossier.getByText('Company: '+labelA,{exact:true})).toBeVisible();
+  await expect(dossier.getByRole('button',{name:'Log outcome',exact:true})).toHaveCount(0);
+  await expect(dossier.getByRole('region',{name:'Manual outcomes',exact:true})).toHaveCount(0);
 });
