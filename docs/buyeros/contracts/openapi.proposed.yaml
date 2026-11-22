@@ -11546,6 +11546,194 @@ paths:
       x-policy: Local planning records.
       x-cost: none
       x-idempotency: Replay the same key, scope, payload, and version.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accounts:
+    get:
+      tags:
+      - commercial
+      summary: List Market Plan Accounts
+      operationId: listMarketPlanAccounts
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - name: state
+        in: query
+        required: false
+        schema:
+          enum:
+          - linked
+          - available
+          type: string
+          default: linked
+          title: State
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+          default: ''
+          title: Q
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_PlanAccountPage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - viewer
+      - operator
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Current workspace membership and exact project scope. Requires a reviewed account.
+      x-policy: Local plan participation records.
+      x-cost: none
+      x-idempotency: Read-only.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accounts/{account_id}:
+    put:
+      tags:
+      - commercial
+      summary: Set Market Plan Account
+      operationId: setMarketPlanAccount
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Account Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanAccountInput'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_PlanAccountMembership_'
+          headers:
+            ETag:
+              description: Strong participation version.
+              schema:
+                type: string
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - operator
+      - workspace_admin
+      x-tenant-authorization: Current workspace membership and exact project scope. Requires a reviewed account.
+      x-policy: Local plan participation records.
+      x-cost: none
+      x-idempotency: Exact replay returns the original participation version.
 components:
   securitySchemes:
     BearerAuth:
@@ -11620,6 +11808,123 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
   schemas:
+    LeadEnvelope_PlanAccountPage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/PlanAccountPage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[PlanAccountPage]
+    PlanAccountPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PlanAccountItem'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - items
+      - offset
+      - limit
+      - total
+      title: PlanAccountPage
+    PlanAccountItem:
+      properties:
+        account:
+          $ref: '#/components/schemas/CommercialAccountView'
+        version:
+          type: integer
+          title: Version
+          description: Zero when the account has never been linked to this plan.
+      type: object
+      required:
+      - account
+      - version
+      title: PlanAccountItem
+    PlanAccountInput:
+      properties:
+        active:
+          type: boolean
+          title: Active
+        expected_version:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 0.0
+          title: Expected Version
+          description: Zero when the account has never been linked to this plan.
+      additionalProperties: false
+      type: object
+      required:
+      - active
+      - expected_version
+      title: PlanAccountInput
+    LeadEnvelope_PlanAccountMembership_:
+      properties:
+        data:
+          $ref: '#/components/schemas/PlanAccountMembership'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[PlanAccountMembership]
+    PlanAccountMembership:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        plan_id:
+          type: string
+          format: uuid
+          title: Plan Id
+        account_id:
+          type: string
+          format: uuid
+          title: Account Id
+        active:
+          type: boolean
+          title: Active
+        version:
+          type: integer
+          title: Version
+      type: object
+      required:
+      - id
+      - plan_id
+      - account_id
+      - active
+      - version
+      title: PlanAccountMembership
     LeadEnvelope_MarketPlanPage_:
       properties:
         data:

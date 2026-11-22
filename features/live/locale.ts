@@ -676,6 +676,13 @@ export const liveZh: Record<string,string> = {
   'The reviewed offer changed. Reload market plans.':'已審核的產品資料已更改，請重新載入市場計劃。',
   'The market plan changed. Reload to see its current version.':'市場計劃已更改，請重新載入以查看最新版本。',
   'Choose a market covered by the reviewed profile.':'請選擇已審核輪廓涵蓋的市場。',
+  'Plan accounts':'計劃帳戶','Linked accounts':'已連結帳戶','Add accounts':'新增帳戶','Find accounts':'尋找帳戶',
+  'Add to plan':'加入計劃','Remove from plan':'從計劃移除',
+  'No accounts are linked to this plan.':'此計劃尚未連結帳戶。','No accounts match your search.':'找不到符合搜尋條件的帳戶。',
+  'No other reviewed accounts are available in this project.':'此專案沒有其他已審核的帳戶可供加入。',
+  'Account added to this plan.':'帳戶已加入此計劃。','Account removed from this plan.':'帳戶已從此計劃移除。',
+  'Account participation changed. Refresh the account list.':'帳戶參與狀態已更改，請更新帳戶清單。',
+  'Retry to confirm the original change.':'請重試以確認原來的變更。','Retry account change':'重試帳戶變更',
   'Unassigned':'未分派','Unknown fit':'適合度未明','Saving…':'儲存中…',
 
   'Live workspace':'正式工作區','Sign out':'登出','Workspaces':'工作區','Workspace':'工作區',

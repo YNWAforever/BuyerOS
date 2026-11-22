@@ -1,13 +1,15 @@
 """Project-scoped entry points for local commercial records."""
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
-from ...services import commercial_service as commercial, market_plan_service as plans
+from ...services import commercial_service as commercial, market_plan_service as plans, plan_account_service as participation
 from ..auth import Principal, get_principal
 from ..commercial_schemas import (
     CommercialAccountPage, CommercialAccountView, MarketPlanCreate, MarketPlanInput, MarketPlanPage, MarketPlanView,
-    OpportunityInput, OpportunityPage, OpportunityView, ProspectLinkInput,
+    OpportunityInput, OpportunityPage, OpportunityView, PlanAccountInput, PlanAccountMembership, PlanAccountPage,
+    ProspectLinkInput,
 )
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -17,6 +19,7 @@ from ..lead_schemas import LeadEnvelope
 router = APIRouter(prefix='/v1/workspaces/{workspace_id}/projects/{project_id}', tags=['commercial'])
 OPPORTUNITIES = '/commercial/accounts/{account_id}/opportunities'
 MARKET_PLANS = '/commercial/market-plans'
+PLAN_ACCOUNTS = MARKET_PLANS + '/{plan_id}/accounts'
 
 
 async def authorize(session, principal, workspace_id, project_id, operation, *, write=False):
@@ -167,4 +170,38 @@ async def update_market_plan(workspace_id: UUID, project_id: UUID, plan_id: UUID
             complete_idempotency(record, str(row.id))
         data = plans.plan_data(row)
         response.headers['ETag'] = f'"{row.version}"'
+    return envelope(data, request.state.request_id)
+
+
+@router.get(PLAN_ACCOUNTS, operation_id='listMarketPlanAccounts', response_model=LeadEnvelope[PlanAccountPage])
+async def list_market_plan_accounts(workspace_id: UUID, project_id: UUID, plan_id: UUID, request: Request,
+                                    principal: Principal = Depends(get_principal),
+                                    state: Literal['linked', 'available'] = 'linked',
+                                    q: str = Query('', max_length=200), offset: int = Query(0, ge=0),
+                                    limit: int = Query(20, ge=1, le=100)):
+    async with tenant_scoped(workspace_id) as session:
+        await authorize(session, principal, workspace_id, project_id, 'listMarketPlanAccounts')
+        data = await participation.list_plan_accounts(session, workspace_id, project_id, plan_id,
+            available=state == 'available', search=q.strip(), offset=offset, limit=limit)
+    return envelope(data, request.state.request_id)
+
+
+@router.put(PLAN_ACCOUNTS + '/{account_id}', operation_id='setMarketPlanAccount',
+            response_model=LeadEnvelope[PlanAccountMembership])
+async def set_market_plan_account(workspace_id: UUID, project_id: UUID, plan_id: UUID, account_id: UUID,
+                                  payload: PlanAccountInput, request: Request, response: Response,
+                                  principal: Principal = Depends(get_principal),
+                                  idempotency_key: str = Header(alias='Idempotency-Key')):
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'setMarketPlanAccount', write=True)
+        record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='setMarketPlanAccount', key=idempotency_key, body=payload.model_dump(mode='json'),
+            target={'workspace_id': str(workspace_id), 'project_id': str(project_id), 'plan_id': str(plan_id),
+                    'account_id': str(account_id)})
+        if record.replay:
+            data = record.response['data']
+        else:
+            data = await participation.change_plan_account(session, workspace_id, project_id, plan_id, account_id, actor, payload)
+            complete_idempotency(record, data['id'], response={'http_status': 200, 'data': data})
+        response.headers['ETag'] = f'"{data["version"]}"'
     return envelope(data, request.state.request_id)

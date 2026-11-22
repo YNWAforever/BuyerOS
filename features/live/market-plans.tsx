@@ -8,6 +8,7 @@ import {describeLiveError,LiveCancelled,LiveError} from '@/services/live/client'
 import {createOperationClient} from '@/services/live/operations';
 import {LeadLink} from './lead-workflow/link';
 import {useOwnerDirectory} from './lead-workflow/owner-directory';
+import {MarketPlanAccounts} from './market-plan-accounts';
 
 type Plan=components['schemas']['MarketPlanView'];
 type PlanPage=components['schemas']['MarketPlanPage'];
@@ -55,7 +56,7 @@ export function LiveMarketPlans({planId,canEdit,ownMembershipId,locale,t,onNavig
       !data?<p role="status">{t('Loading market plans…')}</p>:editor?
         <MarketPlanForm current={editor==='edit'?plan:undefined} basis={basis??null} directory={directory}
           ownMembershipId={ownMembershipId} locale={locale} t={t} onCancel={()=>setEditor(null)} onSaved={done}
-          onRefresh={()=>{setEditor(null);reload();}}/>:plan?
+          onRefresh={()=>{setEditor(null);reload();}}/>:plan?<>
         <section className="panel" aria-label={t('Market plan')}>
           <div className="inline spread"><h2>{plan.name}</h2>{canEdit&&<button type="button" onClick={()=>setEditor('edit')}>{t('Edit market plan')}</button>}</div>
           <p>{country(plan.market,locale)} · {plan.segment} · {t(routes[plan.route_to_market])}</p>
@@ -67,7 +68,9 @@ export function LiveMarketPlans({planId,canEdit,ownMembershipId,locale,t,onNavig
           <div><h3>{t('Offer revision')} {plan.offer_revision}</h3><p>{plan.offer_snapshot}</p></div>
           <LeadLink href={`/app/overview?${search}&review=1&profile=${plan.profile_id}`}>{t('Reviewed profile')} v{plan.profile_number}</LeadLink>
           {(!basis||basis.profile_id!==plan.profile_id)&&<p role="status">{t('This plan keeps its original reviewed offer.')}</p>}
-        </section>:planId?
+        </section>
+        <MarketPlanAccounts key={plan.id} planId={plan.id} canEdit={canEdit} t={t}/>
+        </>:planId?
         <p role="status">{t('This market plan is unavailable in the selected project.')}</p>:
         <section className="panel" aria-label={t('Market plans')}>
           <div className="inline spread">

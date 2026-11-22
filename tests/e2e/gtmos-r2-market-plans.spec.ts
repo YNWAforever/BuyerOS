@@ -94,3 +94,92 @@ test('a mobile market plan pins the approved offer and protects a newer decision
     await expect(readOnly.getByRole('heading',{name:plan.name,exact:true})).toHaveCount(0);
   }finally{await viewer.close();}
 });
+
+test('one reviewed account can participate in two plans independently',async({page,browser,request,baseURL})=>{
+  test.setTimeout(80_000);
+  await page.setViewportSize({width:390,height:844});
+  page.setDefaultTimeout(12_000);
+  const project=await createProject(request);
+  const scope=`workspace=${workspace}&project=${project}`;
+  const path=`${workspaceApi}/projects/${project}/commercial`;
+  const auth={Authorization:'Bearer fixture-access'};
+  const plans=await request.get(`${path}/market-plans`,{headers:auth});
+  expect(plans.status(),await plans.text()).toBe(200);
+  const basis=(await plans.json()).data.reviewed_basis;
+  const directory=await request.get(`${workspaceApi}/eligible-assignees`,{headers:auth});
+  expect(directory.status(),await directory.text()).toBe(200);
+  const owner=(await directory.json()).data.items[0].membership_id;
+  async function createPlan(name:string,route:string){
+    const result=await request.post(`${path}/market-plans`,{headers:write('access'),data:{
+      name,route_to_market:route,segment:'Regional distributors',owner_membership_id:owner,currency:'USD',
+      price_assumptions:'',decision_notes:'Compare terms.',target_measure:'paid_trials',target_count:3,next_review_on:'2026-12-08',
+      market:'US',profile_id:basis.profile_id,profile_hash:basis.profile_hash,offer_revision:basis.offer_revision,
+    }});
+    expect(result.status(),await result.text()).toBe(201);
+    return (await result.json()).data.id as string;
+  }
+  const direct=await createPlan('Direct wholesale trial','direct');
+  const distributor=await createPlan('Distributor trial','distributor');
+  const imports=`${workspaceApi}/projects/${project}/buyer-imports`;
+  const previewResponse=await request.post(`${imports}/preview`,{headers:write('access'),multipart:{file:{
+    name:'wholesalers.csv',mimeType:'text/csv',buffer:Buffer.from('Company,Website\nHarbour Foods,https://east.example.test\nHarbour Foods,https://west.example.test\n'),
+  }}});
+  expect(previewResponse.status(),await previewResponse.text()).toBe(201);
+  const {data:preview}=await previewResponse.json();
+  const confirmed=await request.post(`${imports}/${preview.id}/confirm`,{headers:write('access'),
+    data:{confirmation:true,preview_digest:preview.preview_digest}});
+  expect(confirmed.status(),await confirmed.text()).toBe(200);
+  const buyers=(await confirmed.json()).data.buyer_ids as string[];
+  expect(buyers).toHaveLength(2);
+  const accounts=[];
+  for(const buyer of buyers){
+    const response=await request.post(`${path}/prospect-links`,{headers:{...write('reviewer'),'If-Match':'"1"'},
+      data:{buyer_id:buyer,reason:'Verified the legal company and exact domain in this project.'}});
+    expect(response.status(),await response.text()).toBe(201);
+    accounts.push((await response.json()).data);
+  }
+  const east=accounts.find(account=>account.domain==='east.example.test');
+  const west=accounts.find(account=>account.domain==='west.example.test');
+  expect(east?.id).toBeTruthy();
+  expect(west?.id).toBeTruthy();
+  expect(east.id).not.toBe(west.id);
+  const entry=(plan:string)=>`/app/market-plans?${scope}&plan=${plan}`;
+  await signInWorkbench(page,false,'access',entry(direct));
+  const panel=page.getByRole('region',{name:'Plan accounts',exact:true});
+  const eastCard=panel.locator('article').filter({hasText:east.domain});
+  const westCard=panel.locator('article').filter({hasText:west.domain});
+  async function addEast(){
+    await panel.getByRole('button',{name:'Add accounts',exact:true}).click();
+    await expect(eastCard.getByRole('link',{name:'Open account',exact:true})).toHaveAttribute('href',new RegExp(`account=${east.id}$`));
+    await expect(westCard.getByRole('link',{name:'Open account',exact:true})).toHaveAttribute('href',new RegExp(`account=${west.id}$`));
+    await panel.getByLabel('Find accounts',{exact:true}).fill(east.domain);
+    await panel.getByRole('button',{name:'Search',exact:true}).click();
+    await expect(westCard).toHaveCount(0);
+    await eastCard.getByRole('button',{name:'Add to plan',exact:true}).click();
+    await expect(panel.getByText('Account added to this plan.',{exact:true})).toBeVisible();
+    await panel.getByRole('button',{name:'Linked accounts',exact:true}).click();
+    await expect(eastCard).toBeVisible();
+    await expect(westCard).toHaveCount(0);
+  }
+  await addEast();
+  await page.goto(entry(distributor));
+  await expect(panel.getByText('No accounts are linked to this plan.',{exact:true})).toBeVisible();
+  await addEast();
+  await page.goto(entry(direct));
+  await eastCard.getByRole('button',{name:'Remove from plan',exact:true}).click();
+  await expect(panel.getByText('Account removed from this plan.',{exact:true})).toBeVisible();
+  await expect(panel.getByText('No accounts are linked to this plan.',{exact:true})).toBeVisible();
+
+  const viewer=await browser.newContext({baseURL,viewport:{width:390,height:844}});
+  try{
+    const readOnly=await viewer.newPage();
+    await signInWorkbench(readOnly,false,'viewer',entry(distributor));
+    const linked=readOnly.getByRole('region',{name:'Plan accounts',exact:true});
+    await expect(linked.getByText(east.domain,{exact:true})).toBeVisible();
+    await expect(linked.getByRole('button',{name:/^(Add accounts|Remove from plan)$/})).toHaveCount(0);
+    await linked.getByRole('link',{name:'Open account',exact:true}).click();
+    await expect(readOnly).toHaveURL(url=>url.pathname==='/app/accounts'&&url.searchParams.get('account')===east.id);
+    await expect(readOnly.getByRole('region',{name:'Commercial account',exact:true})).toContainText(east.domain);
+    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  }finally{await viewer.close();}
+});

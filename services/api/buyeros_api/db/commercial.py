@@ -81,6 +81,7 @@ class CommercialMarketPlan(Base, TenantMixin):
     __tablename__ = 'commercial_market_plans'
     __table_args__ = (
         UniqueConstraint('workspace_id', 'id'),
+        UniqueConstraint('workspace_id', 'project_id', 'id', name='uq_market_plans_project_id'),
         ForeignKeyConstraint(['workspace_id'], ['workspaces.id']),
         ForeignKeyConstraint(['workspace_id', 'project_id'], ['projects.workspace_id', 'projects.id']),
         ForeignKeyConstraint(['workspace_id', 'project_id', 'profile_id'],
@@ -106,4 +107,25 @@ class CommercialMarketPlan(Base, TenantMixin):
     target_measure: Mapped[str] = mapped_column(String(20), nullable=False)
     target_count: Mapped[int] = mapped_column(Integer, nullable=False)
     next_review_on: Mapped[date] = mapped_column(Date, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')
+
+
+class CommercialPlanAccount(Base, TenantMixin):
+    __tablename__ = 'commercial_plan_accounts'
+    __table_args__ = (
+        UniqueConstraint('workspace_id', 'id'),
+        UniqueConstraint('workspace_id', 'project_id', 'plan_id', 'account_id'),
+        ForeignKeyConstraint(['workspace_id'], ['workspaces.id']),
+        ForeignKeyConstraint(['workspace_id', 'project_id', 'plan_id'],
+                             ['commercial_market_plans.workspace_id', 'commercial_market_plans.project_id', 'commercial_market_plans.id']),
+        ForeignKeyConstraint(['workspace_id', 'project_id', 'account_id'],
+                             ['commercial_prospect_links.workspace_id', 'commercial_prospect_links.project_id',
+                              'commercial_prospect_links.account_id']),
+        CheckConstraint('version>0', name='version'),
+        Index('ix_plan_accounts_account', 'workspace_id', 'project_id', 'account_id'),
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    plan_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    active: Mapped[bool] = mapped_column(nullable=False, server_default='true')
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')

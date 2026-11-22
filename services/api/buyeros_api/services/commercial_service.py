@@ -29,7 +29,7 @@ def project_links(workspace_id, project_id):
     return (CommercialProspectLink.workspace_id == workspace_id, CommercialProspectLink.project_id == project_id)
 
 
-def _accounts(workspace_id, project_id):
+def account_records(workspace_id, project_id):
     return select(CommercialAccount, CommercialProspectLink, Company).join(
         CommercialProspectLink, and_(CommercialProspectLink.workspace_id == CommercialAccount.workspace_id,
                                      CommercialProspectLink.account_id == CommercialAccount.id),
@@ -37,7 +37,7 @@ def _accounts(workspace_id, project_id):
                          Company.id == CommercialAccount.company_id)).where(*project_links(workspace_id, project_id))
 
 
-def _account_data(account, link, company):
+def account_data(account, link, company):
     return CommercialAccountView(id=account.id, project_id=link.project_id, company_id=company.id,
                                  legal_name=company.legal_name, display_name=company.display_name, domain=company.domain,
                                  link_id=link.id, buyer_id=link.buyer_id, buyer_version=link.buyer_version,
@@ -45,21 +45,21 @@ def _account_data(account, link, company):
 
 
 async def list_accounts(session, workspace_id, project_id, offset, limit, buyer_id=None, account_id=None):
-    query = _accounts(workspace_id, project_id)
+    query = account_records(workspace_id, project_id)
     if buyer_id is not None:
         query = query.where(CommercialProspectLink.buyer_id == buyer_id)
     if account_id is not None:
         query = query.where(CommercialAccount.id == account_id)
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     rows = (await session.execute(query.order_by(Company.display_name, CommercialAccount.id).offset(offset).limit(limit))).all()
-    return {'items': [_account_data(*row) for row in rows], 'offset': offset, 'limit': limit, 'total': total}
+    return {'items': [account_data(*row) for row in rows], 'offset': offset, 'limit': limit, 'total': total}
 
 
 async def read_link(session, workspace_id, project_id, link_id):
-    row = (await session.execute(_accounts(workspace_id, project_id).where(CommercialProspectLink.id == link_id))).one_or_none()
+    row = (await session.execute(account_records(workspace_id, project_id).where(CommercialProspectLink.id == link_id))).one_or_none()
     if row is None:
         raise ApiError(404, 'NOT_FOUND', 'prospect link not found')
-    return _account_data(*row)
+    return account_data(*row)
 
 
 async def link_prospect(session, workspace_id, project_id, actor_id, payload, expected_version):

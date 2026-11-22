@@ -133,6 +133,8 @@ OPERATION_ROLES: dict[str, frozenset[str]] = {
     "listCommercialMarketPlans": _VIEWERS,
     "createCommercialMarketPlan": _WRITERS,
     "updateCommercialMarketPlan": _WRITERS,
+    "listMarketPlanAccounts": _VIEWERS,
+    "setMarketPlanAccount": _WRITERS,
     "recordOutcome": frozenset({"operator", "reviewer", "workspace_admin"}),
     "correctOutcome": frozenset({"operator", "reviewer", "workspace_admin"}),
     "exportBuyers": frozenset({"operator", "reviewer", "workspace_admin"}),

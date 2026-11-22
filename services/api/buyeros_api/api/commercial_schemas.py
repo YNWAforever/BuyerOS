@@ -109,3 +109,30 @@ class MarketPlanPage(BaseModel):
     limit: int
     total: int
     reviewed_basis: MarketPlanBasis | None
+
+
+class PlanAccountInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    active: bool = Field(strict=True)
+    expected_version: int = Field(strict=True, ge=0, le=2_147_483_647, description='Zero when the account has never been linked to this plan.')
+
+
+class PlanAccountMembership(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    plan_id: UUID
+    account_id: UUID
+    active: bool
+    version: int
+
+
+class PlanAccountItem(BaseModel):
+    account: CommercialAccountView
+    version: int = Field(description='Zero when the account has never been linked to this plan.')
+
+
+class PlanAccountPage(BaseModel):
+    items: list[PlanAccountItem]
+    offset: int
+    limit: int
+    total: int
