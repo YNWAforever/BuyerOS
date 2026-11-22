@@ -109,10 +109,39 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
     const savedPreparation=panel.getByRole('combobox',{name:'Saved preparation'});
     await expect(savedPreparation).toHaveValue(otherId);
     await expect(savedPreparation.locator('option:checked')).toHaveText(/Alternative purchasing follow-up/);
-    await savedPreparation.selectOption(resourceId);
-    await expect(panel.getByRole('textbox',{name:'Preparation body',exact:true})).toHaveValue(body);
-    await panel.getByRole('textbox',{name:'Content review reason',exact:true}).fill('Request review of this specific trial follow-up.');
-    await panel.getByRole('button',{name:'Request content review',exact:true}).click();
+    const reason=panel.getByRole('textbox',{name:'Content review reason',exact:true});
+    const requestReview=panel.getByRole('button',{name:'Request content review',exact:true});
+    const loadHistory=panel.getByRole('button',{name:'Load revision history',exact:true});
+    const alternativeHistory=`**/lead-preparations/${otherId}/revisions?*`;
+    let releaseHistory!:()=>void;
+    const heldHistory=new Promise<void>(resolve=>{releaseHistory=resolve;});
+    await page.route(alternativeHistory,async route=>{
+      const response=await route.fetch();
+      await heldHistory;
+      await route.fulfill({response});
+    });
+    try{
+      await reason.fill('Check the alternative quantity before review.');
+      const historyRequest=page.waitForRequest(alternativeHistory);
+      await loadHistory.click();
+      await historyRequest;
+      await savedPreparation.selectOption(resourceId);
+      await expect(panel.getByRole('textbox',{name:'Preparation body',exact:true})).toHaveValue(body);
+      await expect(reason).toBeEmpty();
+      await expect(requestReview).toBeDisabled();
+
+      const lateHistory=page.waitForResponse(alternativeHistory);
+      releaseHistory();
+      expect((await lateHistory).status()).toBe(200);
+      await loadHistory.click();
+      const history=panel.locator('article').filter({hasText:'Historical revision'});
+      await expect(history).toHaveText([/Could we discuss your preferred trial lot and purchasing window\?/]);
+    }finally{
+      releaseHistory();
+      await page.unroute(alternativeHistory);
+    }
+    await reason.fill('Request review of this specific trial follow-up.');
+    await requestReview.click();
     await expect(panel.getByText('Preparation state: review_requested',{exact:true})).toBeVisible();
 
     const privateThread=await request.get(`${apiBase}/conversation-threads/${created.thread.id}`,{headers:viewer});
