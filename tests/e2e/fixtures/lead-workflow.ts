@@ -19,7 +19,7 @@ export async function openLeadBuyer(page:Page,index=1,tab:'Evidence'|'Contacts'=
   const row=page.locator('.live-buyer-row').filter({hasText:`Fixture Rice Buyer ${String(index).padStart(2,'0')}`});
   await expect(row).toBeVisible();
   await row.getByRole('button',{name:/^(Details|詳情)$/}).click();
-  await page.getByRole('tab',{name:tab==='Evidence'?/^(Evidence|證據)$/:/^(Contacts|聯絡資料)$/}).click();
+  await page.getByRole('tab',{name:tab==='Evidence'?/^(Evidence|證據)$/:/^(Contacts|聯絡資料|聯絡人)$/}).click();
 }
 export async function fillLeadEvidence(page:Page,name='New Fixture Purchaser'){
   const panel=page.getByRole('region',{name:'Manual lead evidence'});
