@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {useWorkspaceSession,useSessionSnapshot} from '@/features/providers/workspace-session';
 import {LiveCancelled,LiveError,describeLiveError} from '@/services/live/client';
-import {prepareLeadIntent,applyLeadIntent,recoverLeadIntents,getLeadIntent,acknowledgeLeadIntent,cancelLeadIntent,
+import {prepareLeadIntent,applyLeadIntent,recoverLeadIntents,getLeadIntent,acknowledgeLeadIntent,cancelLeadIntent,LeadPreflightFailed,
   type LeadIntentInput,type LeadIntentReceipt,type LeadIntentView} from '@/services/live/lead-intents';
 import {leadText,type LeadLocale} from './copy';
 
@@ -60,6 +60,11 @@ export function useLeadOperation(
       return false;
     }catch(cause){
       if(alive.current&&session.isCurrent(identity)&&!(cause instanceof LiveCancelled)){
+        if(cause instanceof LeadPreflightFailed){
+          setLoadedHistory('');
+          setError(t(describeLiveError(cause.cause)));
+          return false;
+        }
         const uncertain=applied||!(cause instanceof LiveError)||cause.status===0||cause.status>=500;
         setUnknown(uncertain);setMessage('');
         setError(uncertain?t('The save result is unconfirmed. Read the original operation before another edit.'):t(describeLiveError(cause)));
@@ -79,8 +84,12 @@ export function useLeadOperation(
     if(inFlight.current||busy)return;
     const identity=session.identity();inFlight.current=true;const epoch=++operationEpoch.current;setBusy(true);setError('');setMessage('');
     try{
-      await refreshPending(epoch);
-      if(alive.current&&session.isCurrent(identity))setMessage(t('Original operation history loaded. Read or continue the existing operation.'));
+      const rows=await refreshPending(epoch);
+      if(alive.current&&session.isCurrent(identity)){
+        if(rows.length)setMessage(t('Original operation history loaded. Read or continue the existing operation.'));
+        else if(unknown)setError(t('The save result is still unconfirmed. Check the status again.'));
+        else setMessage(t('Original operation history loaded.'));
+      }
     }catch(cause){if(alive.current&&session.isCurrent(identity)&&!(cause instanceof LiveCancelled))setError(t(describeLiveError(cause)));}
     finally{inFlight.current=false;if(alive.current&&session.isCurrent(identity))setBusy(false);}
   }

@@ -13,10 +13,11 @@ export function LeadEvidencePanel({buyerId,locale,canEdit,onChanged=()=>{}}:{
   buyerId:string;locale:LeadLocale;canEdit:boolean;onChanged?:()=>void;
 }){
   const {client,session}=useWorkspaceSession(),snapshot=useSessionSnapshot();
-  const [rows,setRows]=useState<LeadObservationRecord[]|null>(null),[error,setError]=useState('');
-  const [offset,setOffset]=useState(0),[total,setTotal]=useState(0);
-  const [claim,setClaim]=useState<Claim>('employment'),[person,setPerson]=useState('new');
-  const [name,setName]=useState(''),[role,setRole]=useState(''),[observed,setObserved]=useState(hktInput());
+  const [history,setHistory]=useState<{offset:number;rows:LeadObservationRecord[];total:number}|null>(null),[error,setError]=useState('');
+  const [offset,setOffset]=useState(0);
+  const [claim,setClaim]=useState<Claim>('employment'),[selection,setSelection]=useState({id:'new',name:''});
+  const person=selection.id;
+  const [name,setName]=useState(''),[role,setRole]=useState(''),[observed,setObserved]=useState<string|null>(null);
   const [title,setTitle]=useState(''),[url,setUrl]=useState(''),[excerpt,setExcerpt]=useState('');
   const [kind,setKind]=useState<'official'|'professional'|'other'>('official'),[published,setPublished]=useState('');
   const [rationale,setRationale]=useState(''),[limitations,setLimitations]=useState('');
@@ -24,19 +25,37 @@ export function LeadEvidencePanel({buyerId,locale,canEdit,onChanged=()=>{}}:{
   const [channelType,setChannelType]=useState<'business_email'|'business_phone'|'procurement_form'|'referral'>('business_email');
   const [channel,setChannel]=useState('');
   const t=(value:string)=>leadText(locale,value);
-  const refresh=useCallback(async()=>{
+  const refresh=useCallback(async(signal?:AbortSignal)=>{
     const identity=session.identity();
-    const [page,current]=await Promise.all([listLeadEvidence(client,session,buyerId,offset,20),loadLeadCase(client,session,buyerId)]);
-    if(!session.isCurrent(identity))return;
-    setRows(page.items);setTotal(page.total);setObserved(hktInput(current.as_of));setError('');
+    const page=await listLeadEvidence(client,session,buyerId,offset,20,signal);
+    if(signal?.aborted||!session.isCurrent(identity))throw new LiveCancelled('evidence scope changed');
+    setHistory({offset,rows:page.items,total:page.total});setError('');
   },[client,session,buyerId,offset]);
   const readback=useCallback(async()=>{await refresh();onChanged();},[refresh,onChanged]);
   const operation=useLeadOperation(buyerId,actions,readback,locale);
-  useEffect(()=>{let active=true;void Promise.resolve().then(refresh).catch(cause=>{if(active&&!(cause instanceof LiveCancelled))setError(describeLiveError(cause));});return()=>{active=false;};},[refresh,snapshot.identity]);
-  const people=new Map((rows??[]).filter(row=>row.person_id&&row.person).map(row=>[row.person_id!,row.person!]));
+  useEffect(()=>{
+    const own=new AbortController();
+    void loadLeadCase(client,session,buyerId,own.signal).then(current=>{
+      if(!own.signal.aborted)setObserved(value=>value??hktInput(current.as_of));
+    }).catch(cause=>{if(!own.signal.aborted&&!(cause instanceof LiveCancelled))setError(describeLiveError(cause));});
+    return()=>own.abort();
+  },[client,session,buyerId,snapshot.identity]);
+  useEffect(()=>{
+    const own=new AbortController();
+    void Promise.resolve().then(()=>refresh(own.signal)).catch(cause=>{
+      if(!own.signal.aborted&&!(cause instanceof LiveCancelled))setError(describeLiveError(cause));
+    });
+    return()=>own.abort();
+  },[refresh,snapshot.identity]);
+  const page=history?.offset===offset?history:null;
+  const rows=page?.rows??null,total=page?.total??0;
+  const people=new Map((rows??[]).flatMap(row=>row.person_id&&typeof row.person?.full_name==='string'
+    ?[[row.person_id,row.person.full_name] as const]:[]));
+  if(selection.name&&!people.has(person))people.set(person,selection.name);
   const disabled=operation.busy||operation.historyBlocked||operation.unknown||operation.pending.length>0;
   async function save(event:React.FormEvent){
     event.preventDefault();
+    if(!observed)return;
     const selected=person==='new'?{full_name:name,role:role||null}:person?{person_id:person}:null;
     const input:LeadIntentInput={action:'observation.append',buyer_id:buyerId,payload:{
       claim,stance,person:selected,checked_at:hktIso(observed),
@@ -67,17 +86,21 @@ export function LeadEvidencePanel({buyerId,locale,canEdit,onChanged=()=>{}}:{
         </>}
       </div>
     </article>)}
-    {rows&&total>20&&<div className="inline"><button disabled={offset===0} onClick={()=>setOffset(value=>Math.max(0,value-20))}>{t('Previous page')}</button>
-      <span>{offset+1}–{Math.min(total,offset+rows.length)} / {total}</span>
-      <button disabled={offset+rows.length>=total} onClick={()=>setOffset(value=>value+rows.length)}>{t('Next page')}</button></div>}
+    {history&&history.total>20&&<div className="inline"><button disabled={operation.busy||offset===0} onClick={()=>setOffset(Math.max(0,offset-20))}>{t('Previous page')}</button>
+      {rows&&<span>{offset+1}–{Math.min(total,offset+rows.length)} / {total}</span>}
+      <button disabled={operation.busy||!rows||offset+rows.length>=total} onClick={()=>setOffset(offset+20)}>{t('Next page')}</button></div>}
     {canEdit&&<form onSubmit={event=>void save(event)}>
       <div className="grid two-col">
-        <label>{t('Evidence claim')}<select aria-label={t('Evidence claim')} value={claim} disabled={disabled} onChange={e=>setClaim(e.target.value as Claim)}>
+        <label>{t('Evidence claim')}<select aria-label={t('Evidence claim')} value={claim} disabled={disabled} onChange={e=>{
+          const next=e.target.value as Claim;
+          setClaim(next);if(next!=='channel_ownership'&&!person)setSelection({id:'new',name:''});
+        }}>
           <option value="employment">{t('Employment')}</option><option value="procurement_scope">{t('Purchasing responsibility')}</option><option value="channel_ownership">{t('Channel ownership')}</option>
         </select></label>
-        <label>{t('Evidence person')}<select aria-label={t('Evidence person')} value={person} disabled={disabled} onChange={e=>setPerson(e.target.value)}>
+        <label>{t('Evidence person')}<select aria-label={t('Evidence person')} value={person} disabled={disabled}
+          onChange={e=>setSelection({id:e.target.value,name:people.get(e.target.value)??''})}>
           <option value="new">{t('New person')}</option>{claim==='channel_ownership'&&<option value="">{t('Department or referral')}</option>}
-          {[...people].map(([id,p])=><option key={id} value={id}>{p.full_name as string}</option>)}
+          {[...people].map(([id,label])=><option key={id} value={id}>{label}</option>)}
         </select></label>
       </div>
       {person==='new'&&<div className="grid two-col"><label>{t('Person name')}<input aria-label={t('Person name')} required maxLength={200} disabled={disabled} value={name} onChange={e=>setName(e.target.value)}/></label>
@@ -85,7 +108,7 @@ export function LeadEvidencePanel({buyerId,locale,canEdit,onChanged=()=>{}}:{
       {claim==='channel_ownership'&&<div className="grid two-col"><label>{t('Channel type')}<select aria-label={t('Channel type')} value={channelType} disabled={disabled} onChange={e=>setChannelType(e.target.value as typeof channelType)}>
         <option value="business_email">{t('Business email')}</option><option value="business_phone">{t('Business phone')}</option><option value="procurement_form">{t('Procurement form')}</option><option value="referral">{t('Referral link')}</option>
       </select></label><label>{t('New channel value')}<input aria-label={t('New channel value')} required maxLength={400} disabled={disabled} value={channel} onChange={e=>setChannel(e.target.value)}/></label></div>}
-      <div className="grid two-col"><label>{t('Evidence observed at (Hong Kong)')}<input aria-label={t('Evidence observed at (Hong Kong)')} type="datetime-local" required disabled={disabled} value={observed} onChange={e=>setObserved(e.target.value)}/></label>
+      <div className="grid two-col"><label>{t('Evidence observed at (Hong Kong)')}<input aria-label={t('Evidence observed at (Hong Kong)')} type="datetime-local" required disabled={disabled} value={observed??''} onChange={e=>setObserved(e.target.value)}/></label>
         <label>{t('Source stance')}<select aria-label={t('Source stance')} value={stance} disabled={disabled} onChange={e=>setStance(e.target.value as typeof stance)}><option value="supports">{t('Supports')}</option><option value="refutes">{t('Refutes')}</option><option value="uncertain">{t('Uncertain')}</option></select></label></div>
       <label>{t('Evidence source title')}<input aria-label={t('Evidence source title')} required maxLength={300} disabled={disabled} value={title} onChange={e=>setTitle(e.target.value)}/></label>
       <label>{t('Evidence source URL')}<input aria-label={t('Evidence source URL')} type="url" required maxLength={2048} disabled={disabled} value={url} onChange={e=>setUrl(e.target.value)}/></label>
@@ -94,7 +117,7 @@ export function LeadEvidencePanel({buyerId,locale,canEdit,onChanged=()=>{}}:{
         <label>{t('Publication date (optional)')}<input aria-label={t('Publication date (optional)')} type="date" disabled={disabled} value={published} onChange={e=>setPublished(e.target.value)}/></label></div>
       <label>{t('Evidence rationale')}<textarea aria-label={t('Evidence rationale')} required maxLength={4000} disabled={disabled} value={rationale} onChange={e=>setRationale(e.target.value)}/></label>
       <label>{t('Evidence limitations')}<textarea aria-label={t('Evidence limitations')} maxLength={4000} disabled={disabled} value={limitations} onChange={e=>setLimitations(e.target.value)}/></label>
-      <button type="submit" disabled={disabled}>{t('Save lead evidence')}</button>
+      <button type="submit" disabled={disabled||!observed}>{t('Save lead evidence')}</button>
     </form>}
     <LeadRecovery operation={operation} locale={locale}/>
   </section>;

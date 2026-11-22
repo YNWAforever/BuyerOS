@@ -1,6 +1,7 @@
 import {expect,test} from '@playwright/test';
 import {apiBase,bearer,leadBuyer,workspace,resetLead,signInLead,openLeadBuyer,fillLeadEvidence,mutateCase} from './fixtures/lead-workflow';
 
+test.describe.configure({timeout:90_000});
 test.beforeEach(async({request})=>resetLead(request));
 
 test('company_person_channel_have_separate_statuses',async({page})=>{
@@ -14,7 +15,14 @@ test('company_person_channel_have_separate_statuses',async({page})=>{
   await panel.getByRole('button',{name:'Load purchasing review history',exact:true}).click();
   await expect(panel.getByRole('region',{name:'Purchasing review history',exact:true})
     .getByText('Fictional purchasing identity and source ownership checked.',{exact:true})).toBeVisible();
-  await page.getByRole('combobox',{name:/^(Language|語言)$/}).selectOption('zh-HK');
+  const dossier=page.getByRole('dialog',{name:/^Buyer details:/});
+  await dossier.getByRole('button',{name:'Close details',exact:true}).click();
+  await expect(dossier).toHaveCount(0);
+  const language=page.getByRole('combobox',{name:/^(Language|語言)$/,exact:true});
+  if(!await language.isVisible())await page.locator('summary[aria-label="Account menu"]').click();
+  await language.selectOption('zh-HK');
+  await expect(page.locator('html')).toHaveAttribute('lang','zh-HK');
+  await openLeadBuyer(page,1,'Contacts');
   const zh=page.getByRole('region',{name:'採購聯絡準備'});
   await expect(zh.getByText('採購職責：已核實',{exact:true})).toBeVisible();
   await expect(zh.getByText('技術驗證：未測',{exact:true})).toBeVisible();

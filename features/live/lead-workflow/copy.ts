@@ -3,6 +3,8 @@ export type LeadLocale='en'|'zh-HK';
 const zh:Record<string,string>={
   'Checking original operations…':'正在核對原來操作…','Refresh original operations':'重新讀取原來操作',
   'Original operation history loaded. Read or continue the existing operation.':'已讀取原來操作紀錄，請查明或繼續原有操作。',
+  'Original operation history loaded.':'已讀取原來操作紀錄。',
+  'The save result is still unconfirmed. Check the status again.':'儲存結果仍未確認，請再次查詢狀態。',
   'Your current member identity is unavailable.':'目前無法核實你的成員身分。',
   'Leaving does not cancel or undo the original operation. Recover it before editing again.':'離開不會取消或撤回原來操作，請先查明原結果再編輯。',
 

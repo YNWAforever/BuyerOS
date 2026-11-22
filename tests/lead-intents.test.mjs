@@ -134,6 +134,29 @@ test('foreign intent scope is rejected before any HTTP write',async()=>{
   assert.equal(s.requests.length,before);
 });
 
+test('a shared preflight read failure frees the untouched target for an edited retry',async()=>{
+   const m=await api(),s=server();
+   let rejectHistory;
+   const history=new Promise((_,reject)=>{rejectHistory=reject;});
+   let held=true;
+   const ctx=setup(async request=>held?history:s.request(request));
+   const first=m.prepareLeadIntent(ctx.client,ctx.session,input());
+   const second=m.prepareLeadIntent(ctx.client,ctx.session,input());
+   const failure=Error('history unavailable');
+   rejectHistory(failure);
+   for(const attempt of await Promise.allSettled([first,second])){
+     assert.equal(attempt.status,'rejected');
+     assert.ok(attempt.reason instanceof m.LeadPreflightFailed);
+     assert.equal(attempt.reason.cause,failure);
+   }
+   assert.equal(s.requests.length,0);
+   held=false;
+   const edited=input();edited.payload.next_action='Retry with an updated next action';
+   const result=await m.prepareLeadIntent(ctx.client,ctx.session,edited);
+   assert.equal(result.payload.next_action,edited.payload.next_action);
+   assert.equal(s.requests.filter(request=>request.method==='POST').length,1);
+});
+
 test('definitive prepare validation failure permits a corrected edit without inventing an unknown retry',async()=>{
   const m=await api(),s=server();
   const {LiveError}=await loadModule('services/live/client.ts');

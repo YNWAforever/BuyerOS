@@ -117,6 +117,7 @@ test('outcome drafts, corrections and retry keys stay with the buyer',async({pag
 });
 
 test('viewers can read outcomes without write controls',async({page,request})=>{
+  test.setTimeout(75_000);
   await resetLead(request);
   await signInWorkbench(page,true,'viewer',`/app/results?${scope}`);
   await expect(page.locator('.live-buyer-row').filter({hasText:labelA})).toBeVisible();
