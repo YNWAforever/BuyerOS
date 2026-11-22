@@ -81,11 +81,55 @@ test('review a prospect account link and keep two opportunities independent',asy
     await expect(viewer.getByRole('heading',{name:'May trial shipment',exact:true})).toBeVisible();
     await expect(viewer.getByRole('button',{name:/^(New|Edit) opportunity$/})).toHaveCount(0);
     await expect(viewer.getByRole('link',{name:'Open prospect',exact:true})).toHaveAttribute('href',new RegExp(`buyer=${buyer}$`));
+    const trigger=viewer.getByRole('button',{name:'Search project',exact:true});
+    const dialog=viewer.getByRole('dialog',{name:'Search project',exact:true});
+    async function find(query:string){
+      await trigger.click();
+      const box=dialog.getByRole('searchbox',{name:'Search by name or reference',exact:true});
+      await box.fill(query);
+      await box.press('Enter');
+    }
+    await find(account.id);
+    const accountResult=dialog.getByRole('link',{name:'Buyer Fixture 01',exact:true});
+    await expect(accountResult).toHaveAttribute('href',new RegExp(`account=${account.id}$`));
+    await accountResult.click();
+    await find('Annual supply agreement');
+    await dialog.getByRole('link',{name:'Annual supply agreement',exact:true}).click();
+    await expect(viewer).toHaveURL(url=>url.searchParams.get('opportunity')===annual.id&&url.searchParams.get('account')===account.id);
+    await expect(viewer.getByRole('heading',{name:'Annual supply agreement',exact:true})).toBeVisible();
+    await expect(viewer.getByRole('heading',{name:'May trial shipment',exact:true})).toHaveCount(0);
     await viewer.getByRole('combobox',{name:'Project',exact:true}).selectOption(leadProject);
     await expect(viewer).toHaveURL(url=>url.searchParams.get('project')===leadProject&&!url.searchParams.has('account'));
     await expect(viewer.getByText('No prospects have been linked to accounts in this project.',{exact:true})).toBeVisible();
+    await find(annual.id);
+    await expect(dialog.getByRole('status')).toHaveText('No records match your search.');
     await expect.poll(()=>operator.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }finally{
     await Promise.allSettled([operatorContext.close(),viewerContext.close()]);
   }
+});
+
+
+test('an admin can review a business unit assignment before access is activated',async({page,request})=>{
+  await page.setViewportSize({width:390,height:844});
+  await signInWorkbench(page,true,'admin',`/app/settings?${scope}`);
+  await page.getByText('Business unit planning',{exact:true}).click();
+  const panel=page.getByRole('region',{name:'Business unit planning',exact:true});
+  await expect(panel.getByText('Reviews are saved for rollout planning. Project access still follows workspace membership.',{exact:true})).toBeVisible();
+  await panel.getByRole('button',{name:'New business unit',exact:true}).click();
+  const create=panel.getByRole('form',{name:'New business unit',exact:true});
+  const name=`Direct sales ${crypto.randomUUID().slice(0,8)}`;
+  await create.getByLabel('Business unit name',{exact:true}).fill(name);
+  await create.getByLabel('Reason',{exact:true}).fill('Prepare the regional sales pilot.');
+  await create.getByRole('button',{name:'Create business unit',exact:true}).click();
+  const row=panel.getByRole('listitem').filter({hasText:name});
+  await row.getByRole('button',{name:'Review project assignment',exact:true}).click();
+  const review=panel.getByRole('form',{name:'Review project assignment',exact:true});
+  await review.getByLabel('Reason',{exact:true}).fill('Reviewed the project for the regional pilot.');
+  await review.getByRole('button',{name:'Save assignment review',exact:true}).click();
+  const history=panel.getByRole('region',{name:'Assignment review history',exact:true});
+  await expect(history.getByText(name,{exact:true})).toBeVisible();
+  await expect(history.getByText('Reviewed the project for the regional pilot.',{exact:true})).toBeVisible();
+  const preserved=await request.get(`http://127.0.0.1:8000/v1/workspaces/${workspace}/projects/${project}`,{headers:auth('viewer')});
+  expect((await read(preserved)).id).toBe(project);
 });

@@ -144,4 +144,11 @@ export const operationRoutes = {
   "listPlanPaidTrials": {method: "GET", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/paid-trials"},
   "proposePlanPaidTrial": {method: "POST", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/paid-trials"},
   "reviewPlanPaidTrial": {method: "POST", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/paid-trials/{proposal_id}/decision"},
+  "listBusinessUnits": {method: "GET", path: "/v1/workspaces/{workspace_id}/business-units"},
+  "createBusinessUnit": {method: "POST", path: "/v1/workspaces/{workspace_id}/business-units"},
+  "listPlannedBusinessUnitGrants": {method: "GET", path: "/v1/workspaces/{workspace_id}/business-units/{unit_id}/planned-grants"},
+  "reviewPlannedBusinessUnitGrant": {method: "PUT", path: "/v1/workspaces/{workspace_id}/business-units/{unit_id}/planned-grants/{membership_id}"},
+  "listProjectBusinessUnitReviews": {method: "GET", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/business-unit-reviews"},
+  "reviewProjectBusinessUnit": {method: "POST", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/business-unit-reviews"},
+  "searchProjectRecords": {method: "GET", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/search"},
 } as const satisfies Record<keyof operations, {method: string; path: string}>;

@@ -17,6 +17,7 @@ import {LiveOfferWizard} from './offer-wizard';
 import {LiveProjectManager} from './project-manager';
 import {LivePolicySettings} from './policy-settings';
 import {LiveSettings} from './settings';
+import {BusinessUnitPlanning} from './business-unit-planning';
 import {LiveOperations} from './operations';
 import {LiveWorkQueue} from './overview';
 import {LiveResults,LiveUsage} from './results';
@@ -438,7 +439,8 @@ export function LiveWorkspace() {
          canReviewSender={canApprove&&projectActive} canRequestReview={canBuyerEdit&&projectActive} canApprove={canApprove&&projectActive} canExport={canBuyerEdit&&projectActive}/>;
        return approval?[drafts,preparations]:[preparations,drafts];
      })()}
-    {authorized && pathname === '/app/settings' && <><LiveSettings key={`settings-${workspace}`} workspace={workspace!} locale={locale} isAdmin={canArchive} roles={roles} canViewBudget={roles.some(role=>['operator','reviewer','workspace_admin'].includes(role))} onLocale={setLocale} onVersion={setPrefVersion} currentVersion={prefVersion} t={t}/><LivePolicySettings key={`policy-${workspace}`} roles={roles} t={t}/></>}
+    {authorized && pathname === '/app/settings' && <><LiveSettings key={`settings-${workspace}`} workspace={workspace!} locale={locale} isAdmin={canArchive} roles={roles} canViewBudget={roles.some(role=>['operator','reviewer','workspace_admin'].includes(role))} onLocale={setLocale} onVersion={setPrefVersion} currentVersion={prefVersion} t={t}/><LivePolicySettings key={`policy-${workspace}`} roles={roles} t={t}/>
+       {canArchive&&<BusinessUnitPlanning key={`unit-planning-${snapshot.identity}`} projectName={projectName} projectActive={projectActive} t={t}/>}</>}
     {authorized && pathname === '/app/operations' && <LiveOperations key={`operations-${workspace}-${project}`} workspace={workspace!} project={projectKnown?project:null} isAdmin={canArchive} onOpenBuyers={()=>navigate('/app/discover')} onOpenOverview={conversationHome?()=>navigate('/app/overview'):undefined} t={t}/>}
     {authorized && !capabilityBlocked && !documentsForPath(pathname) && !discussion && !overviewRoute && !reviewHandoff && !['/app','/app/discover','/app/discover/new','/app/discover/edit','/app/results','/app/runs','/app/outreach','/app/settings','/app/operations','/app/accounts','/app/market-plans'].includes(pathname) && !/^\/app\/discover\/[^/]+$/.test(pathname) && <LiveUnavailable state="unavailable"/>}
   </LiveFrame>;

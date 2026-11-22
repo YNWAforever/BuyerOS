@@ -12502,6 +12502,493 @@ paths:
       x-policy: Fixture-only receipt verification. A missing payment authority yields a null count.
       x-cost: none
       x-idempotency: Replay returns the original proposal or review after checking current authority.
+  /v1/workspaces/{workspace_id}/business-units:
+    get:
+      tags:
+      - business-units
+      summary: List Business Units
+      operationId: listBusinessUnits
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_BusinessUnitPage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - workspace_admin
+      x-tenant-authorization: Current workspace administrator and exact scoped IDs.
+      x-policy: Reviewed configuration for future unit enforcement.
+      x-cost: none
+      x-idempotency: Read-only.
+    post:
+      tags:
+      - business-units
+      summary: Create Business Unit
+      operationId: createBusinessUnit
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BusinessUnitCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_BusinessUnitView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - workspace_admin
+      x-tenant-authorization: Current workspace administrator and exact scoped IDs.
+      x-policy: Reviewed configuration for future unit enforcement.
+      x-cost: none
+      x-idempotency: Replay returns the original reviewed record after rechecking administrator authority.
+  /v1/workspaces/{workspace_id}/business-units/{unit_id}/planned-grants:
+    get:
+      tags:
+      - business-units
+      summary: List Business Unit Grants
+      operationId: listPlannedBusinessUnitGrants
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Unit Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_PlannedGrantPage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - workspace_admin
+      x-tenant-authorization: Current workspace administrator and exact scoped IDs.
+      x-policy: Reviewed configuration for future unit enforcement.
+      x-cost: none
+      x-idempotency: Read-only.
+  /v1/workspaces/{workspace_id}/business-units/{unit_id}/planned-grants/{membership_id}:
+    put:
+      tags:
+      - business-units
+      summary: Review Business Unit Grant
+      operationId: reviewPlannedBusinessUnitGrant
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: unit_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Unit Id
+      - name: membership_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Membership Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlannedGrantInput'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_PlannedGrantView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - workspace_admin
+      x-tenant-authorization: Current workspace administrator and exact scoped IDs.
+      x-policy: Reviewed configuration for future unit enforcement.
+      x-cost: none
+      x-idempotency: Replay returns the original reviewed record after rechecking administrator authority.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/business-unit-reviews:
+    get:
+      tags:
+      - business-units
+      summary: List Project Business Unit Reviews
+      operationId: listProjectBusinessUnitReviews
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_ProjectUnitReviewPage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - workspace_admin
+      x-tenant-authorization: Current workspace administrator and exact scoped IDs.
+      x-policy: Reviewed configuration for future unit enforcement.
+      x-cost: none
+      x-idempotency: Read-only.
+    post:
+      tags:
+      - business-units
+      summary: Review Project Business Unit
+      operationId: reviewProjectBusinessUnit
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectUnitReviewInput'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_ProjectUnitReviewView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - workspace_admin
+      x-tenant-authorization: Current workspace administrator and exact scoped IDs.
+      x-policy: Reviewed configuration for future unit enforcement.
+      x-cost: none
+      x-idempotency: Replay returns the original reviewed record after rechecking administrator authority.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/search:
+    get:
+      tags:
+      - project-search
+      summary: Search Project
+      operationId: searchProjectRecords
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 200
+          title: Q
+      - name: include_commercial
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Commercial
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_ProjectSearchView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - viewer
+      - operator
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Current workspace role and exact selected project.
+      x-policy: Conversation shell and role-gated result groups.
+      x-cost: none
+      x-idempotency: Read-only.
 components:
   securitySchemes:
     BearerAuth:
@@ -12576,6 +13063,498 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
   schemas:
+    LeadEnvelope_BusinessUnitPage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/BusinessUnitPage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[BusinessUnitPage]
+    BusinessUnitPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/BusinessUnitView'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+        mode:
+          type: string
+          const: planned
+          title: Mode
+      type: object
+      required:
+      - items
+      - offset
+      - limit
+      - total
+      - mode
+      title: BusinessUnitPage
+    BusinessUnitView:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        name:
+          type: string
+          title: Name
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - name
+      - created_at
+      title: BusinessUnitView
+    BusinessUnitCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          pattern: ^[^\x00]*$
+          title: Name
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          pattern: ^[^\x00]*$
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - reason
+      title: BusinessUnitCreate
+    LeadEnvelope_BusinessUnitView_:
+      properties:
+        data:
+          $ref: '#/components/schemas/BusinessUnitView'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[BusinessUnitView]
+    LeadEnvelope_PlannedGrantPage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/PlannedGrantPage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[PlannedGrantPage]
+    PlannedGrantPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PlannedGrantView'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+        mode:
+          type: string
+          const: planned
+          title: Mode
+      type: object
+      required:
+      - items
+      - offset
+      - limit
+      - total
+      - mode
+      title: PlannedGrantPage
+    PlannedGrantView:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        unit_id:
+          type: string
+          format: uuid
+          title: Unit Id
+        membership_id:
+          type: string
+          format: uuid
+          title: Membership Id
+        membership_version:
+          type: integer
+          title: Membership Version
+        version:
+          type: integer
+          title: Version
+        active:
+          type: boolean
+          title: Active
+        reviewed_by:
+          type: string
+          format: uuid
+          title: Reviewed By
+        reason:
+          type: string
+          title: Reason
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - unit_id
+      - membership_id
+      - membership_version
+      - version
+      - active
+      - reviewed_by
+      - reason
+      - created_at
+      title: PlannedGrantView
+    PlannedGrantInput:
+      properties:
+        expected_version:
+          type: integer
+          exclusiveMaximum: 2147483647.0
+          minimum: 0.0
+          title: Expected Version
+        membership_version:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Membership Version
+        active:
+          type: boolean
+          title: Active
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          pattern: ^[^\x00]*$
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - expected_version
+      - membership_version
+      - active
+      - reason
+      title: PlannedGrantInput
+    LeadEnvelope_PlannedGrantView_:
+      properties:
+        data:
+          $ref: '#/components/schemas/PlannedGrantView'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[PlannedGrantView]
+    LeadEnvelope_ProjectUnitReviewPage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/ProjectUnitReviewPage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[ProjectUnitReviewPage]
+    ProjectUnitReviewPage:
+      properties:
+        project_version:
+          type: integer
+          title: Project Version
+        version:
+          type: integer
+          title: Version
+        items:
+          items:
+            $ref: '#/components/schemas/ProjectUnitReviewView'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+        mode:
+          type: string
+          const: planned
+          title: Mode
+      type: object
+      required:
+      - project_version
+      - version
+      - items
+      - offset
+      - limit
+      - total
+      - mode
+      title: ProjectUnitReviewPage
+    ProjectUnitReviewView:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        project_version:
+          type: integer
+          title: Project Version
+        unit_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Unit Id
+        unit_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Unit Name
+        version:
+          type: integer
+          title: Version
+        reviewed_by:
+          type: string
+          format: uuid
+          title: Reviewed By
+        reason:
+          type: string
+          title: Reason
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - project_id
+      - project_version
+      - unit_id
+      - version
+      - reviewed_by
+      - reason
+      - created_at
+      title: ProjectUnitReviewView
+    ProjectUnitReviewInput:
+      properties:
+        expected_version:
+          type: integer
+          exclusiveMaximum: 2147483647.0
+          minimum: 0.0
+          title: Expected Version
+        project_version:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Project Version
+        unit_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Unit Id
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          pattern: ^[^\x00]*$
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - expected_version
+      - project_version
+      - unit_id
+      - reason
+      title: ProjectUnitReviewInput
+    LeadEnvelope_ProjectUnitReviewView_:
+      properties:
+        data:
+          $ref: '#/components/schemas/ProjectUnitReviewView'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[ProjectUnitReviewView]
+    LeadEnvelope_ProjectSearchView_:
+      properties:
+        data:
+          $ref: '#/components/schemas/ProjectSearchView'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[ProjectSearchView]
+    ProjectSearchView:
+      properties:
+        workspace_id:
+          type: string
+          format: uuid
+          title: Workspace Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        groups:
+          additionalProperties:
+            $ref: '#/components/schemas/ProjectSearchGroup'
+          propertyNames:
+            enum:
+            - prospect
+            - account
+            - opportunity
+            - document
+            - discussion
+          type: object
+          title: Groups
+      type: object
+      required:
+      - workspace_id
+      - project_id
+      - groups
+      title: ProjectSearchView
+    ProjectSearchGroup:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ProjectSearchItem'
+          type: array
+          title: Items
+        more:
+          type: boolean
+          title: More
+      type: object
+      required:
+      - items
+      - more
+      title: ProjectSearchGroup
+    ProjectSearchItem:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        title:
+          type: string
+          title: Title
+        domain:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Domain
+        revision:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Revision
+        dated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Dated At
+        account_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Account Id
+      type: object
+      required:
+      - id
+      - title
+      title: ProjectSearchItem
     LeadEnvelope_TrialProposalPage_:
       properties:
         data:

@@ -6,7 +6,7 @@ import {LiveCancelled,type LiveClient} from '@/services/live/client';
 import {projectSearchKinds,projectSearchPath,searchProjectRecords,type ProjectSearchResults} from '@/services/live/project-search';
 import type {SessionScope} from '@/services/live/session';
 
-const headings={prospect:'Prospects',document:'Offer documents',discussion:'Discussions'} as const;
+const headings={prospect:'Prospects',account:'Accounts',opportunity:'Opportunities',document:'Offer documents',discussion:'Discussions'} as const;
 export function ProjectSearch({client,session,workspace,project,projectName,locale,t,navigate}:{
   client:LiveClient;session:SessionScope;workspace:string;project:string;projectName:string;locale:'en'|'zh-HK';
   t:(value:string)=>string;navigate:(path:string)=>void;
