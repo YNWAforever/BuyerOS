@@ -12,7 +12,7 @@ const searchDialog=(page:Page)=>page.getByRole('dialog',{name:'Search project',e
 async function search(page:Page,query:string){
   const trigger=page.getByRole('button',{name:'Search project',exact:true});
   const dialog=searchDialog(page);
-  if(!await dialog.isVisible()){await trigger.focus();await page.keyboard.press('Enter');}
+  if(!await dialog.isVisible())await trigger.press('Enter');
   const input=dialog.getByRole('searchbox',{name:'Search by name or reference',exact:true});
   await expect(input).toBeFocused();
   await input.fill(query);
@@ -65,8 +65,11 @@ test('shell search enforces current roles and opens scoped results by keyboard o
   expect(destination.searchParams.get('project')).toBe(leadProject);
   await prospect.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog',{name:'Buyer details: Fixture Rice Buyer 21'})).toBeVisible();
-  await page.getByRole('button',{name:'Close details',exact:true}).click();
+  const dossier=page.getByRole('dialog',{name:'Buyer details: Fixture Rice Buyer 21'});
+  await expect(dossier).toBeVisible();
+  await dossier.getByRole('button',{name:'Close details',exact:true}).click();
+  await expect(dossier).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Refresh results',exact:true})).toBeFocused();
 
   dialog=await search(page,'Fixture trial terms');
   const doc=dialog.getByRole('link',{name:'Fixture trial terms.txt',exact:true});
