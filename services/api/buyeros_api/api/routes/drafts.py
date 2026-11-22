@@ -4,6 +4,8 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
+from ...db.drafts import OutreachDraft
+from ...services.project_access import require_project_access, require_record_project
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -25,6 +27,7 @@ async def generate_draft(workspace_id: uuid.UUID, project_id: uuid.UUID,
         raise ApiError(400, "INVALID_REQUEST", "Idempotency-Key header is required")
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_project_access(session, workspace_id, project_id, membership["user_id"], write=True)
         if not permission_for_roles(membership["roles"], "generateDraft"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         body = payload.model_dump(mode="json")
@@ -57,6 +60,7 @@ async def list_drafts(workspace_id: uuid.UUID, project_id: uuid.UUID, request: R
 
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_project_access(session, workspace_id, project_id, membership["user_id"])
         if not permission_for_roles(membership["roles"], "listDrafts"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         project = (await session.execute(select(Project.id).where(
@@ -89,6 +93,7 @@ async def get_draft(workspace_id: uuid.UUID, draft_id: uuid.UUID, request: Reque
 
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, OutreachDraft, draft_id, membership["user_id"])
         if not permission_for_roles(membership["roles"], "getDraft"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         row = (await session.execute(select(OutreachDraft, DraftRevision).join(
@@ -138,6 +143,7 @@ async def edit_draft(workspace_id: uuid.UUID, draft_id: uuid.UUID, payload: Draf
     changes = payload.model_dump(exclude_unset=True, mode="json")
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, OutreachDraft, draft_id, membership["user_id"], write=True)
         if not permission_for_roles(membership["roles"], "editDraft"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         outcome = await begin_idempotency(session, workspace_id=workspace_id,
@@ -187,6 +193,7 @@ async def request_draft_review(workspace_id: uuid.UUID, draft_id: uuid.UUID,
     expected_version = if_match_version(if_match)
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, OutreachDraft, draft_id, membership["user_id"], write=True)
         if not permission_for_roles(membership["roles"], "requestDraftReview"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         outcome = await begin_idempotency(session, workspace_id=workspace_id,
@@ -237,6 +244,7 @@ async def approve_draft(workspace_id: uuid.UUID, draft_id: uuid.UUID,
     expected_version = if_match_version(if_match)
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, OutreachDraft, draft_id, membership["user_id"], write=True)
         if not permission_for_roles(membership["roles"], "approveDraft"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         outcome = await begin_idempotency(session, workspace_id=workspace_id,
@@ -292,6 +300,7 @@ async def review_draft_grounding(workspace_id: uuid.UUID, draft_id: uuid.UUID,
     expected_version = if_match_version(if_match)
     async with tenant_scoped(workspace_id) as session:
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, OutreachDraft, draft_id, member["user_id"], write=True)
         if not permission_for_roles(member["roles"], "reviewDraftGrounding"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         outcome = await begin_idempotency(session, workspace_id=workspace_id,

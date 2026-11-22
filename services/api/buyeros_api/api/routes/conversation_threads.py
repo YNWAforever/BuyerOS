@@ -235,7 +235,7 @@ async def get_thread(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: 
 
 @router.patch('/{thread_id}', operation_id='renameConversationThread')
 async def rename(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, payload: Rename, request: Request, principal: Principal = Depends(get_principal)):
-    async with access(workspace_id, project_id, principal) as (session, actor):
+    async with access(workspace_id, project_id, principal, write=True) as (session, actor):
         row, role = await load(session, workspace_id, project_id, thread_id, actor, owner=True, lock=True)
         bump(row, request)
         row.title = payload.title
@@ -246,7 +246,7 @@ async def rename(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid
 
 @router.post('/{thread_id}/messages', operation_id='appendConversationThreadMessage')
 async def append(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, payload: Note, request: Request, principal: Principal = Depends(get_principal)):
-    async with access(workspace_id, project_id, principal) as (session, actor):
+    async with access(workspace_id, project_id, principal, write=True) as (session, actor):
         row, role = await load(session, workspace_id, project_id, thread_id, actor, edit=True, lock=True)
         outcome = await intent(session, request, actor, 'appendConversationThreadMessage', payload.model_dump())
         if not outcome.replay:
@@ -267,7 +267,7 @@ async def append(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid
 
 @router.put('/{thread_id}/sources', operation_id='setConversationThreadSources')
 async def sources(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, payload: Sources, request: Request, principal: Principal = Depends(get_principal)):
-    async with access(workspace_id, project_id, principal) as (session, actor):
+    async with access(workspace_id, project_id, principal, write=True) as (session, actor):
         row, role = await load(session, workspace_id, project_id, thread_id, actor, edit=True, lock=True)
         drive_ids = [source.id for source in payload.sources if source.id.startswith('drive:')]
         if drive_ids:
@@ -285,7 +285,7 @@ async def sources(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uui
 
 @router.post('/{thread_id}/runs', operation_id='appendConversationThreadRun')
 async def runs(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, payload: RunRef, request: Request, principal: Principal = Depends(get_principal)):
-    async with access(workspace_id, project_id, principal) as (session, actor):
+    async with access(workspace_id, project_id, principal, write=True) as (session, actor):
         row, role = await load(session, workspace_id, project_id, thread_id, actor, edit=True, lock=True)
         outcome = await intent(session, request, actor, 'appendConversationThreadRun', payload.model_dump())
         if not outcome.replay:
@@ -302,7 +302,7 @@ async def runs(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.U
 
 @router.delete('/{thread_id}', operation_id='deleteConversationThread')
 async def delete(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, request: Request, principal: Principal = Depends(get_principal)):
-    async with access(workspace_id, project_id, principal) as (session, actor):
+    async with access(workspace_id, project_id, principal, write=True) as (session, actor):
         row, _ = await load(session, workspace_id, project_id, thread_id, actor, owner=True, lock=True)
         await ensure_thread_deletable(session, workspace_id, thread_id)
         bump(row, request)
@@ -313,7 +313,7 @@ async def delete(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid
 
 @router.put('/{thread_id}/preferences', operation_id='setConversationThreadPreferences')
 async def preferences(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, payload: Preference, request: Request, principal: Principal = Depends(get_principal)):
-    async with access(workspace_id, project_id, principal) as (session, actor):
+    async with access(workspace_id, project_id, principal, write=True) as (session, actor):
         row, _ = await load(session, workspace_id, project_id, thread_id, actor, lock=True)
         pref = (await session.execute(select(ThreadPreference).where(ThreadPreference.workspace_id == workspace_id,
             ThreadPreference.thread_id == thread_id, ThreadPreference.actor_id == actor))).scalar_one_or_none()
@@ -348,7 +348,7 @@ async def shares(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid
 
 @router.put('/{thread_id}/shares/{member_id}', operation_id='putConversationThreadShare')
 async def grant(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, member_id: uuid.UUID, payload: Grant, request: Request, principal: Principal = Depends(get_principal)):
-    async with access(workspace_id, project_id, principal) as (session, actor):
+    async with access(workspace_id, project_id, principal, write=True) as (session, actor):
         row, role = await load(session, workspace_id, project_id, thread_id, actor, owner=True, lock=True)
         member = (await session.execute(select(Membership).where(Membership.workspace_id == workspace_id, Membership.id == member_id, Membership.active.is_(True)))).scalar_one_or_none()
         if member is None or member.user_id == actor or not permission_for_roles(member.roles, 'getProject'):
@@ -377,7 +377,7 @@ async def grant(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.
 
 @router.delete('/{thread_id}/shares/{member_id}', operation_id='revokeConversationThreadShare')
 async def revoke(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, member_id: uuid.UUID, request: Request, principal: Principal = Depends(get_principal)):
-    async with access(workspace_id, project_id, principal) as (session, actor):
+    async with access(workspace_id, project_id, principal, write=True) as (session, actor):
         row, role = await load(session, workspace_id, project_id, thread_id, actor, owner=True, lock=True)
         bump(row, request)
         share = (await session.execute(select(Share).join(Membership, (Membership.workspace_id == Share.workspace_id) & (Membership.user_id == Share.grantee_user_id)).where(Share.workspace_id == workspace_id, Share.thread_id == thread_id, Membership.id == member_id))).scalar_one_or_none()

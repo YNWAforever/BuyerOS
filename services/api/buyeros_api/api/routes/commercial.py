@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
 from ...services import accepted_deals as deals, commercial_service as commercial, market_plan_progress as progress
 from ...services import market_plan_service as plans, plan_account_service as participation, synthetic_trials as trials
+from ...services.project_access import require_project_access
 from ..auth import Principal, get_principal
 from ..commercial_schemas import (
     CommercialAccountPage, CommercialAccountView, DealDecisionInput, DealProposalInput, DealProposalPage, DealProposalView,
@@ -30,6 +31,7 @@ async def authorize(session, principal, workspace_id, project_id, operation, *, 
     member = await load_membership(session, principal=principal, workspace_id=workspace_id)
     if not permission_for_roles(member['roles'], operation):
         raise ApiError(403, 'PERMISSION_DENIED', 'insufficient role')
+    await require_project_access(session, workspace_id, project_id, member['user_id'], write=write)
     await commercial.require_project(session, workspace_id, project_id, write=write)
     return member['user_id']
 
@@ -259,6 +261,7 @@ async def list_accepted_deals(workspace_id: UUID, project_id: UUID, plan_id: UUI
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member['roles'], 'listPlanAcceptedDeals'):
             raise ApiError(403, 'PERMISSION_DENIED', 'insufficient role')
+        await require_project_access(session, workspace_id, project_id, member['user_id'])
         status = await commercial.require_project(session, workspace_id, project_id)
         data = await deals.list_deals(session, workspace_id, project_id, plan_id, member['user_id'],
             status == 'active' and permission_for_roles(member['roles'], 'reviewPlanAcceptedDeal'), offset, limit, proposal_id)
@@ -312,6 +315,7 @@ async def list_paid_trials(workspace_id: UUID, project_id: UUID, plan_id: UUID, 
         roles, actor = member['roles'], member['user_id']
         if not permission_for_roles(roles, 'listPlanPaidTrials'):
             raise ApiError(403, 'PERMISSION_DENIED', 'insufficient role')
+        await require_project_access(session, workspace_id, project_id, member['user_id'])
         active = await commercial.require_project(session, workspace_id, project_id) == 'active'
         source = trials.scoped_source(source, workspace_id)
         can_review = active and source is not None and actor == source.reviewer_id and permission_for_roles(roles, 'reviewPlanPaidTrial')

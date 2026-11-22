@@ -58,7 +58,7 @@ export function LiveBulkActions({selection,count,canAssign,ownMembershipId,onJob
   const own=new AbortController(),captured=session.captureWriteContext();
   const ctx={...captured,signal:AbortSignal.any([captured.signal,own.signal]),getToken:async()=>session.token()||'',
    isCurrent:()=>session.isCurrent(captured.identity)&&!own.signal.aborted};
-  void api.requestOperation('listEligibleAssignees',{path:{workspace_id:captured.workspace},query:{q,offset,limit:20}},ctx)
+  void api.requestOperation('listEligibleAssignees',{path:{workspace_id:captured.workspace},query:{q,offset,limit:20,project_id:captured.project??undefined}},ctx)
    .then(value=>{if(ctx.isCurrent())setLoaded({key:readKey,page:value});})
    .catch(cause=>{if(ctx.isCurrent()&&!(cause instanceof LiveCancelled))setLookupError({key:readKey,message:describeLiveError(cause)});});
   return()=>own.abort();

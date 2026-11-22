@@ -1,6 +1,7 @@
 """Durable 50-row bulk mutations, resumed through the existing transactional outbox."""
 import uuid
 
+from .project_access import allowed_project, lock_unit_access, project_access_allowed, require_project_access, unit_access_enabled, unit_access_fixture
 from .membership_directory import eligible_owner_predicate
 from sqlalchemy import func, select
 
@@ -40,15 +41,17 @@ def job_data(job: AsyncJob, *, results: list[dict] | None = None, offset: int = 
 
 async def create_bulk_job(session, *, workspace_id, project_id, actor_user_id,
                           operation: str, selection: dict, command: dict) -> AsyncJob:
+    await require_project_access(session, workspace_id, project_id, actor_user_id, write=True)
     pairs = await _resolve_items(session, workspace_id=workspace_id, project_id=project_id,
                                  actor_user_id=actor_user_id, selection=selection)
     if len(pairs) <= 100 or len(pairs) > MAX_BULK:
         raise ApiError(422, "INVALID_REQUEST", "async bulk selection must contain 101..1000 buyers")
     if operation == "assignBuyerOwners" and command.get("owner_membership_id"):
         owner_id = uuid.UUID(command["owner_membership_id"])
-        active_owner = (await session.execute(select(Membership.id).where(
-            Membership.id == owner_id, eligible_owner_predicate(workspace_id),
-        ))).scalar_one_or_none()
+        owner_query = select(Membership.id).where(Membership.id == owner_id, eligible_owner_predicate(workspace_id))
+        if unit_access_enabled(workspace_id):
+            owner_query = owner_query.where(allowed_project(workspace_id, project_id, Membership.user_id))
+        active_owner = await session.scalar(owner_query)
         if active_owner is None:
             raise ApiError(422, "INVALID_REQUEST", "owner membership is not active in this workspace")
     job = AsyncJob(
@@ -77,6 +80,9 @@ async def create_bulk_job(session, *, workspace_id, project_id, actor_user_id,
 async def apply_bulk_chunk(session, job_id: uuid.UUID, limit: int = CHUNK_SIZE) -> dict:
     if not 1 <= limit <= CHUNK_SIZE:
         raise ValueError("bulk chunk limit must be 1..50")
+    fixture_workspace = unit_access_fixture.get()
+    if fixture_workspace is not None:
+        await lock_unit_access(session, fixture_workspace)
     job = (await session.execute(select(AsyncJob).where(AsyncJob.id == job_id)
                                  .with_for_update())).scalar_one_or_none()
     if job is None:
@@ -104,13 +110,15 @@ async def apply_bulk_chunk(session, job_id: uuid.UUID, limit: int = CHUNK_SIZE) 
             Membership.user_id == job.actor_user_id,
             Membership.active.is_(True)).with_for_update())).scalar_one_or_none()
         permitted = membership is not None and permission_for_roles(membership.roles, job.operation)
+        project_open = permitted and await project_access_allowed(session, job.workspace_id, job.project_id, job.actor_user_id)
         target_active = True
-        if permitted and job.operation == "assignBuyerOwners" and job.command.get("owner_membership_id"):
+        if project_open and job.operation == "assignBuyerOwners" and job.command.get("owner_membership_id"):
             owner_id = uuid.UUID(job.command["owner_membership_id"])
-            target_active = (await session.execute(select(Membership.id).where(
-                Membership.id == owner_id, eligible_owner_predicate(job.workspace_id),
-            ))).scalar_one_or_none() is not None
-        if permitted and target_active:
+            owner_query = select(Membership.id).where(Membership.id == owner_id, eligible_owner_predicate(job.workspace_id))
+            if unit_access_enabled(job.workspace_id):
+                owner_query = owner_query.where(allowed_project(job.workspace_id, job.project_id, Membership.user_id))
+            target_active = await session.scalar(owner_query) is not None
+        if project_open and target_active:
             selection = {"kind": "explicit", "buyers": [
                 {"id": str(item.buyer_id), "version": item.expected_version} for item in pending
             ]}
@@ -142,7 +150,8 @@ async def apply_bulk_chunk(session, job_id: uuid.UUID, limit: int = CHUNK_SIZE) 
                 raise ApiError(422, "INVALID_REQUEST", "unsupported bulk operation")
             by_id = {row["id"]: row for row in data["results"]}
         else:
-            reason = "actor_role_revoked" if not permitted else "owner_membership_inactive"
+            reason = "actor_role_revoked" if not permitted else (
+                "project_access_revoked" if not project_open else "owner_membership_inactive")
             by_id = {str(item.buyer_id): {"status": "blocked", "reason_code": reason}
                      for item in pending}
         for item in pending:
@@ -173,6 +182,7 @@ async def _read_actor_job(session, *, workspace_id, job_id, actor_user_id, is_ad
     ))).scalar_one_or_none()
     if job is None or (job.actor_user_id != actor_user_id and not is_admin):
         raise ApiError(404, "NOT_FOUND", "bulk job not found")
+    await require_project_access(session, workspace_id, job.project_id, actor_user_id)
     return job
 
 

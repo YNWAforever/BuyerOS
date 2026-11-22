@@ -19,6 +19,7 @@ from ..db.models import Membership
 from ..db.policy import PolicyDecision
 from ..db.runs import Person, ContactPoint
 from .audit_service import append_audit
+from .project_access import require_project_access
 from .policy_service import evaluate_current_policy, policy_workspace_lock
 
 
@@ -27,6 +28,7 @@ async def resolve_lead_scope(
     buyer_id: uuid.UUID | None, principal: Principal,
 ) -> LeadScope:
     member = await load_membership(session, principal=principal, workspace_id=workspace_id)
+    await require_project_access(session, workspace_id, project_id, member["user_id"])
     project = await session.scalar(select(Project).where(Project.workspace_id == workspace_id, Project.id == project_id))
     if project is None:
         raise ApiError(404, "NOT_FOUND", "project not found")

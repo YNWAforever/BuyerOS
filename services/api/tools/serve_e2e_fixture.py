@@ -490,6 +490,8 @@ def main() -> None:
         from uuid import UUID
         from buyeros_api.services.synthetic_trials import SyntheticPaymentSource, selected_synthetic_payment_source
 
+        if os.environ.get('BUYEROS_E2E_UNIT_ACCESS') == '1':
+            app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_ID)
         payment_source = SyntheticPaymentSource(UUID(WORKSPACE_ID), UUID('e0000000-0000-4000-8000-000000000004'))
         app.dependency_overrides[selected_synthetic_payment_source] = lambda: payment_source
         if os.environ.get("BUYEROS_E2E_POLICY_ACTIVATION") == "1":

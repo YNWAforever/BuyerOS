@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 
+from ...services.project_access import require_project_access
 from ..auth import Principal, get_principal
 from ..errors import ApiError, envelope
 from ..schemas import ReviewRequest
@@ -35,6 +36,7 @@ async def review_buyers(
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(membership["roles"], "reviewBuyers"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, membership["user_id"], write=True)
         project = (
             await session.execute(select(Project).where(Project.workspace_id == workspace_id, Project.id == project_id).with_for_update())
         ).scalar_one_or_none()

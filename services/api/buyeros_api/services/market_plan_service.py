@@ -64,7 +64,7 @@ async def save_plan(session, workspace_id, project_id, actor_id, payload, *, row
     """Creation runs while the route holds a shared lock on the project."""
     create = row is None
     if create or row.owner_membership_id != payload.owner_membership_id:
-        await require_eligible_owner(session, workspace_id, payload.owner_membership_id)
+        await require_eligible_owner(session, workspace_id, project_id, payload.owner_membership_id)
     if create:
         basis = await reviewed_basis(session, workspace_id, project_id)
         if basis is None or (payload.profile_id, payload.profile_hash, payload.offer_revision) != (

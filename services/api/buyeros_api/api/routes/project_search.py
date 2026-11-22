@@ -15,6 +15,7 @@ from ...db.conversation_threads import ConversationThread as Thread
 from ...db.icp import Project
 from ...db.ingestion import OfferDocument
 from ...services.conversation_access import not_found, sales_enabled, shared, thread_scope, thread_text_matches
+from ...services.project_access import require_project_access
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -67,6 +68,7 @@ async def search_project(workspace_id: UUID, project_id: UUID, request: Request,
             Project.workspace_id == workspace_id, Project.id == project_id))
         if project is None or not permission_for_roles(roles, 'getProject'):
             raise not_found()
+        await require_project_access(session, workspace_id, project_id, member['user_id'])
         company_match = or_(Company.display_name.icontains(query, autoescape=True),
                             Company.legal_name.icontains(query, autoescape=True),
                             Company.domain.icontains(query, autoescape=True),

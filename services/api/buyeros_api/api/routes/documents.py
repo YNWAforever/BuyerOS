@@ -22,6 +22,7 @@ from ...services.object_store import (
     PostgresPrivateStore, StoreUnavailable, get_private_store, purge_due_tenant_private_objects,
 )
 from ...services.confirm_service import IdempotencyConflict, same_request
+from ...services.project_access import require_project_access, require_record_project
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -110,6 +111,7 @@ async def upload_offer_document(
     target = {"workspace_id": str(workspace_id), "project_id": str(project_id)}
     async with tenant_scoped(workspace_id) as session:
         member = await _authorize(session, principal, workspace_id, "uploadOfferDocument")
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         await _project(session, workspace_id, project_id)
         await purge_due_tenant_private_objects(session, workspace_id)
         replay = await _preflight_replay(
@@ -145,6 +147,7 @@ async def upload_offer_document(
     try:
         async with tenant_scoped(workspace_id) as session:
             member = await _authorize(session, principal, workspace_id, "uploadOfferDocument")
+            await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
             await _project(session, workspace_id, project_id, lock=True)
             outcome = await begin_idempotency(
                 session, workspace_id=workspace_id, actor_id=member["user_id"],
@@ -204,7 +207,8 @@ async def get_offer_document(
     principal: Principal = Depends(get_principal), project_id: uuid.UUID | None = Query(None),
 ) -> dict:
     async with tenant_scoped(workspace_id) as session:
-        await _authorize(session, principal, workspace_id, "getOfferDocument")
+        member = await _authorize(session, principal, workspace_id, "getOfferDocument")
+        await require_record_project(session, workspace_id, OfferDocument, document_id, member["user_id"])
         query = select(OfferDocument).where(OfferDocument.workspace_id == workspace_id,
             OfferDocument.id == document_id, OfferDocument.status != "deleted")
         if project_id is not None:
@@ -231,6 +235,7 @@ async def delete_offer_document(
     version = if_match_version(if_match)
     async with tenant_scoped(workspace_id) as session:
         member = await _authorize(session, principal, workspace_id, "deleteOfferDocument")
+        await require_record_project(session, workspace_id, OfferDocument, document_id, member["user_id"], write=True)
         from ...execution.sales_tasks import lock_authority
         await lock_authority(session,workspace_id)
         outcome = await begin_idempotency(
@@ -328,6 +333,7 @@ async def ingest_offer_url(
     body = {**payload.model_dump(mode="json"), "source_url": source_url}
     async with tenant_scoped(workspace_id) as session:
         member = await _authorize(session, principal, workspace_id, "ingestOfferUrl")
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         await _project(session, workspace_id, project_id)
         decision = await current_offer_source_permission(
             session, workspace_id=workspace_id, project_id=project_id,
@@ -388,7 +394,8 @@ async def list_offer_documents(
     principal: Principal = Depends(get_principal),
 ) -> dict:
     async with tenant_scoped(workspace_id) as session:
-        await _authorize(session, principal, workspace_id, "listOfferDocuments")
+        member = await _authorize(session, principal, workspace_id, "listOfferDocuments")
+        await require_project_access(session, workspace_id, project_id, member["user_id"])
         from ...services.document_upload_service import purge_staging
         await purge_staging(session, workspace_id)
         exists = (await session.execute(select(Project.id).where(

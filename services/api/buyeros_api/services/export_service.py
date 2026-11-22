@@ -16,6 +16,7 @@ from ..db.outcomes import ExportJob
 from ..db.runs import ContactPoint
 from .approval_fingerprint import fingerprint_current
 from .approval_service import _locked_draft, current_approval_context
+from .project_access import lock_unit_access, require_project_access
 from .audit_service import append_audit
 from .buyer_review import _resolve_items
 from .csv_export import to_csv
@@ -289,10 +290,12 @@ async def load_actor_export(session, *, workspace_id, actor_id, export_id):
     ))).scalar_one_or_none()
     if job is None or not job.selection_manifest or _hash(job.selection_manifest) != job.scope_hash:
         raise ApiError(404, "NOT_FOUND", "export not found")
+    await require_project_access(session, workspace_id, job.project_id, actor_id)
     return job
 
 
 async def authorize_export_content(session, *, workspace_id, actor_id, export_id, _metadata_only=False) -> dict:
+    await lock_unit_access(session, workspace_id)
     job = await load_actor_export(session, workspace_id=workspace_id,
                                   actor_id=actor_id, export_id=export_id)
     if job.state != "ready":

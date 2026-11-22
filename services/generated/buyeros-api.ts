@@ -7856,6 +7856,8 @@ export interface operations {
                 limit?: number;
                 /** @description Literal case-insensitive substring of display name, full user ID or membership ID. */
                 q?: string;
+                /** @description Required in a unit-scoped workspace. */
+                project_id?: string;
             };
             header?: never;
             path: {

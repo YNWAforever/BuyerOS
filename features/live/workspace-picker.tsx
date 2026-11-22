@@ -40,7 +40,7 @@ import {documentsForPath} from './conversation-home';
 import {ShieldCheck} from 'lucide-react';
 import {zh} from '@/locales';
 import {liveZh} from './locale';
-import {cachedProjects, cachedWorkspaces, clearScopeCache, rememberProjects, rememberWorkspaces} from './scope-cache';
+import {cachedWorkspaces, clearScopeCache, rememberProjects, rememberWorkspaces} from './scope-cache';
 
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
 const clearedProjectRecords={profile:null,buyer:null,account:null,opportunity:null,plan:null,handoff:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
@@ -254,10 +254,7 @@ export function LiveWorkspace() {
       if (target && session.current().project !== target) session.next({project:target});
       else if (!target && items.length === 1) {session.next({project:items[0].id}); updateUrl(router,{project:items[0].id});}
     };
-    // The signed-in reload usually already knows this workspace's projects; show
-    // them before the network round trip, then let the authoritative list correct it.
-    const cached=cachedProjects(identity,workspace);
-    if (cached?.length) apply(cached);
+    // A bookmarked project may have lost its grant since the last visit.
     void loadSelection(client,session,`/v1/workspaces/${encodeURIComponent(workspace)}/projects`,toProjects,signal).then(items => {
       if (own.signal.aborted) return;
       rememberProjects(identity,workspace,items);

@@ -9,6 +9,7 @@ from ..db.conversation_threads import (
 )
 from ..db.icp import Project
 from ..settings import get_settings
+from .project_access import require_project_access
 
 
 def not_found():
@@ -21,7 +22,7 @@ def sales_enabled(workspace_id):
 
 
 @asynccontextmanager
-async def access(workspace_id, project_id, principal, *, lock_project=False, sales=False, admission=True, locks=None):
+async def access(workspace_id, project_id, principal, *, lock_project=False, sales=False, admission=True, locks=None, write=False):
     """Resolve current access before any workspace advisory lock.
 
     ``locks`` is explicit serialization intent for sales surfaces. Admission,
@@ -47,6 +48,8 @@ async def access(workspace_id, project_id, principal, *, lock_project=False, sal
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member['roles'], 'getProject'):
             raise not_found()
+        await require_project_access(session, workspace_id, project_id, member['user_id'],
+                                     write=write or lock_project or (sales and locks is not False))
         if sales and locks is not False:
             from .xverum_dispatch import gates
             await gates(session,workspace_id)

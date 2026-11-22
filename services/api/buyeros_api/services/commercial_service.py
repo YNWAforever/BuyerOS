@@ -12,6 +12,7 @@ from ..db.icp import Project, canonical_hash
 from ..db.models import Membership
 from .audit_service import append_audit
 from .membership_directory import eligible_owner_predicate
+from .project_access import allowed_project, unit_access_enabled
 
 
 async def require_project(session, workspace_id, project_id, *, write=False):
@@ -137,16 +138,17 @@ def opportunity_data(row):
     return OpportunityView.model_validate(row).model_dump(mode='json')
 
 
-async def require_eligible_owner(session, workspace_id, membership_id):
-    if not await session.scalar(select(Membership.id).where(
-        eligible_owner_predicate(workspace_id), Membership.id == membership_id,
-    ).with_for_update(read=True)):
-        raise ApiError(422, 'INVALID_REQUEST', 'choose an active workspace owner')
+async def require_eligible_owner(session, workspace_id, project_id, membership_id):
+    query = select(Membership.id).where(eligible_owner_predicate(workspace_id), Membership.id == membership_id)
+    if unit_access_enabled(workspace_id):
+        query = query.where(allowed_project(workspace_id, project_id, Membership.user_id))
+    if not await session.scalar(query.with_for_update(read=True)):
+        raise ApiError(422, 'INVALID_REQUEST', 'choose an active workspace owner with project access')
 
 
 async def save_opportunity(session, workspace_id, project_id, account_id, actor_id, payload, *, row=None):
     if row is None or row.owner_membership_id != payload.owner_membership_id:
-        await require_eligible_owner(session, workspace_id, payload.owner_membership_id)
+        await require_eligible_owner(session, workspace_id, project_id, payload.owner_membership_id)
     create = row is None
     values = payload.model_dump()
     if create:

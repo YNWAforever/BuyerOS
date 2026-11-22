@@ -466,6 +466,13 @@ paths:
           type: string
           maxLength: 200
           default: ''
+      - name: project_id
+        in: query
+        required: false
+        description: Required in a unit-scoped workspace.
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: Eligible assignee page

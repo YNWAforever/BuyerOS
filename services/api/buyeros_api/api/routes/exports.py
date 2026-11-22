@@ -4,6 +4,9 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 
+from ...db.drafts import OutreachDraft
+from ...db.outbox import AsyncJob
+from ...services.project_access import require_project_access, require_record_project
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -28,6 +31,7 @@ async def export_buyers(workspace_id: uuid.UUID, project_id: uuid.UUID,
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "exportBuyers"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, member['user_id'], write=True)
         outcome = await begin_idempotency(session, workspace_id=workspace_id,
             actor_id=member["user_id"], operation_id="exportBuyers", key=idempotency_key,
             body=payload.model_dump(mode="json"),
@@ -58,6 +62,7 @@ async def export_draft(workspace_id: uuid.UUID, draft_id: uuid.UUID,
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "exportDraft"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, OutreachDraft, draft_id, member['user_id'], write=True)
         outcome = await begin_idempotency(session, workspace_id=workspace_id,
             actor_id=member["user_id"], operation_id="exportDraft", key=idempotency_key,
             body=payload.model_dump(mode="json"),
@@ -87,6 +92,7 @@ async def export_bulk_failures(workspace_id: uuid.UUID, job_id: uuid.UUID, reque
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "exportBulkFailures"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, AsyncJob, job_id, member['user_id'], write=True)
         outcome = await begin_idempotency(session, workspace_id=workspace_id,
             actor_id=member["user_id"], operation_id="exportBulkFailures", key=idempotency_key,
             body={}, target={"workspace_id": str(workspace_id), "job_id": str(job_id)})

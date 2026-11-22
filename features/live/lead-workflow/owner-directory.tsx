@@ -21,10 +21,10 @@ export function useOwnerDirectory(ownMembershipId:string|null,enabled:boolean){
    const current=()=>!own.signal.aborted&&session.isCurrent(identity)&&serial===sequence.current;
    void (async()=>{
      const ctx=leadContext(session,own.signal),op=createOperationClient(client),path={workspace_id:ctx.workspace};
-     const page=await op.requestOperation('listEligibleAssignees',{path,query:{q:query,offset,limit:20}},ctx);
+     const page=await op.requestOperation('listEligibleAssignees',{path,query:{q:query,offset,limit:20,project_id:ctx.project}},ctx);
      let ownMember:Member[]=[];
      if(ownMembershipId&&!page.items.some(row=>row.membership_id===ownMembershipId)){
-       const exact=await op.requestOperation('listEligibleAssignees',{path,query:{q:ownMembershipId,offset:0,limit:20}},ctx);
+       const exact=await op.requestOperation('listEligibleAssignees',{path,query:{q:ownMembershipId,offset:0,limit:20,project_id:ctx.project}},ctx);
        ownMember=exact.items.filter(row=>row.membership_id===ownMembershipId);
      }
      if(current()){

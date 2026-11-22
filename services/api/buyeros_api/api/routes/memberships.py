@@ -4,6 +4,7 @@ import uuid
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from sqlalchemy import func, select
 
+from ...services.project_access import allowed_project, require_project_access, unit_access_enabled
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -26,11 +27,13 @@ async def _admin(session, principal, workspace_id):
     return await require_workspace_admin(session, principal, workspace_id)
 
 
-async def _directory(session, workspace_id, q, offset, limit, *, eligible=False):
+async def _directory(session, workspace_id, q, offset, limit, *, eligible=False, project_id=None):
     query=select(Membership,User.display_name).join(User,User.id==Membership.user_id).where(
         Membership.workspace_id==workspace_id, directory_search(q))
     if eligible:
         query=query.where(eligible_owner_predicate(workspace_id))
+        if unit_access_enabled(workspace_id):
+            query=query.where(allowed_project(workspace_id, project_id, Membership.user_id))
     total=(await session.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
     rows=(await session.execute(query.order_by(Membership.id).offset(offset).limit(limit))).all()
     items=[EligibleAssignee(membership_id=row.id,user_id=row.user_id,
@@ -54,12 +57,17 @@ async def list_memberships(workspace_id: uuid.UUID, request: Request,
 async def list_eligible_assignees(workspace_id: uuid.UUID, request: Request,
                                 q: str = Query("",max_length=200),
                                 offset: int = Query(0,ge=0), limit: int = Query(20,ge=1,le=100),
+                                project_id: uuid.UUID | None = None,
                                 principal: Principal = Depends(get_principal)):
     async with tenant_scoped(workspace_id) as session:
         member=await load_membership(session,principal=principal,workspace_id=workspace_id)
         if not permission_for_roles(member["roles"],"assignBuyerOwners"):
             raise ApiError(403,"PERMISSION_DENIED","insufficient role")
-        data=await _directory(session,workspace_id,q,offset,limit,eligible=True)
+        if unit_access_enabled(workspace_id):
+            if project_id is None:
+                raise ApiError(422, 'INVALID_REQUEST', 'Select a project for owner lookup.')
+            await require_project_access(session, workspace_id, project_id, member['user_id'])
+        data=await _directory(session,workspace_id,q,offset,limit,eligible=True,project_id=project_id)
     return envelope(data,request.state.request_id)
 
 

@@ -134,6 +134,7 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
         from ..services.audit_service import request_correlation
+        from ..services.project_access import unit_access_fixture
 
         supplied = request.headers.get("X-Request-ID")
         try:
@@ -143,6 +144,8 @@ def create_app() -> FastAPI:
         from ..services.api_rate_limit import classify_request, request_rate_bucket
         marker = request_correlation.set(request.state.request_id)
         bucket_marker = request_rate_bucket.set(classify_request(request.method, request.url.path))
+        fixture_workspace = getattr(request.app.state, 'unit_scope_fixture_workspace', None)
+        unit_marker = unit_access_fixture.set(fixture_workspace)
         sales_path = '/sales-tasks' in request.url.path or '/sales-outputs' in request.url.path or '/xverum/' in request.url.path or '/conversation-turns' in request.url.path
         try:
             from ..services.conversation_access import sales_enabled
@@ -171,9 +174,12 @@ def create_app() -> FastAPI:
                 raise
             response = await internal_error_handler(request, exc)
         finally:
+            unit_access_fixture.reset(unit_marker)
             request_rate_bucket.reset(bucket_marker)
             request_correlation.reset(marker)
-        if sales_path or "/conversation-threads" in request.url.path or "/conversation-connections" in request.url.path or "/conversation-turns" in request.url.path:
+        if fixture_workspace is not None and request.url.path.startswith(f'/v1/workspaces/{fixture_workspace}/'):
+            response.headers['Cache-Control'] = 'private, no-store'
+        elif sales_path or "/conversation-threads" in request.url.path or "/conversation-connections" in request.url.path or "/conversation-turns" in request.url.path:
             response.headers["Cache-Control"] = "no-store"
         response.headers["X-Request-ID"] = request.state.request_id
         return response

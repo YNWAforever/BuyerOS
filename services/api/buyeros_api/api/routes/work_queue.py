@@ -10,6 +10,7 @@ from ..errors import ApiError,envelope
 from ...db.session import workspace_directory_session
 from ...db.icp import Project
 from ...db.contact import ProviderOperation
+from ...services.project_access import require_project_access
 from ...services.work_queue import count_query,provider_operation_data,provider_operations_query,read_work_queue
 
 router=APIRouter(prefix='/v1/workspaces/{workspace_id}/projects/{project_id}',tags=['work-queue'])
@@ -25,6 +26,7 @@ async def authorize(session,principal,workspace_id,project_id,operation):
  if not permission_for_roles(member['roles'],operation):raise ApiError(403,'PERMISSION_DENIED','insufficient role')
  project=(await session.execute(select(Project.id).where(Project.workspace_id==workspace_id,Project.id==project_id))).scalar_one_or_none()
  if project is None:raise ApiError(404,'NOT_FOUND','project not found')
+ await require_project_access(session,workspace_id,project_id,member['user_id'])
  return member
 
 @router.get('/work-queue')
