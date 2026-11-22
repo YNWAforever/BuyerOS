@@ -136,6 +136,7 @@ export function LiveDraftEditor({locale,canGenerate,canReviewSender,canRequestRe
   const [objective,setObjective]=useState('Introduce the approved offer');
   const [recipient,setRecipient]=useState('');
   const [draftKind,setDraftKind]=useState<'initial'|'follow_up'>('initial'),[parentDraftId,setParentDraftId]=useState<string|null>(null);
+  const [templateLanguage,setTemplateLanguage]=useState<'en'|'zh-HK'>('en');
   const [subject,setSubject]=useState(''),[body,setBody]=useState(''),[draftLanguage,setDraftLanguage]=useState<'en'|'zh-HK'>('en');
   const [senderName,setSenderName]=useState(''),[senderRole,setSenderRole]=useState(''),[senderOrg,setSenderOrg]=useState('');
   const [senderEmail,setSenderEmail]=useState(''),[senderCountry,setSenderCountry]=useState('US');
@@ -229,13 +230,13 @@ export function LiveDraftEditor({locale,canGenerate,canReviewSender,canRequestRe
     setBusy(true);setError('');setNotice('');
     const bodyRequest={buyer_id:context.buyer.id,buyer_version:context.buyer.version,
       recipient_contact_id:recipient||undefined,
-      objective:objective.trim(),tone:'professional' as const,language:draftLanguage,approved_offer_fact_ids:selectedFacts,
+      objective:objective.trim(),tone:'professional' as const,language:templateLanguage,approved_offer_fact_ids:selectedFacts,
       evidence_refs:context.evidence.filter(e=>selectedEvidence.includes(e.id)).map(e=>({id:e.id,version:e.version})),
       kind:draftKind,parent_draft_id:draftKind==='follow_up'?parentDraftId||undefined:undefined,
       max_cost:{amount:'0.000000',currency:'USD' as const}};
     try{const accepted=await generateIntent.current.run(JSON.stringify({scopeKey,bodyRequest}),
       key=>generateDraft(client,session,bodyRequest,key));
-      setJob(accepted);replaceQuery({draft_job:accepted.id,draft:null});
+      setJob(accepted);replaceQuery({draft_job:accepted.id,...(draftKind==='initial'?{draft:null}:{})});
     }catch(cause){if(!(cause instanceof LiveCancelled))setError(describeLiveError(cause));}
     finally{setBusy(false);}
   }
@@ -295,6 +296,7 @@ export function LiveDraftEditor({locale,canGenerate,canReviewSender,canRequestRe
     try{const loaded=await loadDraftContext(client,session,draft.buyer_id);setContext(loaded);setRecipient('');
       setSelectedFacts((loaded.icp?.offer_facts||[]).filter(f=>f.approved).map(f=>f.id));
       setSelectedEvidence(loaded.evidence.filter(eligibleEvidence).map(e=>e.id));
+      setTemplateLanguage(draft.language==='zh-HK'?'zh-HK':'en');
       setDraftKind('follow_up');setParentDraftId(draft.id);replaceQuery({buyer:draft.buyer_id});
     }catch(cause){if(!(cause instanceof LiveCancelled))setError(describeLiveError(cause));}
     finally{setBusy(false);}
@@ -375,7 +377,7 @@ export function LiveDraftEditor({locale,canGenerate,canReviewSender,canRequestRe
         {recipients.map(contact=><option key={contact.id} value={contact.id}>{contact.value} · v{contact.version}</option>)}
       </select></label>
       <div className="live-draft-fields"><label>{t('Internal work objective — does not change the template body')} <input value={objective} maxLength={1000} onChange={e=>setObjective(e.target.value)}/></label>
-        <label>{t('Template language')} <select value={draftLanguage} onChange={e=>setDraftLanguage(e.target.value as typeof draftLanguage)} disabled={busy||!canGenerate}><option value="en">English</option><option value="zh-HK">繁體中文</option></select></label></div>
+        <label>{t('Template language')} <select value={templateLanguage} onChange={e=>setTemplateLanguage(e.target.value as typeof templateLanguage)} disabled={busy||!canGenerate}><option value="en">English</option><option value="zh-HK">繁體中文</option></select></label></div>
       <button type="button" disabled={busy||!canGenerate||!project?.sender_identity||!context.icp||(recipient!==''&&!recipients.some(contact=>contact.id===recipient))||(draftKind==='follow_up'&&!parentDraftId)||selectedFacts.length===0||selectedEvidence.length===0||objective.trim().length<3} onClick={()=>void startDraft()}>{t(recipient?'Generate addressed draft':'Generate unaddressed draft')}</button>
     </section>}
     {job&&<section className="panel" role="status"><h3>{t('Job status')}</h3><p>{job.id} · {t(job.status)}</p><button type="button" disabled={busy} onClick={()=>void refreshJob()}>{t('Refresh job')}</button></section>}
