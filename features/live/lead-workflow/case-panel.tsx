@@ -60,6 +60,7 @@ export function LeadCasePanel({buyerId,locale,canEdit,canAssign=false,onChanged=
   const relevant=observations.filter(row=>!superseded.has(row.id)&&(
     (row.person_id===person&&['employment','procurement_scope'].includes(row.claim))||
     (contact&&row.contact_id===contact&&row.claim==='channel_ownership')));
+  const canSaveReview=!!person&&confirmed&&relevant.length>0&&relevant.every(row=>!row.redacted&&cited.includes(row.id));
   async function saveWork(event:React.FormEvent){
     event.preventDefault();if(!data)return;
     await operation.run({action:'case.update',buyer_id:buyerId,expected_version:data.version,
@@ -68,10 +69,10 @@ export function LeadCasePanel({buyerId,locale,canEdit,canAssign=false,onChanged=
     await refresh().catch(cause=>setError(describeLiveError(cause)));
   }
   async function saveReview(event:React.FormEvent){
-    event.preventDefault();if(!data)return;
+    event.preventDefault();if(!data||!canSaveReview)return;
     await operation.run({action:'lead.review',buyer_id:buyerId,expected_version:data.version,
       payload:{person_id:person,contact_id:contact||null,employment,procurement_scope:procurement,
-        channel_ownership:ownership,observation_ids:cited,rationale,conflict_resolution:conflict||null,
+        channel_ownership:ownership,observation_ids:relevant.map(row=>row.id),rationale,conflict_resolution:conflict||null,
         previous_review_id:null}},'Purchasing review saved.');
     await refresh().catch(cause=>setError(describeLiveError(cause)));
   }
@@ -116,12 +117,12 @@ export function LeadCasePanel({buyerId,locale,canEdit,canAssign=false,onChanged=
           {([[t('Review employment'),employment,setEmployment],[t('Review procurement'),procurement,setProcurement],[t('Review ownership'),ownership,setOwnership]] as const).map(([label,value,set])=><label key={label}>{label}<select aria-label={label} value={value} disabled={disabled} onChange={e=>set(e.target.value as Judgement)}>
             <option value="uncertain">{t('Uncertain')}</option><option value="accepted">{t('Accepted')}</option><option value="rejected">{t('Rejected')}</option>
           </select></label>)}
-          <p>{t('Select a person and cite every current source.')}</p>
+          <p>{t(relevant.some(row=>row.redacted&&row.availability!=='policy_blocked')?'Record a replacement for the unavailable source in Evidence.':'Select a person and cite every current source.')}</p>
           {relevant.map(row=><label key={row.id}><input type="checkbox" disabled={disabled||row.redacted} checked={cited.includes(row.id)} onChange={e=>setCited(values=>e.target.checked?[...values,row.id]:values.filter(id=>id!==row.id))}/>{t(row.claim)} · {row.sources[0]?.title??t('Source no longer available.')} · {leadTime(row.checked_at,locale)}</label>)}
           <label>{t('Review rationale')}<textarea aria-label={t('Review rationale')} required maxLength={4000} disabled={disabled} value={rationale} onChange={e=>setRationale(e.target.value)}/></label>
           <label>{t('Conflict resolution')}<textarea aria-label={t('Conflict resolution')} required={relevant.some(row=>row.stance==='refutes')} maxLength={4000} disabled={disabled} value={conflict} onChange={e=>setConflict(e.target.value)}/></label>
           <label><input type="checkbox" disabled={disabled} checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/>{t('I checked these sources and purchasing responsibilities.')}</label>
-          <button type="submit" disabled={disabled||!person||!confirmed||!relevant.length||cited.length!==relevant.length}>{t('Save purchasing review')}</button>
+          <button type="submit" disabled={disabled||!canSaveReview}>{t('Save purchasing review')}</button>
         </form>
       </>}
     </>}

@@ -344,14 +344,14 @@ async def retained_payload(session, scope, payload_id, now, *, cache=None):
 
 async def observation_data(session, scope, row, now, *, policy_allowed=None, cache=None):
     payload, content = await retained_payload(session, scope, row.payload_id, now, cache=cache)
-    bound = await personal_policy(session, scope, now, row.contact_id, required=False,
-                                   sources=(content or {}).get("sources", [])) is not None
-    policy_allowed = bound and policy_allowed is not False
     availability = "available"
-    if not policy_allowed:
+    if policy_allowed is False:
         availability, content = "policy_blocked", None
     elif content is None:
         availability = "redacted" if payload and payload.redacted_at else "expired"
+    elif await personal_policy(session, scope, now, row.contact_id, required=False,
+                               sources=content.get("sources", [])) is None:
+        availability, content = "policy_blocked", None
     person, contact = None, None
     if content and row.person_id:
         candidate = cache["people"].get(row.person_id) if cache is not None else await session.get(Person, row.person_id)

@@ -78,6 +78,66 @@ test('evidence paging preserves the entered date and the person ID through save'
   await expect(date).toHaveValue(entered);
 });
 
+test('a fresh purchasing review uses a replacement for an expired employment source',async({page,request})=>{
+  test.setTimeout(75_000);
+  const before=await data(await request.get(observations,{headers:bearer}));
+  const employment=before.items.find((row:{claim:string})=>row.claim==='employment');
+  const procurement=before.items.find((row:{claim:string})=>row.claim==='procurement_scope');
+  expect(employment.person_id).toBe(procurement.person_id);
+  await data(await request.post('http://127.0.0.1:8000/fixture/lead-scenario',{data:{scenario:'expire_employment_source'}}));
+  await signInLead(page);
+  await openLeadBuyer(page,1,'Contacts');
+  const review=page.getByRole('region',{name:'Lead contact preparation',exact:true});
+  await review.getByRole('combobox',{name:'Review person',exact:true}).selectOption(employment.person_id);
+  await review.getByRole('combobox',{name:'Review channel',exact:true}).selectOption('');
+  await expect(review.getByRole('checkbox',{name:/employment.*Source no longer available/i})).toBeDisabled();
+  await expect(review.getByText('Record a replacement for the unavailable source in Evidence.',{exact:true})).toBeVisible();
+  await review.getByLabel('Review rationale',{exact:true}).fill('Verify the same purchaser against both current sources.');
+  await review.getByLabel('I checked these sources and purchasing responsibilities.',{exact:true}).check();
+  await expect(review.getByRole('button',{name:'Save purchasing review',exact:true})).toBeDisabled();
+
+  await page.getByRole('tab',{name:'Evidence',exact:true}).click();
+  const panel=page.getByRole('region',{name:'Manual lead evidence',exact:true});
+  const expired=panel.locator('article').filter({hasText:'Source evidence is unavailable or expired.'});
+  await expect(expired).toContainText(employment.person.full_name);
+  await expired.getByRole('button',{name:'Record replacement evidence',exact:true}).click();
+  await expect(panel.getByLabel('Evidence person',{exact:true})).toHaveValue(employment.person_id);
+  await expect(panel.getByLabel('Evidence person',{exact:true})).toBeDisabled();
+  await expect(panel.getByLabel('Evidence claim',{exact:true})).toHaveValue('employment');
+  await expect(panel.getByLabel('Evidence claim',{exact:true})).toBeDisabled();
+  await expect(panel.getByLabel('Evidence source title',{exact:true})).toBeFocused();
+  const newTitle='Updated official employment register';
+  await panel.getByLabel('Evidence source title',{exact:true}).fill(newTitle);
+  await panel.getByLabel('Evidence source URL',{exact:true}).fill('https://buyer1.example.test/employment-register');
+  await panel.getByLabel('Evidence excerpt',{exact:true}).fill('The fictional purchaser is listed in the current company register.');
+  await panel.getByLabel('Evidence rationale',{exact:true}).fill('The current register replaces the expired company team page.');
+  await panel.getByRole('button',{name:'Save lead evidence',exact:true}).click();
+  await expect(panel.getByText('Lead evidence saved.',{exact:true})).toBeVisible();
+  await expect(expired.getByText('Replaced by a later observation',{exact:true})).toBeVisible();
+  const saved=await data(await request.get(observations,{headers:bearer}));
+  const replacement=saved.items.find((row:{supersedes_id:string|null})=>row.supersedes_id===employment.id);
+  expect(replacement).toMatchObject({person_id:employment.person_id,claim:'employment',sources:[{title:newTitle}]});
+  expect(saved.items.find((row:{id:string})=>row.id===employment.id)).toMatchObject({redacted:true,sources:[]});
+  expect(saved.total).toBe(before.total+1);
+
+  await page.getByRole('tab',{name:'Contacts',exact:true}).click();
+  await review.getByRole('combobox',{name:'Review person',exact:true}).selectOption(employment.person_id);
+  await review.getByRole('combobox',{name:'Review channel',exact:true}).selectOption('');
+  await review.getByLabel('Review employment',{exact:true}).selectOption('accepted');
+  await review.getByLabel('Review procurement',{exact:true}).selectOption('accepted');
+  await expect(review.getByRole('checkbox',{name:/Source no longer available/})).toHaveCount(0);
+  await review.getByRole('checkbox',{name:new RegExp(newTitle)}).check();
+  await review.getByRole('checkbox',{name:/procurement_scope.*Official fictional team page/}).check();
+  await review.getByLabel('Review rationale',{exact:true}).fill('Verify the same purchaser against both current sources.');
+  await review.getByLabel('I checked these sources and purchasing responsibilities.',{exact:true}).check();
+  await review.getByRole('button',{name:'Save purchasing review',exact:true}).click();
+  await expect(review.getByText('Purchasing review saved.',{exact:true})).toBeVisible();
+  const reviews=await data(await request.get(`${apiBase}/buyers/${leadBuyer}/lead-reviews`,{headers:bearer}));
+  const current=reviews.items.find((row:{rationale:string|null})=>row.rationale==='Verify the same purchaser against both current sources.');
+  expect(current).toMatchObject({person_id:employment.person_id,employment:'accepted',procurement_scope:'accepted',context_current:true});
+  expect(current.observation_ids.sort()).toEqual([procurement.id,replacement.id].sort());
+});
+
 test('a failed preflight sends no write and empty history restores the edited follow-up',async({page,request})=>{
   test.setTimeout(75_000);
   const original=await data(await request.get(leadCase,{headers:bearer}));

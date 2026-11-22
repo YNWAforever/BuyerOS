@@ -129,6 +129,12 @@ const zh:Record<string,string>={
   'No publication date supplied':'未提供發布日期','Observed':'查閱時間','Publication date':'發布日期',
   'View source':'開啟來源','Read-only access':'唯讀權限','Lead workflow':'採購開發流程',
   'Source evidence is unavailable or expired.':'來源已不可用或超出保存期限。',
+  'Name unavailable':'姓名未能顯示',
+  'Record replacement evidence':'記錄替代證據',
+  'Replacing observation from':'正在替換以下時間的觀察紀錄',
+  'Replaced by a later observation':'已由較新的觀察紀錄取代',
+  'Cancel replacement':'取消替換',
+  'Record a replacement for the unavailable source in Evidence.':'請前往「證據」，為無法使用的來源記錄替代證據。',
   'Owner assignment remains in the buyer management controls.':'負責人仍可在既有買家管理功能指派。',
 };
 const messages:Record<string,string>={

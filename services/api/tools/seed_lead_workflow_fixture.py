@@ -157,6 +157,15 @@ def apply_lead_fixture_scenario(dsn, scenario):
             db.execute("UPDATE contact_points SET retention_expires_at=now()-interval '1 second' "
                        "WHERE workspace_id=%s AND company_id=ANY(%s::uuid[])",
                        (WORKSPACE, COMPANIES))
+        elif scenario == "expire_employment_source":
+            expired = db.execute("UPDATE lead_private_payloads AS payload "
+                                 "SET retention_expires_at=now()-interval '1 second' "
+                                 "FROM lead_observations AS observation "
+                                 "WHERE payload.id=observation.payload_id AND payload.workspace_id=observation.workspace_id "
+                                 "AND observation.workspace_id=%s AND observation.project_id=%s AND observation.buyer_id=%s "
+                                 "AND observation.claim='employment'", (WORKSPACE, PROJECT, BUYERS[0]))
+            if expired.rowcount != 1:
+                raise ValueError("expected one original employment observation after fixture reset")
         elif scenario == "t21_named_members":
             # Only the verified disposable E2E workspace and its existing actors.
             names = {
