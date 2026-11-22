@@ -14,7 +14,7 @@ from tests.test_api_projects_db import api
 from tests.test_draft_approval_context_db import _addressed_case, _approval_payload, _approve, _review
 from tests.test_lookup_quotes_db import quote_case
 
-HEAD = "0076_accepted_deals"
+HEAD = "0077_synthetic_trials"
 
 
 def _config():

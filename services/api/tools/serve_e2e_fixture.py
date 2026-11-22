@@ -487,6 +487,11 @@ def main() -> None:
         get_settings.cache_clear()
         app = create_app()
         app.dependency_overrides[get_principal] = fake_principal
+        from uuid import UUID
+        from buyeros_api.services.synthetic_trials import SyntheticPaymentSource, selected_synthetic_payment_source
+
+        payment_source = SyntheticPaymentSource(UUID(WORKSPACE_ID), UUID('e0000000-0000-4000-8000-000000000004'))
+        app.dependency_overrides[selected_synthetic_payment_source] = lambda: payment_source
         if os.environ.get("BUYEROS_E2E_POLICY_ACTIVATION") == "1":
             @app.post("/fixture/policy-reset", include_in_schema=False)
             def reset_policy():

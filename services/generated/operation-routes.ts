@@ -141,4 +141,7 @@ export const operationRoutes = {
   "listPlanAcceptedDeals": {method: "GET", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accepted-deals"},
   "proposePlanAcceptedDeal": {method: "POST", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accepted-deals"},
   "reviewPlanAcceptedDeal": {method: "POST", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accepted-deals/{proposal_id}/decision"},
+  "listPlanPaidTrials": {method: "GET", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/paid-trials"},
+  "proposePlanPaidTrial": {method: "POST", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/paid-trials"},
+  "reviewPlanPaidTrial": {method: "POST", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/paid-trials/{proposal_id}/decision"},
 } as const satisfies Record<keyof operations, {method: string; path: string}>;

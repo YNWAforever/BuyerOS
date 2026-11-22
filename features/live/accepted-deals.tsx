@@ -8,22 +8,13 @@ import {describeLiveError,LiveCancelled,LiveError} from '@/services/live/client'
 import {createOperationClient} from '@/services/live/operations';
 import {safeLeadUrl} from './lead-workflow/copy';
 import {LeadLink} from './lead-workflow/link';
+import {PlanOpportunityPicker,PlanRecordPaging,type PlanOpportunity} from './plan-opportunity-picker';
 
 type Deal=components['schemas']['DealProposalView'];
 type DealPage=components['schemas']['DealProposalPage'];
-type Accounts=components['schemas']['PlanAccountPage'];
-type Opportunities=components['schemas']['OpportunityPage'];
 type Translate=(text:string)=>string;
 const statuses={pending:'Awaiting handoff review',accepted:'Accepted handoff',withdrawn:'Withdrawn handoff',
   superseded:'Superseded handoff',rejected:'Rejected handoff'} as const;
-
-function paging(page:{offset:number;limit:number;total:number},onPage:(offset:number)=>void,t:Translate){
-  return page.total>page.limit&&<div className="inline">
-    <button type="button" disabled={page.offset===0} onClick={()=>onPage(Math.max(0,page.offset-page.limit))}>{t('Previous page')}</button>
-    <span>{page.offset+1}–{Math.min(page.offset+page.limit,page.total)} / {page.total}</span>
-    <button type="button" disabled={page.offset+page.limit>=page.total} onClick={()=>onPage(page.offset+page.limit)}>{t('Next page')}</button>
-  </div>;
-}
 
 export function AcceptedDeals({planId,handoffId,canPropose,target,locale,t}:{
   planId:string;handoffId:string|null;canPropose:boolean;target?:number;locale:string;t:Translate;
@@ -71,43 +62,19 @@ export function AcceptedDeals({planId,handoffId,canPropose,target,locale,t}:{
             {!handoffId&&editor===null&&canPropose&&deal.status==='accepted'&&<button type="button" onClick={()=>setEditor({proposal:deal})}>{t('Propose correction')}</button>}
           </article>;
         })}
-        {editor===null&&paging(page,reload,t)}
+        {editor===null&&<PlanRecordPaging page={page} onPage={reload} t={t}/>}
       </>}
   </section>;
 }
 
 function DealEditor({planId,prior,review,t,onCancel,onSaved}:{planId:string;prior?:Deal;review?:Deal;t:Translate;onCancel:()=>void;onSaved:()=>void}){
   const {client,session}=useWorkspaceSession();
-  const [accounts,setAccounts]=useState<Accounts|null>(null),[accountOffset,setAccountOffset]=useState(0);
-  const [opportunities,setOpportunities]=useState<Opportunities|null>(null),[opportunityOffset,setOpportunityOffset]=useState(0);
-  const [account,setAccount]=useState(prior?.account_id??''),[opportunity,setOpportunity]=useState('');
+  const [row,setRow]=useState<PlanOpportunity|null>(null);
   const [accepting,setAccepting]=useState(prior?.accepting_person??''),[source,setSource]=useState(prior?.source_reference??'');
   const [time,setTime]=useState(''),[reason,setReason]=useState('');
   const [approved,setApproved]=useState(true),[action,setAction]=useState<'accept'|'withdraw'>('accept');
   const [busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[error,setError]=useState('');
-  const [readError,setReadError]=useState(''),[revision,setRevision]=useState(0);
   const sending=useRef(false),intent=useRef(new ActionIntent<Deal>());
-  useEffect(()=>{
-    if(prior||review)return;
-    const own=new AbortController(),ctx=buyerOperationContext(session);
-    void createOperationClient(client).requestOperation('listMarketPlanAccounts',{
-      path:{workspace_id:ctx.workspace,project_id:ctx.project!,plan_id:planId},query:{offset:accountOffset,limit:20},
-    },{...ctx,signal:AbortSignal.any([ctx.signal,own.signal])}).then(data=>{
-      if(!own.signal.aborted&&ctx.isCurrent())setAccounts(data);
-    }).catch(cause=>{if(!own.signal.aborted&&ctx.isCurrent()&&!(cause instanceof LiveCancelled))setReadError(describeLiveError(cause));});
-    return()=>own.abort();
-  },[client,session,planId,prior,review,accountOffset,revision]);
-  useEffect(()=>{
-    if(!account||review)return;
-    const own=new AbortController(),ctx=buyerOperationContext(session);
-    void createOperationClient(client).requestOperation('listCommercialOpportunities',{
-      path:{workspace_id:ctx.workspace,project_id:ctx.project!,account_id:account},query:{offset:opportunityOffset,limit:20},
-    },{...ctx,signal:AbortSignal.any([ctx.signal,own.signal])}).then(data=>{
-      if(!own.signal.aborted&&ctx.isCurrent())setOpportunities(data);
-    }).catch(cause=>{if(!own.signal.aborted&&ctx.isCurrent()&&!(cause instanceof LiveCancelled))setReadError(describeLiveError(cause));});
-    return()=>own.abort();
-  },[client,session,account,review,opportunityOffset,revision]);
-  const row=opportunities?.items.find(item=>item.id===(prior?.opportunity_id??opportunity));
   const dateMs=time?Date.parse(time):NaN;
   const ready=reason.trim().length>=3&&(!!review||!!row&&accepting.trim().length>0&&source.trim().length>=3&&Number.isFinite(dateMs));
   async function submit(event:FormEvent){
@@ -123,7 +90,7 @@ function DealEditor({planId,prior,review,t,onCancel,onSaved}:{planId:string;prio
           path:{...path,proposal_id:review.id},body,header:{'Idempotency-Key':key},
         },ctx));
       }else if(row){
-        const body={account_id:account,opportunity_id:row.id,opportunity_version:row.version,supersedes_id:prior?.id,
+        const body={account_id:row.account_id,opportunity_id:row.id,opportunity_version:row.version,supersedes_id:prior?.id,
           action,accepting_person:accepting.trim(),occurred_at:new Date(dateMs).toISOString(),source_reference:source.trim(),reason:reason.trim()};
         await intent.current.run(JSON.stringify([ctx.identity,path,body]),key=>api.requestOperation('proposePlanAcceptedDeal',{
           path,body,header:{'Idempotency-Key':key},
@@ -148,24 +115,7 @@ function DealEditor({planId,prior,review,t,onCancel,onSaved}:{planId:string;prio
           <option value="true">{t('Approve')}</option><option value="false">{t('Reject')}</option>
         </select></label>
       </>:<>
-        {!prior&&<>
-          <label>{t('Commercial account')}<select aria-label={t('Commercial account')} required value={account} onChange={event=>{
-            setAccount(event.target.value);setOpportunity('');setOpportunities(null);setOpportunityOffset(0);
-          }}><option value="">{t('Choose an account')}</option>{accounts?.items.map(({account})=><option key={account.id} value={account.id}>
-            {[account.display_name,account.legal_name!==account.display_name?account.legal_name:null,account.domain].filter(Boolean).join(' · ')}
-          </option>)}</select></label>
-          {accounts&&paging(accounts,next=>{setAccount('');setOpportunity('');setAccounts(null);setOpportunities(null);setAccountOffset(next);},t)}
-          {accounts?.total===0&&<p>{t('Link an account to this plan first.')}</p>}
-        </>}
-        {account&&<>
-          {prior?<p>{prior.opportunity_name}{row&&` · ${t('Opportunity revision')} ${row.version}`}</p>:
-            <label>{t('Opportunity')}<select aria-label={t('Opportunity')} required value={opportunity} onChange={event=>setOpportunity(event.target.value)}>
-              <option value="">{t('Choose an opportunity')}</option>{opportunities?.items.map(item=><option key={item.id} value={item.id}>
-                {item.name} · v{item.version}
-              </option>)}</select></label>}
-          {opportunities&&paging(opportunities,next=>{setOpportunity('');setOpportunities(null);setOpportunityOffset(next);},t)}
-          {opportunities?.total===0&&<p>{t('Create an opportunity for this account first.')}</p>}
-        </>}
+        <PlanOpportunityPicker planId={planId} fixed={prior} t={t} onPick={setRow}/>
         {prior&&<label>{t('Correction')}<select aria-label={t('Correction')} value={action} onChange={event=>setAction(event.target.value as typeof action)}>
           <option value="accept">{t('Correct handoff')}</option><option value="withdraw">{t('Withdraw handoff')}</option>
         </select></label>}
@@ -173,7 +123,6 @@ function DealEditor({planId,prior,review,t,onCancel,onSaved}:{planId:string;prio
         <label>{t('Handoff time in your time zone')}<input required type="datetime-local" value={time} onChange={event=>setTime(event.target.value)}/></label>
         <label>{t('Source reference')}<input required minLength={3} maxLength={1000} value={source} onChange={event=>setSource(event.target.value)}/></label>
       </>}
-      {readError&&<div role="alert"><p>{t(readError)}</p><button type="button" onClick={()=>{setReadError('');setRevision(value=>value+1);}}>{t('Retry')}</button></div>}
       <label>{t('Reason')}<textarea required minLength={3} maxLength={1000} value={reason} onChange={event=>setReason(event.target.value)}/></label>
     </fieldset>
     {error&&<p role="alert">{t(error)}</p>}

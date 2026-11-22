@@ -12262,6 +12262,246 @@ paths:
       x-policy: Reviewed local sales acceptance.
       x-cost: none
       x-idempotency: Replay returns the original proposal or review.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/paid-trials:
+    get:
+      tags:
+      - commercial
+      summary: List Paid Trials
+      operationId: listPlanPaidTrials
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_TrialProposalPage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - viewer
+      - operator
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Exact project, plan, opportunity, and workspace-bound fixture source. Decision requires
+        the designated reviewer.
+      x-policy: Fixture-only receipt verification. A missing payment authority yields a null count.
+      x-cost: none
+      x-idempotency: Read-only.
+    post:
+      tags:
+      - commercial
+      summary: Propose Paid Trial
+      operationId: proposePlanPaidTrial
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TrialProposalInput'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_TrialProposalView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - operator
+      - workspace_admin
+      x-tenant-authorization: Exact project, plan, opportunity, and workspace-bound fixture source. Decision requires
+        the designated reviewer.
+      x-policy: Fixture-only receipt verification. A missing payment authority yields a null count.
+      x-cost: none
+      x-idempotency: Replay returns the original proposal or review after checking current authority.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/paid-trials/{proposal_id}/decision:
+    post:
+      tags:
+      - commercial
+      summary: Review Paid Trial
+      operationId: reviewPlanPaidTrial
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Proposal Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DealDecisionInput'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_TrialProposalView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Exact project, plan, opportunity, and workspace-bound fixture source. Decision requires
+        the designated reviewer.
+      x-policy: Fixture-only receipt verification. A missing payment authority yields a null count.
+      x-cost: none
+      x-idempotency: Replay returns the original proposal or review after checking current authority.
 components:
   securitySchemes:
     BearerAuth:
@@ -12336,6 +12576,261 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
   schemas:
+    LeadEnvelope_TrialProposalPage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/TrialProposalPage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[TrialProposalPage]
+    TrialProposalPage:
+      properties:
+        mode:
+          type: string
+          enum:
+          - synthetic
+          - awaiting_source
+          title: Mode
+        can_propose:
+          type: boolean
+          title: Can Propose
+        receipts:
+          items:
+            $ref: '#/components/schemas/TrialReceiptView'
+          type: array
+          title: Receipts
+        items:
+          items:
+            $ref: '#/components/schemas/TrialProposalView'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+        paid_trials:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Paid Trials
+      type: object
+      required:
+      - mode
+      - can_propose
+      - receipts
+      - items
+      - offset
+      - limit
+      - total
+      - paid_trials
+      title: TrialProposalPage
+    TrialReceiptView:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        trial_id:
+          type: string
+          format: uuid
+          title: Trial Id
+        label:
+          type: string
+          title: Label
+        paid_on:
+          type: string
+          format: date
+          title: Paid On
+      type: object
+      required:
+      - id
+      - trial_id
+      - label
+      - paid_on
+      title: TrialReceiptView
+    TrialProposalView:
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          title: Account Id
+        opportunity_id:
+          type: string
+          format: uuid
+          title: Opportunity Id
+        opportunity_version:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Opportunity Version
+        receipt_id:
+          type: string
+          format: uuid
+          title: Receipt Id
+        supersedes_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supersedes Id
+        action:
+          type: string
+          enum:
+          - verify
+          - withdraw
+          title: Action
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          pattern: ^[^\x00]*$
+          title: Reason
+        id:
+          type: string
+          format: uuid
+          title: Id
+        opportunity_name:
+          type: string
+          title: Opportunity Name
+        trial_id:
+          type: string
+          format: uuid
+          title: Trial Id
+        receipt_label:
+          type: string
+          title: Receipt Label
+        paid_on:
+          type: string
+          format: date
+          title: Paid On
+        status:
+          type: string
+          enum:
+          - pending
+          - verified
+          - withdrawn
+          - superseded
+          - rejected
+          title: Status
+        proposed_at:
+          type: string
+          format: date-time
+          title: Proposed At
+        reviewed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Reviewed At
+        review_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Review Reason
+        can_review:
+          type: boolean
+          title: Can Review
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - opportunity_id
+      - opportunity_version
+      - receipt_id
+      - action
+      - reason
+      - id
+      - opportunity_name
+      - trial_id
+      - receipt_label
+      - paid_on
+      - status
+      - proposed_at
+      - reviewed_at
+      - review_reason
+      - can_review
+      title: TrialProposalView
+    TrialProposalInput:
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          title: Account Id
+        opportunity_id:
+          type: string
+          format: uuid
+          title: Opportunity Id
+        opportunity_version:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Opportunity Version
+        receipt_id:
+          type: string
+          format: uuid
+          title: Receipt Id
+        supersedes_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supersedes Id
+        action:
+          type: string
+          enum:
+          - verify
+          - withdraw
+          title: Action
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          pattern: ^[^\x00]*$
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - opportunity_id
+      - opportunity_version
+      - receipt_id
+      - action
+      - reason
+      title: TrialProposalInput
+    LeadEnvelope_TrialProposalView_:
+      properties:
+        data:
+          $ref: '#/components/schemas/TrialProposalView'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[TrialProposalView]
     LeadEnvelope_DealProposalPage_:
       properties:
         data:

@@ -240,3 +240,46 @@ class DealProposalPage(BaseModel):
     limit: int
     total: int
     deals_accepted: int
+
+
+class TrialProposalInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    account_id: UUID
+    opportunity_id: UUID
+    opportunity_version: int = Field(strict=True, ge=1, le=2_147_483_647)
+    receipt_id: UUID
+    supersedes_id: UUID | None = None
+    action: Literal['verify', 'withdraw']
+    reason: TrimmedText = Field(min_length=3, max_length=1000, pattern=r'^[^\x00]*$')
+
+
+class TrialReceiptView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    trial_id: UUID
+    label: str
+    paid_on: date
+
+
+class TrialProposalView(TrialProposalInput):
+    id: UUID
+    opportunity_name: str
+    trial_id: UUID
+    receipt_label: str
+    paid_on: date
+    status: Literal['pending', 'verified', 'withdrawn', 'superseded', 'rejected']
+    proposed_at: datetime
+    reviewed_at: datetime | None
+    review_reason: str | None
+    can_review: bool
+
+
+class TrialProposalPage(BaseModel):
+    mode: Literal['synthetic', 'awaiting_source']
+    can_propose: bool
+    receipts: list[TrialReceiptView]
+    items: list[TrialProposalView]
+    offset: int
+    limit: int
+    total: int
+    paid_trials: int | None

@@ -5,13 +5,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
 from ...services import accepted_deals as deals, commercial_service as commercial, market_plan_progress as progress
-from ...services import market_plan_service as plans, plan_account_service as participation
+from ...services import market_plan_service as plans, plan_account_service as participation, synthetic_trials as trials
 from ..auth import Principal, get_principal
 from ..commercial_schemas import (
     CommercialAccountPage, CommercialAccountView, DealDecisionInput, DealProposalInput, DealProposalPage, DealProposalView,
     MarketPlanCreate, MarketPlanInput, MarketPlanPage, MarketPlanView,
     OpportunityInput, OpportunityPage, OpportunityView, PlanAccountInput, PlanAccountMembership, PlanAccountPage,
     PlanEvidencePage, PlanOutcomePage, PlanQualificationPage, ProspectLinkInput,
+    TrialProposalInput, TrialProposalPage, TrialProposalView,
 )
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -297,5 +298,71 @@ async def review_deal(workspace_id: UUID, project_id: UUID, plan_id: UUID, propo
         else:
             result = await deals.decide(session, workspace_id, project_id, plan_id, proposal_id, actor, payload)
             data = DealProposalView.model_validate(result).model_dump(mode='json')
+            complete_idempotency(record, data['id'], response={'http_status': 201, 'data': data})
+    return envelope(data, request.state.request_id)
+
+
+@router.get(PLAN + '/paid-trials', operation_id='listPlanPaidTrials', response_model=LeadEnvelope[TrialProposalPage])
+async def list_paid_trials(workspace_id: UUID, project_id: UUID, plan_id: UUID, request: Request,
+                           principal: Principal = Depends(get_principal),
+                           source: trials.SyntheticPaymentSource | None = Depends(trials.selected_synthetic_payment_source),
+                           offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
+    async with tenant_scoped(workspace_id) as session:
+        member = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        roles, actor = member['roles'], member['user_id']
+        if not permission_for_roles(roles, 'listPlanPaidTrials'):
+            raise ApiError(403, 'PERMISSION_DENIED', 'insufficient role')
+        active = await commercial.require_project(session, workspace_id, project_id) == 'active'
+        source = trials.scoped_source(source, workspace_id)
+        can_review = active and source is not None and actor == source.reviewer_id and permission_for_roles(roles, 'reviewPlanPaidTrial')
+        data = await trials.list_trials(session, workspace_id, project_id, plan_id, source, actor,
+            active and permission_for_roles(roles, 'proposePlanPaidTrial'), can_review, offset, limit)
+    return envelope(data, request.state.request_id)
+
+
+@router.post(PLAN + '/paid-trials', operation_id='proposePlanPaidTrial', status_code=201,
+             response_model=LeadEnvelope[TrialProposalView])
+async def propose_paid_trial(workspace_id: UUID, project_id: UUID, plan_id: UUID, payload: TrialProposalInput,
+                             request: Request, principal: Principal = Depends(get_principal),
+                             source: trials.SyntheticPaymentSource | None = Depends(trials.selected_synthetic_payment_source),
+                             idempotency_key: str = Header(alias='Idempotency-Key')):
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'proposePlanPaidTrial', write=True)
+        source = trials.scoped_source(source, workspace_id)
+        if source is None:
+            raise ApiError(403, 'CAPABILITY_DISABLED', 'A payment source is awaiting authorization.')
+        record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='proposePlanPaidTrial', key=idempotency_key, body=payload.model_dump(mode='json'),
+            target={'project_id': str(project_id), 'plan_id': str(plan_id)})
+        if record.replay:
+            data = record.response['data']
+        else:
+            result = await trials.propose(session, workspace_id, project_id, plan_id, source, actor, payload)
+            data = TrialProposalView.model_validate(result).model_dump(mode='json')
+            complete_idempotency(record, data['id'], response={'http_status': 201, 'data': data})
+    return envelope(data, request.state.request_id)
+
+
+@router.post(PLAN + '/paid-trials/{proposal_id}/decision', operation_id='reviewPlanPaidTrial', status_code=201,
+             response_model=LeadEnvelope[TrialProposalView])
+async def review_paid_trial(workspace_id: UUID, project_id: UUID, plan_id: UUID, proposal_id: UUID,
+                            payload: DealDecisionInput, request: Request, principal: Principal = Depends(get_principal),
+                            source: trials.SyntheticPaymentSource | None = Depends(trials.selected_synthetic_payment_source),
+                            idempotency_key: str = Header(alias='Idempotency-Key')):
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'reviewPlanPaidTrial', write=True)
+        source = trials.scoped_source(source, workspace_id)
+        if source is None:
+            raise ApiError(403, 'CAPABILITY_DISABLED', 'A payment source is awaiting authorization.')
+        if source.reviewer_id != actor:
+            raise ApiError(403, 'PERMISSION_DENIED', 'The designated payment reviewer must decide this proposal.')
+        record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='reviewPlanPaidTrial', key=idempotency_key, body=payload.model_dump(mode='json'),
+            target={'project_id': str(project_id), 'plan_id': str(plan_id), 'proposal_id': str(proposal_id)})
+        if record.replay:
+            data = record.response['data']
+        else:
+            result = await trials.decide(session, workspace_id, project_id, plan_id, proposal_id, source, actor, payload)
+            data = TrialProposalView.model_validate(result).model_dump(mode='json')
             complete_idempotency(record, data['id'], response={'http_status': 201, 'data': data})
     return envelope(data, request.state.request_id)

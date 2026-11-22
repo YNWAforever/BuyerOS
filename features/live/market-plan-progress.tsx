@@ -20,7 +20,7 @@ const readOutcomes:Reader<components['schemas']['PlanOutcomePage']>=(api,path,qu
 const sourceStatus={available:'Available',deleted:'Source unavailable',expired:'Source expired',access_blocked:'Source access unavailable',
   stale:'Source needs refresh',changed:'Cited source version changed',unverified:'Cited source version unverified'} as const;
 
-function usePlanPage<T extends Pagination>(planId:string,read:Reader<T>){
+export function usePlanPage<T extends Pagination>(planId:string,read:Reader<T>){
   const {client,session}=useWorkspaceSession();
   const [offset,setOffset]=useState(0),[revision,setRevision]=useState(0);
   const [page,setPage]=useState<T|null>(null),[error,setError]=useState('');
@@ -74,7 +74,7 @@ function Qualification({plan,locale,t}:{plan:Plan;locale:string;t:Translate}){
   return <>
     <dl className="grid two-col">
       <div><dt>{t('Accounts assessed')}</dt><dd>{page.accounts_assessed.toLocaleString(locale)} / {page.total.toLocaleString(locale)}</dd></div>
-      {plan.target_measure==='paid_trials'&&<div><dt>{t('Paid trials')}</dt><dd>{t('Requires payment evidence')}</dd></div>}
+
     </dl>
     <p>{t('The assessment count includes accepted or rejected reviews of the latest assessment for this plan’s profile.')}</p>
     {!page.items.length&&<p>{t('No participating accounts to assess.')}</p>}

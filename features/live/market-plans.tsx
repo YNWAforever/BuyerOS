@@ -11,6 +11,7 @@ import {useOwnerDirectory} from './lead-workflow/owner-directory';
 import {MarketPlanAccounts} from './market-plan-accounts';
 import {MarketPlanProgress} from './market-plan-progress';
 import {AcceptedDeals} from './accepted-deals';
+import {PaidTrials} from './paid-trials';
 
 type Plan=components['schemas']['MarketPlanView'];
 type PlanPage=components['schemas']['MarketPlanPage'];
@@ -74,6 +75,8 @@ export function LiveMarketPlans({planId,handoffId,canEdit,ownMembershipId,locale
         {!handoffId&&<>
           <MarketPlanAccounts key={plan.id} planId={plan.id} canEdit={canEdit} t={t} onChanged={()=>setProgressRevision(value=>value+1)}/>
           <MarketPlanProgress key={`progress:${plan.id}:${progressRevision}`} plan={plan} locale={locale} t={t}/>
+          {plan.target_measure==='paid_trials'&&<PaidTrials key={`trials:${plan.id}:${progressRevision}`} planId={plan.id}
+            target={plan.target_count} locale={locale} t={t}/>}
         </>}
         <AcceptedDeals key={`deals:${plan.id}:${progressRevision}`} planId={plan.id} handoffId={handoffId} canPropose={canEdit} locale={locale} t={t}
           target={plan.target_measure==='deals_accepted'?plan.target_count:undefined}/>

@@ -183,10 +183,26 @@ test('one reviewed account can participate in two plans independently',async({pa
   await proposed.getByLabel('Reason',{exact:true}).fill('Sales accepted the wholesale trial.');
   await proposed.getByRole('button',{name:'Save handoff',exact:true}).click();
   await expect(dealPanel.getByText('Awaiting handoff review · Opportunity revision 1',{exact:true})).toBeVisible();
+  const paid=page.getByRole('region',{name:'Paid trials',exact:true});
+  await expect(paid.getByText('Synthetic payment records · 0 / 3',{exact:true})).toBeVisible();
+  await paid.getByRole('button',{name:'Propose trial verification',exact:true}).click();
+  const trialForm=paid.getByRole('form',{name:'Propose trial verification',exact:true});
+  await trialForm.getByRole('combobox',{name:'Commercial account',exact:true}).selectOption(east.id);
+  await trialForm.getByRole('combobox',{name:'Opportunity',exact:true}).selectOption(opportunity.id);
+  await trialForm.getByRole('combobox',{name:'Synthetic receipt',exact:true}).selectOption({label:'A1 · 2026-01-12'});
+  await trialForm.getByLabel('Reason',{exact:true}).fill('Verify the synthetic trial receipt.');
+  await trialForm.getByRole('button',{name:'Save trial verification',exact:true}).click();
+  await expect(paid.getByText('Awaiting payment review · Opportunity revision 1',{exact:true})).toBeVisible();
   const reviewContext=await browser.newContext({baseURL,viewport:{width:390,height:844}});
   try{
     const reviewer=await reviewContext.newPage();
     await signInWorkbench(reviewer,false,'reviewer',entry(distributor));
+    const payments=reviewer.getByRole('region',{name:'Paid trials',exact:true});
+    await payments.getByRole('button',{name:'Review trial verification',exact:true}).click();
+    const paymentReview=payments.getByRole('form',{name:'Review trial verification',exact:true});
+    await paymentReview.getByLabel('Reason',{exact:true}).fill('Checked the fixture receipt and opportunity.');
+    await paymentReview.getByRole('button',{name:'Save trial verification',exact:true}).click();
+    await expect(payments.getByText('Synthetic payment records · 1 / 3',{exact:true})).toBeVisible();
     const ledger=reviewer.getByRole('region',{name:'Accepted deals',exact:true});
     await ledger.getByRole('button',{name:'Review handoff',exact:true}).click();
     const decision=ledger.getByRole('form',{name:'Review handoff',exact:true});
@@ -210,6 +226,7 @@ test('one reviewed account can participate in two plans independently',async({pa
   }finally{await reviewContext.close();}
   await page.goto(entry(direct));
   await expect(dealPanel.getByText('No handoff proposals yet.',{exact:true})).toBeVisible();
+  await expect(paid.getByText('Synthetic payment records · 0 / 3',{exact:true})).toBeVisible();
   await eastCard.getByRole('button',{name:'Remove from plan',exact:true}).click();
   await expect(panel.getByText('Account removed from this plan.',{exact:true})).toBeVisible();
   await expect(panel.getByText('No accounts are linked to this plan.',{exact:true})).toBeVisible();
@@ -242,7 +259,9 @@ test('one reviewed account can participate in two plans independently',async({pa
     await expect(linked.getByRole('button',{name:/^(Add accounts|Remove from plan)$/})).toHaveCount(0);
     const progress=readOnly.getByRole('region',{name:'Plan progress',exact:true});
     await expect(progress.getByText('0 / 1',{exact:true})).toBeVisible();
-    await expect(progress.getByText('Requires payment evidence',{exact:true})).toBeVisible();
+    const trials=readOnly.getByRole('region',{name:'Paid trials',exact:true});
+    await expect(trials.getByText('Synthetic payment records · 1 / 3',{exact:true})).toBeVisible();
+    await expect(trials.getByRole('button',{name:/^(Propose trial verification|Review trial verification|Propose correction)$/})).toHaveCount(0);
     await progress.getByRole('button',{name:'Project outcomes',exact:true}).click();
     const corrected=progress.locator('article').filter({hasText:'East distributor attended a meeting.'});
     await expect(corrected).toContainText('Corrected outcome');
