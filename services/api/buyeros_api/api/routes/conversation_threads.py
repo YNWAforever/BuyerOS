@@ -16,7 +16,7 @@ from ...db.sales_tasks import ConversationThreadPreference as ThreadPreference
 from ...db.models import Membership, User
 from ...services.audit_service import append_audit
 from ...services.membership_directory import directory_search, member_display_name
-from ...services.conversation_access import access, load, not_found, shared, thread_scope
+from ...services.conversation_access import access, load, not_found, shared, thread_scope, thread_text_matches
 from ...services.conversation_messages import next_message_seq
 from ...services.sales_tasks import ensure_thread_deletable
 from ...services.conversation_connections import approved_sources, SOURCE as DRIVE_SOURCE
@@ -174,10 +174,7 @@ async def list_threads(workspace_id: uuid.UUID, project_id: uuid.UUID, request: 
     async with access(workspace_id, project_id, principal) as (session, actor):
         predicate = (*thread_scope(workspace_id, project_id), or_(Thread.owner_user_id == actor, shared(actor)))
         if q.strip():
-            # Auto-escape wildcard characters: this is literal title/note search.
-            predicate += (or_(Thread.title.icontains(q.strip(), autoescape=True), exists(select(Message.id).where(
-                Message.workspace_id == Thread.workspace_id, Message.project_id == Thread.project_id,
-                Message.thread_id == Thread.id, Message.text.icontains(q.strip(), autoescape=True)))),)
+            predicate += (thread_text_matches(q.strip()),)
         preference_scope = (ThreadPreference.workspace_id == Thread.workspace_id,
             ThreadPreference.thread_id == Thread.id, ThreadPreference.actor_id == actor)
         for column, value in ((ThreadPreference.pinned, pinned), (ThreadPreference.archived, archived)):

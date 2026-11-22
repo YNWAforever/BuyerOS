@@ -114,7 +114,9 @@ def create_app() -> FastAPI:
     app.include_router(xverum_router)
     if os.environ.get("NEXT_PUBLIC_CONVERSATION_HOME") == "true":
         from .routes.conversation import router as conversation_router
+        from .routes.project_search import router as project_search_router
         app.include_router(conversation_router)
+        app.include_router(project_search_router)
         from .routes.conversation_threads import router as conversation_threads_router
         app.include_router(conversation_threads_router)
         from .routes.conversation_turns import router as conversation_turns_router

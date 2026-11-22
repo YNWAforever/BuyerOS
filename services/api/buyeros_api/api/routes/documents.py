@@ -201,14 +201,17 @@ async def upload_offer_document(
 @router.get("/offer-documents/{document_id}")
 async def get_offer_document(
     workspace_id: uuid.UUID, document_id: uuid.UUID, request: Request, response: Response,
-    principal: Principal = Depends(get_principal),
+    principal: Principal = Depends(get_principal), project_id: uuid.UUID | None = Query(None),
 ) -> dict:
     async with tenant_scoped(workspace_id) as session:
         await _authorize(session, principal, workspace_id, "getOfferDocument")
-        row = (await session.execute(select(OfferDocument).where(
-            OfferDocument.workspace_id == workspace_id, OfferDocument.id == document_id,
-            OfferDocument.status != "deleted",
-        ))).scalar_one_or_none()
+        query = select(OfferDocument).where(OfferDocument.workspace_id == workspace_id,
+            OfferDocument.id == document_id, OfferDocument.status != "deleted")
+        if project_id is not None:
+            query = query.where(OfferDocument.project_id == project_id, OfferDocument.status == "ready",
+                OfferDocument.deleted_at.is_(None), OfferDocument.retention_until > datetime.now(timezone.utc))
+            response.headers['Cache-Control'] = 'private, no-store'
+        row = (await session.execute(query)).scalar_one_or_none()
         if row is None:
             raise ApiError(404, "NOT_FOUND", "document not found")
         data = _data(row)

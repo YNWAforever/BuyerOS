@@ -23,6 +23,8 @@ import {LeadPreparationsPanel} from './lead-workflow/preparations-panel';
 import {LeadProgressPanel} from './lead-workflow/progress-panel';
 import {PilotBudgetPanel} from './lead-workflow/budget-panel';
 import {LiveNavigation} from './navigation';
+import {ProjectSearch} from './project-search';
+import {OfferDocumentDetailRoute} from './offer-document-detail';
 import {LiveBrand, LiveFrame, LiveTopbar} from './shell';
 import {ScopeSwitcher} from './scope-switcher';
 import {AccountMenu} from './account-menu';
@@ -38,7 +40,7 @@ import {cachedProjects, cachedWorkspaces, clearScopeCache, rememberProjects, rem
 
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
 const clearedProjectRecords={profile:null,buyer:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
-  discussion:null,discussion_version:null,preparation:null,revision:null};
+  discussion:null,discussion_version:null,preparation:null,revision:null,document:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
 function updateUrl(router: ReturnType<typeof useRouter>, changes: Record<string, string | null>) {
   const url = new URL(window.location.href);
@@ -355,14 +357,21 @@ export function LiveWorkspace() {
     scope={conversationHome&&authorized?<ScopeSwitcher t={t} workspace={workspace} project={project} workspaces={workspaces} projects={projects} authorized={authorized} canCreate={canCreate} accessChecking={accessChecking} accessError={accessError} notice={selectionError} onWorkspace={chooseWorkspace} onProject={chooseProject} onNewProject={()=>navigate('/app/discover/new')} onCheckAccess={retryAccess}/>:null}
     navigation={<LiveNavigation t={t} navigate={navigate} pathname={pathname} conversationHome={conversationHome} authorized={authorized} projectKnown={projectKnown} canEdit={canEdit} projectActive={projectActive} canCreate={canCreate}/>}
     footer={conversationHome?<AccountMenu t={t} email={accountEmail} workspaceName={workspaceName??null} roles={roles} authorized={authorized} locale={locale} onLocale={value=>void updateLocale(value)} localeSaving={localeSaving} localeDisabled={!interactionReady} accessDetails={accessDetails} accessChecking={accessChecking} accessError={accessError} diagnostic={diagnosticPanel} onRetryAccess={retryAccess} onSignOut={signOut}/>:legacyFooter}
-    header={<LiveTopbar t={t} pathname={pathname} projectName={projectName??null} conversationHome={conversationHome} hidePageTitle={hideHeading} languagePicker={conversationHome?undefined:languagePicker} signOut={conversationHome?undefined:<button onClick={signOut}>{t('Sign out')}</button>}/>}>
+    header={<LiveTopbar t={t} pathname={pathname} projectName={projectName??null} conversationHome={conversationHome} hidePageTitle={hideHeading}
+       search={shell==='conversation'&&authorized&&projectKnown&&workspace&&project?<ProjectSearch key={snapshot.identity}
+         {...{client,session,workspace,project,locale,t,navigate}} projectName={projectName??t('This project')}/>:undefined}
+       languagePicker={conversationHome?undefined:languagePicker} signOut={conversationHome?undefined:<button onClick={signOut}>{t('Sign out')}</button>}/>}>
     {conversationHome?noAccess:legacyScope}
     {!conversationHome&&selectionError&&<section className="panel" role="alert">{t(selectionError)}</section>}
     {authorized && capabilityBlocked && shell==='checking' && <section className="panel" role="status" aria-live="polite"><p>{salesCapabilityText(locale,'checking')}</p></section>}
     {authorized && capabilityBlocked && shell==='unavailable' && <section className="panel" role="alert"><h2>{salesCapabilityText(locale,'unavailable')}</h2><p>{t(capability.reason)}</p><button disabled={capability.refreshing} onClick={()=>capability.retry()}>{salesCapabilityText(locale,'retry')}</button></section>}
     {localeError && <section className="panel" role="alert">{localizeError(localeError)}</section>}
     {authorized && projectKnown && discussion && <LiveConversation enabled={conversationHome} salesAdmissionEnabled={shell==='conversation'} session={session} client={client} pathname={pathname} locale={locale} t={t} navigate={navigate} canViewOffer={canEdit&&projectActive} canViewResults={true}/>}
-    {authorized&&projectKnown&&documentsForPath(pathname)&&<SalesDocuments admissionEnabled={conversationHome} key={snapshot.identity+pathname} {...{session,client,t,navigate,pathname}}/>}
+    {authorized&&projectKnown&&documentsForPath(pathname)&&(
+       conversationHome&&pathname==='/app/documents'?<OfferDocumentDetailRoute {...{locale,t}} canEdit={canEdit&&projectActive}>
+         <SalesDocuments admissionEnabled key={snapshot.identity+pathname} {...{session,client,t,navigate,pathname}}/>
+       </OfferDocumentDetailRoute>:<SalesDocuments admissionEnabled={conversationHome} key={snapshot.identity+pathname} {...{session,client,t,navigate,pathname}}/>
+     )}
     {authorized && projectKnown && overviewRoute && <>
       <LiveWorkQueue key={`queue-${workspace}-${project}`} t={t} onNavigate={navigate}/>
       <PilotBudgetPanel key={`pilot-summary-${snapshot.identity}`} locale={locale} isAdmin={canArchive} summary/>

@@ -78,18 +78,20 @@ type HeaderProps = {
   hidePageTitle?: boolean;
   /** Legacy shell keeps its language and sign-out controls in the top bar. */
   languagePicker?: ReactNode;
+  search?: ReactNode;
   signOut?: ReactNode;
 };
 
 /** Breadcrumb first, one deliberate account control in the sidebar. */
-export function LiveTopbar({t, pathname, projectName, conversationHome=false, hidePageTitle=false, languagePicker, signOut}: HeaderProps) {
+export function LiveTopbar({t, pathname, projectName, conversationHome=false, hidePageTitle=false, languagePicker, search, signOut}: HeaderProps) {
   const meta = liveRouteMeta(pathname,conversationHome);
-  const empty=hidePageTitle&&!languagePicker&&!signOut;
+  const empty=hidePageTitle&&!languagePicker&&!search&&!signOut;
   return <header className={'topbar live-topbar'+(empty?' live-topbar-bare':'')}>
     <div className="inline live-breadcrumb">
       <span className="breadcrumb">{projectName || t('This project')}</span>
       {!hidePageTitle && <><ChevronRight size={14} aria-hidden="true"/><b>{t(meta.title)}</b></>}
     </div>
+    {search}
     {languagePicker}
     {signOut}
   </header>;
