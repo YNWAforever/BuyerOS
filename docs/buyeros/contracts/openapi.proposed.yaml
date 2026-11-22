@@ -11310,6 +11310,242 @@ paths:
       x-policy: No contact data or outbound operations.
       x-cost: none
       x-idempotency: Replay the same key, scope, payload, and version.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans:
+    get:
+      tags:
+      - commercial
+      summary: List Market Plans
+      operationId: listCommercialMarketPlans
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Plan Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_MarketPlanPage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - viewer
+      - operator
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Current workspace membership and exact project scope.
+      x-policy: Local planning records.
+      x-cost: none
+      x-idempotency: Read-only.
+    post:
+      tags:
+      - commercial
+      summary: Create Market Plan
+      operationId: createCommercialMarketPlan
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketPlanCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_MarketPlanView_'
+          headers:
+            ETag:
+              description: Strong market plan version.
+              schema:
+                type: string
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - operator
+      - workspace_admin
+      x-tenant-authorization: Current workspace membership and exact project scope.
+      x-policy: Local planning records.
+      x-cost: none
+      x-idempotency: Replay the same key, scope, payload, and version.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}:
+    put:
+      tags:
+      - commercial
+      summary: Update Market Plan
+      operationId: updateCommercialMarketPlan
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketPlanInput'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_MarketPlanView_'
+          headers:
+            ETag:
+              description: Strong market plan version.
+              schema:
+                type: string
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - operator
+      - workspace_admin
+      x-tenant-authorization: Current workspace membership and exact project scope.
+      x-policy: Local planning records.
+      x-cost: none
+      x-idempotency: Replay the same key, scope, payload, and version.
 components:
   securitySchemes:
     BearerAuth:
@@ -11384,6 +11620,377 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
   schemas:
+    LeadEnvelope_MarketPlanPage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/MarketPlanPage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[MarketPlanPage]
+    MarketPlanPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/MarketPlanView'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+        reviewed_basis:
+          anyOf:
+          - $ref: '#/components/schemas/MarketPlanBasis'
+          - type: 'null'
+      type: object
+      required:
+      - items
+      - offset
+      - limit
+      - total
+      - reviewed_basis
+      title: MarketPlanPage
+    MarketPlanView:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        segment:
+          type: string
+          maxLength: 400
+          minLength: 1
+          title: Segment
+        route_to_market:
+          type: string
+          enum:
+          - direct
+          - distributor
+          - partner
+          - marketplace
+          - other
+          title: Route To Market
+        owner_membership_id:
+          type: string
+          format: uuid
+          title: Owner Membership Id
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          title: Currency
+        price_assumptions:
+          type: string
+          maxLength: 2000
+          title: Price Assumptions
+        decision_notes:
+          type: string
+          maxLength: 2000
+          title: Decision Notes
+        target_measure:
+          type: string
+          enum:
+          - accounts_assessed
+          - deals_accepted
+          - paid_trials
+          title: Target Measure
+        target_count:
+          type: integer
+          maximum: 1000000.0
+          minimum: 1.0
+          title: Target Count
+        next_review_on:
+          type: string
+          format: date
+          title: Next Review On
+        market:
+          type: string
+          pattern: ^[A-Z]{2}$
+          title: Market
+        profile_id:
+          type: string
+          format: uuid
+          title: Profile Id
+        profile_hash:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+          title: Profile Hash
+        offer_revision:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Offer Revision
+        id:
+          type: string
+          format: uuid
+          title: Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        profile_number:
+          type: integer
+          title: Profile Number
+        offer_snapshot:
+          type: string
+          title: Offer Snapshot
+        version:
+          type: integer
+          title: Version
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - segment
+      - route_to_market
+      - owner_membership_id
+      - currency
+      - price_assumptions
+      - decision_notes
+      - target_measure
+      - target_count
+      - next_review_on
+      - market
+      - profile_id
+      - profile_hash
+      - offer_revision
+      - id
+      - project_id
+      - profile_number
+      - offer_snapshot
+      - version
+      - created_at
+      - updated_at
+      title: MarketPlanView
+    MarketPlanBasis:
+      properties:
+        profile_id:
+          type: string
+          format: uuid
+          title: Profile Id
+        profile_number:
+          type: integer
+          title: Profile Number
+        profile_hash:
+          type: string
+          title: Profile Hash
+        offer_revision:
+          type: integer
+          title: Offer Revision
+        offer_snapshot:
+          type: string
+          title: Offer Snapshot
+        markets:
+          items:
+            type: string
+          type: array
+          title: Markets
+      type: object
+      required:
+      - profile_id
+      - profile_number
+      - profile_hash
+      - offer_revision
+      - offer_snapshot
+      - markets
+      title: MarketPlanBasis
+    MarketPlanCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        segment:
+          type: string
+          maxLength: 400
+          minLength: 1
+          title: Segment
+        route_to_market:
+          type: string
+          enum:
+          - direct
+          - distributor
+          - partner
+          - marketplace
+          - other
+          title: Route To Market
+        owner_membership_id:
+          type: string
+          format: uuid
+          title: Owner Membership Id
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          title: Currency
+        price_assumptions:
+          type: string
+          maxLength: 2000
+          title: Price Assumptions
+        decision_notes:
+          type: string
+          maxLength: 2000
+          title: Decision Notes
+        target_measure:
+          type: string
+          enum:
+          - accounts_assessed
+          - deals_accepted
+          - paid_trials
+          title: Target Measure
+        target_count:
+          type: integer
+          maximum: 1000000.0
+          minimum: 1.0
+          title: Target Count
+        next_review_on:
+          type: string
+          format: date
+          title: Next Review On
+        market:
+          type: string
+          pattern: ^[A-Z]{2}$
+          title: Market
+        profile_id:
+          type: string
+          format: uuid
+          title: Profile Id
+        profile_hash:
+          type: string
+          pattern: ^sha256:[0-9a-f]{64}$
+          title: Profile Hash
+        offer_revision:
+          type: integer
+          maximum: 2147483647.0
+          minimum: 1.0
+          title: Offer Revision
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - segment
+      - route_to_market
+      - owner_membership_id
+      - currency
+      - price_assumptions
+      - decision_notes
+      - target_measure
+      - target_count
+      - next_review_on
+      - market
+      - profile_id
+      - profile_hash
+      - offer_revision
+      title: MarketPlanCreate
+    LeadEnvelope_MarketPlanView_:
+      properties:
+        data:
+          $ref: '#/components/schemas/MarketPlanView'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[MarketPlanView]
+    MarketPlanInput:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        segment:
+          type: string
+          maxLength: 400
+          minLength: 1
+          title: Segment
+        route_to_market:
+          type: string
+          enum:
+          - direct
+          - distributor
+          - partner
+          - marketplace
+          - other
+          title: Route To Market
+        owner_membership_id:
+          type: string
+          format: uuid
+          title: Owner Membership Id
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          title: Currency
+        price_assumptions:
+          type: string
+          maxLength: 2000
+          title: Price Assumptions
+        decision_notes:
+          type: string
+          maxLength: 2000
+          title: Decision Notes
+        target_measure:
+          type: string
+          enum:
+          - accounts_assessed
+          - deals_accepted
+          - paid_trials
+          title: Target Measure
+        target_count:
+          type: integer
+          maximum: 1000000.0
+          minimum: 1.0
+          title: Target Count
+        next_review_on:
+          type: string
+          format: date
+          title: Next Review On
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - segment
+      - route_to_market
+      - owner_membership_id
+      - currency
+      - price_assumptions
+      - decision_notes
+      - target_measure
+      - target_count
+      - next_review_on
+      title: MarketPlanInput
     LeadEnvelope_CommercialAccountPage_:
       properties:
         data:

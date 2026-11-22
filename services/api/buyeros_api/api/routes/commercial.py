@@ -3,9 +3,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
-from ...services import commercial_service as commercial
+from ...services import commercial_service as commercial, market_plan_service as plans
 from ..auth import Principal, get_principal
-from ..commercial_schemas import CommercialAccountPage, CommercialAccountView, OpportunityInput, OpportunityPage, OpportunityView, ProspectLinkInput
+from ..commercial_schemas import (
+    CommercialAccountPage, CommercialAccountView, MarketPlanCreate, MarketPlanInput, MarketPlanPage, MarketPlanView,
+    OpportunityInput, OpportunityPage, OpportunityView, ProspectLinkInput,
+)
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
 from ..idempotency import begin_idempotency, complete_idempotency, if_match_version
@@ -13,6 +16,7 @@ from ..lead_schemas import LeadEnvelope
 
 router = APIRouter(prefix='/v1/workspaces/{workspace_id}/projects/{project_id}', tags=['commercial'])
 OPPORTUNITIES = '/commercial/accounts/{account_id}/opportunities'
+MARKET_PLANS = '/commercial/market-plans'
 
 
 async def authorize(session, principal, workspace_id, project_id, operation, *, write=False):
@@ -108,5 +112,59 @@ async def update_opportunity(workspace_id: UUID, project_id: UUID, account_id: U
             row = await commercial.save_opportunity(session, workspace_id, project_id, account_id, actor, payload, row=row)
             complete_idempotency(record, str(row.id))
         data = commercial.opportunity_data(row)
+        response.headers['ETag'] = f'"{row.version}"'
+    return envelope(data, request.state.request_id)
+
+
+@router.get(MARKET_PLANS, operation_id='listCommercialMarketPlans', response_model=LeadEnvelope[MarketPlanPage])
+async def list_market_plans(workspace_id: UUID, project_id: UUID, request: Request,
+                            principal: Principal = Depends(get_principal), plan_id: UUID | None = None,
+                            offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
+    async with tenant_scoped(workspace_id) as session:
+        await authorize(session, principal, workspace_id, project_id, 'listCommercialMarketPlans')
+        data = await plans.list_plans(session, workspace_id, project_id, offset, limit, plan_id)
+    return envelope(data, request.state.request_id)
+
+
+@router.post(MARKET_PLANS, operation_id='createCommercialMarketPlan', status_code=201,
+             response_model=LeadEnvelope[MarketPlanView])
+async def create_market_plan(workspace_id: UUID, project_id: UUID, payload: MarketPlanCreate,
+                             request: Request, response: Response, principal: Principal = Depends(get_principal),
+                             idempotency_key: str = Header(alias='Idempotency-Key')):
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'createCommercialMarketPlan', write=True)
+        record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='createCommercialMarketPlan', key=idempotency_key, body=payload.model_dump(mode='json'),
+            target={'workspace_id': str(workspace_id), 'project_id': str(project_id)})
+        if record.replay:
+            row = await plans.load_plan(session, workspace_id, project_id, UUID(record.record.resource_id))
+        else:
+            row = await plans.save_plan(session, workspace_id, project_id, actor, payload)
+            complete_idempotency(record, str(row.id))
+        data = plans.plan_data(row)
+        response.headers['ETag'] = f'"{row.version}"'
+    return envelope(data, request.state.request_id)
+
+
+@router.put(MARKET_PLANS + '/{plan_id}', operation_id='updateCommercialMarketPlan',
+            response_model=LeadEnvelope[MarketPlanView])
+async def update_market_plan(workspace_id: UUID, project_id: UUID, plan_id: UUID, payload: MarketPlanInput,
+                             request: Request, response: Response, principal: Principal = Depends(get_principal),
+                             idempotency_key: str = Header(alias='Idempotency-Key'),
+                             if_match: str | None = Header(None, alias='If-Match')):
+    version = if_match_version(if_match)
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'updateCommercialMarketPlan', write=True)
+        record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='updateCommercialMarketPlan', key=idempotency_key, body=payload.model_dump(mode='json'),
+            target={'workspace_id': str(workspace_id), 'project_id': str(project_id), 'plan_id': str(plan_id)},
+            precondition=if_match)
+        row = await plans.load_plan(session, workspace_id, project_id, plan_id, write=not record.replay)
+        if not record.replay:
+            if row.version != version:
+                raise ApiError(412, 'STALE_REVISION', 'The market plan changed. Reload to see its current version.')
+            row = await plans.save_plan(session, workspace_id, project_id, actor, payload, row=row)
+            complete_idempotency(record, str(row.id))
+        data = plans.plan_data(row)
         response.headers['ETag'] = f'"{row.version}"'
     return envelope(data, request.state.request_id)

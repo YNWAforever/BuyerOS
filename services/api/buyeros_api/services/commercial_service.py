@@ -134,12 +134,16 @@ def opportunity_data(row):
     return OpportunityView.model_validate(row).model_dump(mode='json')
 
 
-async def save_opportunity(session, workspace_id, project_id, account_id, actor_id, payload, *, row=None):
-    owner_changed = row is None or row.owner_membership_id != payload.owner_membership_id
-    if owner_changed and not await session.scalar(select(Membership.id).where(
-        eligible_owner_predicate(workspace_id), Membership.id == payload.owner_membership_id,
+async def require_eligible_owner(session, workspace_id, membership_id):
+    if not await session.scalar(select(Membership.id).where(
+        eligible_owner_predicate(workspace_id), Membership.id == membership_id,
     ).with_for_update(read=True)):
         raise ApiError(422, 'INVALID_REQUEST', 'choose an active workspace owner')
+
+
+async def save_opportunity(session, workspace_id, project_id, account_id, actor_id, payload, *, row=None):
+    if row is None or row.owner_membership_id != payload.owner_membership_id:
+        await require_eligible_owner(session, workspace_id, payload.owner_membership_id)
     create = row is None
     values = payload.model_dump()
     if create:

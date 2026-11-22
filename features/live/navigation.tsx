@@ -1,5 +1,5 @@
 import type {LucideIcon} from 'lucide-react';
-import {Activity, Building2, ChartNoAxesCombined, FilePenLine, FileText, LayoutDashboard, Mail, MessagesSquare, Search, Settings, Wrench} from 'lucide-react';
+import {Activity, Building2, ChartNoAxesCombined, FilePenLine, FileText, LayoutDashboard, ListChecks, Mail, MessagesSquare, Search, Settings, Wrench} from 'lucide-react';
 import {discussionForPath, documentsForPath} from './conversation-home';
 import {destinationLabels as labels} from '../workspace/destination-labels';
 
@@ -26,6 +26,7 @@ export function LiveNavigation({t,navigate,pathname,authorized,projectKnown,canE
   const runs=item(labels.runs,Activity,'/app/runs',runRoute,!projectKnown);
   const prospects=item(labels.prospects,Search,'/app/discover',pathname==='/app/discover',!projectKnown);
   const outreach=item(labels.outreach,Mail,'/app/outreach',pathname==='/app/outreach',!projectKnown);
+  const marketPlans=item(labels.marketPlans,ListChecks,'/app/market-plans',pathname==='/app/market-plans',!projectKnown);
   const accounts=item(labels.accounts,Building2,'/app/accounts',pathname==='/app/accounts',!projectKnown);
   const results=item(labels.results,ChartNoAxesCombined,'/app/results',pathname==='/app/results',!projectKnown);
   const manage=<div className="live-nav-group" role="group" aria-label={t('Manage')}>
@@ -43,6 +44,7 @@ export function LiveNavigation({t,navigate,pathname,authorized,projectKnown,canE
       </div>
       <div className="live-nav-group" role="group" aria-label={t('Project tools')}>
         <div className="nav-label" aria-hidden="true">{t('Project tools')}</div>
+        {marketPlans}
         {offer}
         {runs}
         {prospects}
@@ -58,6 +60,7 @@ export function LiveNavigation({t,navigate,pathname,authorized,projectKnown,canE
     {item(labels.overview,LayoutDashboard,'/app',pathname==='/app',false)}
     <div className="live-nav-group" role="group" aria-label={t('Discover & review')}>
       <div className="nav-label" aria-hidden="true">{t('Discover & review')}</div>
+      {marketPlans}
       {offer}
       {runs}
       {prospects}

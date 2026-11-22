@@ -1,5 +1,5 @@
 """Typed request and response contracts for the first commercial slice."""
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -60,3 +60,52 @@ class OpportunityPage(BaseModel):
     offset: int
     limit: int
     total: int
+
+
+class MarketPlanInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: TrimmedText = Field(min_length=1, max_length=200)
+    segment: TrimmedText = Field(min_length=1, max_length=400)
+    route_to_market: Literal['direct', 'distributor', 'partner', 'marketplace', 'other']
+    owner_membership_id: UUID
+    currency: str = Field(pattern=r'^[A-Z]{3}$')
+    price_assumptions: TrimmedText = Field(max_length=2000)
+    decision_notes: TrimmedText = Field(max_length=2000)
+    target_measure: Literal['accounts_assessed', 'deals_accepted', 'paid_trials']
+    target_count: int = Field(strict=True, ge=1, le=1_000_000)
+    next_review_on: date
+
+
+class MarketPlanCreate(MarketPlanInput):
+    market: str = Field(pattern=r'^[A-Z]{2}$')
+    profile_id: UUID
+    profile_hash: str = Field(pattern=r'^sha256:[0-9a-f]{64}$')
+    offer_revision: int = Field(strict=True, ge=1, le=2_147_483_647)
+
+
+class MarketPlanBasis(BaseModel):
+    profile_id: UUID
+    profile_number: int
+    profile_hash: str
+    offer_revision: int
+    offer_snapshot: str
+    markets: list[str]
+
+
+class MarketPlanView(MarketPlanCreate):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    project_id: UUID
+    profile_number: int
+    offer_snapshot: str
+    version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class MarketPlanPage(BaseModel):
+    items: list[MarketPlanView]
+    offset: int
+    limit: int
+    total: int
+    reviewed_basis: MarketPlanBasis | None

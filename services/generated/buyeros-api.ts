@@ -2117,10 +2117,250 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Market Plans */
+        get: operations["listCommercialMarketPlans"];
+        put?: never;
+        /** Create Market Plan */
+        post: operations["createCommercialMarketPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Market Plan */
+        put: operations["updateCommercialMarketPlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** LeadEnvelope[MarketPlanPage] */
+        LeadEnvelope_MarketPlanPage_: {
+            data: components["schemas"]["MarketPlanPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** MarketPlanPage */
+        MarketPlanPage: {
+            /** Items */
+            items: components["schemas"]["MarketPlanView"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+            reviewed_basis: components["schemas"]["MarketPlanBasis"] | null;
+        };
+        /** MarketPlanView */
+        MarketPlanView: {
+            /** Name */
+            name: string;
+            /** Segment */
+            segment: string;
+            /**
+             * Route To Market
+             * @enum {string}
+             */
+            route_to_market: "direct" | "distributor" | "partner" | "marketplace" | "other";
+            /**
+             * Owner Membership Id
+             * Format: uuid
+             */
+            owner_membership_id: string;
+            /** Currency */
+            currency: string;
+            /** Price Assumptions */
+            price_assumptions: string;
+            /** Decision Notes */
+            decision_notes: string;
+            /**
+             * Target Measure
+             * @enum {string}
+             */
+            target_measure: "accounts_assessed" | "deals_accepted" | "paid_trials";
+            /** Target Count */
+            target_count: number;
+            /**
+             * Next Review On
+             * Format: date
+             */
+            next_review_on: string;
+            /** Market */
+            market: string;
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Profile Hash */
+            profile_hash: string;
+            /** Offer Revision */
+            offer_revision: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Profile Number */
+            profile_number: number;
+            /** Offer Snapshot */
+            offer_snapshot: string;
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** MarketPlanBasis */
+        MarketPlanBasis: {
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Profile Number */
+            profile_number: number;
+            /** Profile Hash */
+            profile_hash: string;
+            /** Offer Revision */
+            offer_revision: number;
+            /** Offer Snapshot */
+            offer_snapshot: string;
+            /** Markets */
+            markets: string[];
+        };
+        /** MarketPlanCreate */
+        MarketPlanCreate: {
+            /** Name */
+            name: string;
+            /** Segment */
+            segment: string;
+            /**
+             * Route To Market
+             * @enum {string}
+             */
+            route_to_market: "direct" | "distributor" | "partner" | "marketplace" | "other";
+            /**
+             * Owner Membership Id
+             * Format: uuid
+             */
+            owner_membership_id: string;
+            /** Currency */
+            currency: string;
+            /** Price Assumptions */
+            price_assumptions: string;
+            /** Decision Notes */
+            decision_notes: string;
+            /**
+             * Target Measure
+             * @enum {string}
+             */
+            target_measure: "accounts_assessed" | "deals_accepted" | "paid_trials";
+            /** Target Count */
+            target_count: number;
+            /**
+             * Next Review On
+             * Format: date
+             */
+            next_review_on: string;
+            /** Market */
+            market: string;
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Profile Hash */
+            profile_hash: string;
+            /** Offer Revision */
+            offer_revision: number;
+        };
+        /** LeadEnvelope[MarketPlanView] */
+        LeadEnvelope_MarketPlanView_: {
+            data: components["schemas"]["MarketPlanView"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** MarketPlanInput */
+        MarketPlanInput: {
+            /** Name */
+            name: string;
+            /** Segment */
+            segment: string;
+            /**
+             * Route To Market
+             * @enum {string}
+             */
+            route_to_market: "direct" | "distributor" | "partner" | "marketplace" | "other";
+            /**
+             * Owner Membership Id
+             * Format: uuid
+             */
+            owner_membership_id: string;
+            /** Currency */
+            currency: string;
+            /** Price Assumptions */
+            price_assumptions: string;
+            /** Decision Notes */
+            decision_notes: string;
+            /**
+             * Target Measure
+             * @enum {string}
+             */
+            target_measure: "accounts_assessed" | "deals_accepted" | "paid_trials";
+            /** Target Count */
+            target_count: number;
+            /**
+             * Next Review On
+             * Format: date
+             */
+            next_review_on: string;
+        };
         /** LeadEnvelope[CommercialAccountPage] */
         LeadEnvelope_CommercialAccountPage_: {
             data: components["schemas"]["CommercialAccountPage"];
@@ -11429,6 +11669,130 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LeadEnvelope_OpportunityView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listCommercialMarketPlans: {
+        parameters: {
+            query?: {
+                plan_id?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_MarketPlanPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    createCommercialMarketPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketPlanCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description Strong market plan version. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_MarketPlanView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    updateCommercialMarketPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Strong version ETag, e.g. "4". Compare in mutation transaction; stale is 412 STALE_REVISION, missing is 400. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketPlanInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Strong market plan version. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_MarketPlanView_"];
                 };
             };
             400: components["responses"]["Error"];

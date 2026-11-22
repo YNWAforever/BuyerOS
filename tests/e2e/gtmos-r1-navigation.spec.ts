@@ -3,6 +3,7 @@ import {resetLead} from './fixtures/lead-workflow';
 import {project,signInWorkbench,workspace} from './fixtures/workbench-auth';
 
 const destinations=[
+  {path:'/app/market-plans',en:'Market plans','zh-HK':'市場計劃'},
   {path:'/app/discover/edit',en:'Offer & ideal customer profile','zh-HK':'產品方案與理想客戶輪廓'},
   {path:'/app/runs',en:'Research runs','zh-HK':'研究進度'},
   {path:'/app/discover',en:'Prospect review','zh-HK':'潛在客戶審閱'},

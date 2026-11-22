@@ -11,10 +11,10 @@ branch_labels = depends_on = None
 TABLES = ('commercial_accounts', 'commercial_prospect_links', 'commercial_opportunities')
 
 
-def _fences():
+def _fences(head=revision):
     directory = Path(__file__).parent
     credits = run_path(str(directory / '0062_xverum_credits.py'))
-    credits['fences'](revision)
+    credits['fences'](head)
     tables = credits['TABLES'] + ('xverum_enrichments',)
     for name in ('0063_xverum_dispatch', '0065_sales_lifecycle', '0066_conversation_turns',
                  '0068_conversation_turn_events', '0069_conversation_turn_reconciliations',
@@ -24,7 +24,7 @@ def _fences():
                      "AND relrowsecurity AND relforcerowsecurity)" for table in tables)
     op.execute('CREATE OR REPLACE FUNCTION public.buyeros_xverum_connections_ready() RETURNS boolean '
                'LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $$ SELECT '
-               f"COALESCE((SELECT version_num='{revision}' FROM public.alembic_version),false){checks} $$")
+               f"COALESCE((SELECT version_num='{head}' FROM public.alembic_version),false){checks} $$")
 
 
 def upgrade():

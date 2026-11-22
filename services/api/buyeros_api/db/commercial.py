@@ -1,7 +1,8 @@
 """Local commercial identity and work, separate from qualification history."""
 import uuid
+from datetime import date
 
-from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Index, Integer, String, UniqueConstraint
+from sqlalchemy import BigInteger, CheckConstraint, Date, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -73,4 +74,36 @@ class CommercialOpportunity(Base, TenantMixin):
     stage: Mapped[str] = mapped_column(String(16), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     next_action: Mapped[str] = mapped_column(String(500), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')
+
+
+class CommercialMarketPlan(Base, TenantMixin):
+    __tablename__ = 'commercial_market_plans'
+    __table_args__ = (
+        UniqueConstraint('workspace_id', 'id'),
+        ForeignKeyConstraint(['workspace_id'], ['workspaces.id']),
+        ForeignKeyConstraint(['workspace_id', 'project_id'], ['projects.workspace_id', 'projects.id']),
+        ForeignKeyConstraint(['workspace_id', 'project_id', 'profile_id'],
+                             ['icp_versions.workspace_id', 'icp_versions.project_id', 'icp_versions.id']),
+        ForeignKeyConstraint(['workspace_id', 'owner_membership_id'], ['memberships.workspace_id', 'memberships.id']),
+        Index('ix_market_plans_profile', 'workspace_id', 'project_id', 'profile_id'),
+        Index('ix_market_plans_owner', 'workspace_id', 'owner_membership_id'),
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    market: Mapped[str] = mapped_column(String(2), nullable=False)
+    profile_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    profile_number: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    profile_hash: Mapped[str] = mapped_column(String(80), nullable=False)
+    offer_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    offer_snapshot: Mapped[str] = mapped_column(Text, nullable=False)
+    owner_membership_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    segment: Mapped[str] = mapped_column(String(400), nullable=False)
+    route_to_market: Mapped[str] = mapped_column(String(24), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    price_assumptions: Mapped[str] = mapped_column(String(2000), nullable=False)
+    decision_notes: Mapped[str] = mapped_column(String(2000), nullable=False)
+    target_measure: Mapped[str] = mapped_column(String(20), nullable=False)
+    target_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    next_review_on: Mapped[date] = mapped_column(Date, nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')
