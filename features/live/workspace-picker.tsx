@@ -40,7 +40,8 @@ import {cachedProjects, cachedWorkspaces, clearScopeCache, rememberProjects, rem
 
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
 const clearedProjectRecords={profile:null,buyer:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
-  discussion:null,discussion_version:null,preparation:null,revision:null,document:null,export:null,list_id:null,run_id:null,review:null,research_profile:null};
+  discussion:null,discussion_version:null,preparation:null,revision:null,document:null,export:null,list_id:null,run_id:null,
+  owner_membership_id:null,evidence_retrieved_after:null,review:null,research_profile:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
 function updateUrl(router: ReturnType<typeof useRouter>, changes: Record<string, string | null>) {
   const url = new URL(window.location.href);

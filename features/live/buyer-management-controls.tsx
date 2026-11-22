@@ -5,7 +5,7 @@ import {useWorkspaceSession,useSessionSnapshot} from '@/features/providers/works
 import {LiveCancelled,describeLiveError} from '@/services/live/client';
 import {ActionIntent} from '@/services/live/action-intent';
 import {createOperationClient} from '@/services/live/operations';
-import {buyerFiltersForQuery,buyerOperationContext,type BuyerQuery} from '@/services/live/buyers';
+import {buyerFiltersForQuery,buyerOperationContext,buyerQueryForPreset,type BuyerQuery} from '@/services/live/buyers';
 import type {ReviewSelection} from '@/services/live/buyer-selection';
 import {isAsyncJob} from './bulk-actions';
 import {liveZh} from './locale';
@@ -105,9 +105,12 @@ export function LiveBuyerManagementControls({query,onApplyQuery,selection,canMan
   function applyPreset(){
     const preset=presets.find(item=>item.id===presetId);
     if(!preset){setError(t('Preset is still loading. Retry when its name appears.'));return;}
-    const fit=preset.filters.fit?.[0]??'',review=preset.filters.review?.[0]??'';
-    if(preset.filters.list_id)setListId(preset.filters.list_id);
-    onApplyQuery({q:preset.filters.q??'',fit:fit as BuyerQuery['fit'],review:review as BuyerQuery['review'],listId:preset.filters.list_id??'',runId:query.runId||preset.filters.run_id||'',sort:preset.sort});
+    const restored=buyerQueryForPreset(preset.filters,preset.sort);
+    if(query.runId&&restored.runId&&query.runId!==restored.runId){
+      setMessage('');setError(t('Clear the current run filter before applying a filter for another run.'));return;
+    }
+    setError('');setListId(restored.listId);
+    onApplyQuery({...restored,runId:query.runId||restored.runId});
     setMessage(t('Applied preset {name}; selection cleared.').replace('{name}',preset.name));
   }
   const listReady=lists.some(item=>item.id===listId);
