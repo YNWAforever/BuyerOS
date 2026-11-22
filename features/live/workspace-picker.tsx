@@ -42,7 +42,7 @@ import {liveZh} from './locale';
 import {cachedProjects, cachedWorkspaces, clearScopeCache, rememberProjects, rememberWorkspaces} from './scope-cache';
 
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
-const clearedProjectRecords={profile:null,buyer:null,account:null,plan:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
+const clearedProjectRecords={profile:null,buyer:null,account:null,opportunity:null,plan:null,handoff:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
   discussion:null,discussion_version:null,preparation:null,revision:null,document:null,export:null,list_id:null,run_id:null,
   owner_membership_id:null,evidence_retrieved_after:null,review:null,research_profile:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
@@ -419,12 +419,12 @@ export function LiveWorkspace() {
     {authorized && canCreate && pathname === '/app/discover/new' && <LiveOfferWizard key={`new-${workspace}`} mode="create" onSaved={saved} t={t}/>}
     {authorized && canEdit && projectKnown && projectActive && pathname === '/app/discover/edit' && <LiveOfferWizard key={`edit-${workspace}-${project}`} mode="edit" projectId={project!} onSaved={saved} t={t} focusDocument={conversationHome?requested('document')??undefined:undefined}/>}
     {authorized && projectKnown && pathname === '/app/market-plans' && <LiveMarketPlans
-       key={`${snapshot.identity}:${searchParams.get('plan')??''}`} planId={searchParams.get('plan')}
-       canEdit={canEdit&&projectActive} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId??null:null}
+       key={`${snapshot.identity}:${searchParams.get('plan')??''}:${searchParams.get('handoff')??''}`} planId={searchParams.get('plan')}
+       handoffId={searchParams.get('handoff')} canEdit={canEdit&&projectActive} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId??null:null}
        locale={locale} t={t} onNavigate={navigate}/>}
      {authorized && projectKnown && pathname === '/app/accounts' && <LiveCommercial
-       key={`${snapshot.identity}:${searchParams.get('buyer')??''}:${searchParams.get('account')??''}`}
-       buyerId={searchParams.get('buyer')} accountId={searchParams.get('account')} canLink={canApprove&&projectActive}
+       key={`${snapshot.identity}:${searchParams.get('buyer')??''}:${searchParams.get('account')??''}:${searchParams.get('opportunity')??''}`}
+       buyerId={searchParams.get('buyer')} accountId={searchParams.get('account')} opportunityId={searchParams.get('opportunity')} locale={locale} canLink={canApprove&&projectActive}
        canEdit={canEdit&&projectActive} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId??null:null}
        onNavigate={navigate} t={t}/>}
      {authorized && projectKnown && pathname === '/app/results' && <LiveResults contextualStudio={shell==='conversation'} key={`results-${snapshot.identity}`} locale={locale} canReview={canApprove} canEdit={canEdit} canQuote={canEdit} canAssign={canCreate} canImport={canCreate} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId??null:null} t={t}/>}

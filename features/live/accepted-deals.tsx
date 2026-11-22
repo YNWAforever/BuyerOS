@@ -25,7 +25,9 @@ function paging(page:{offset:number;limit:number;total:number},onPage:(offset:nu
   </div>;
 }
 
-export function AcceptedDeals({planId,canPropose,target,locale,t}:{planId:string;canPropose:boolean;target?:number;locale:string;t:Translate}){
+export function AcceptedDeals({planId,handoffId,canPropose,target,locale,t}:{
+  planId:string;handoffId:string|null;canPropose:boolean;target?:number;locale:string;t:Translate;
+}){
   const {client,session}=useWorkspaceSession(),scope=session.current();
   const [page,setPage]=useState<DealPage|null>(null),[error,setError]=useState('');
   const [offset,setOffset]=useState(0),[revision,setRevision]=useState(0);
@@ -35,24 +37,25 @@ export function AcceptedDeals({planId,canPropose,target,locale,t}:{planId:string
   useEffect(()=>{
     const own=new AbortController(),ctx=buyerOperationContext(session);
     void createOperationClient(client).requestOperation('listPlanAcceptedDeals',{
-      path:{workspace_id:ctx.workspace,project_id:ctx.project!,plan_id:planId},query:{offset,limit:10},
+      path:{workspace_id:ctx.workspace,project_id:ctx.project!,plan_id:planId},query:{offset,limit:10,proposal_id:handoffId??undefined},
     },{...ctx,signal:AbortSignal.any([ctx.signal,own.signal])}).then(data=>{
       if(!own.signal.aborted&&ctx.isCurrent())setPage(data);
     }).catch(cause=>{if(!own.signal.aborted&&ctx.isCurrent()&&!(cause instanceof LiveCancelled))setError(describeLiveError(cause));});
     return()=>own.abort();
-  },[client,session,planId,offset,revision]);
+  },[client,session,planId,handoffId,offset,revision]);
   function reload(next=offset){setError('');setPage(null);setOffset(next);setRevision(value=>value+1);}
   function done(){setEditor(null);reload(0);}
   return <section className="panel" aria-label={t('Accepted deals')}>
     <div className="inline spread"><h2>{t('Accepted deals')}</h2>
-      {canPropose&&editor===null&&<button type="button" onClick={()=>setEditor({})}>{t('Propose accepted handoff')}</button>}
+      {handoffId?<LeadLink href={`/app/market-plans?${query}&plan=${planId}`}>{t('All handoffs')}</LeadLink>:
+        canPropose&&editor===null&&<button type="button" onClick={()=>setEditor({})}>{t('Propose accepted handoff')}</button>}
     </div>
     {page&&<p aria-live="polite">{page.deals_accepted.toLocaleString(locale)}{target!==undefined&&` / ${target.toLocaleString(locale)}`}</p>}
     {editor?.review?<DealEditor key={editor.review.id} planId={planId} review={editor.review} t={t} onCancel={()=>setEditor(null)} onSaved={done}/>:
       editor&&<DealEditor key={editor.proposal?.id??'new'} planId={planId} prior={editor.proposal} t={t} onCancel={()=>setEditor(null)} onSaved={done}/>}
     {error?<div role="alert"><p>{t(error)}</p><button type="button" onClick={()=>reload()}>{t('Retry')}</button></div>:
       !page?<p role="status">{t('Loading accepted deals…')}</p>:<>
-        {!page.items.length&&<p>{t('No handoff proposals yet.')}</p>}
+        {!page.items.length&&<p>{t(handoffId?'This handoff is unavailable in the selected plan.':'No handoff proposals yet.')}</p>}
         {page.items.map(deal=>{
           const url=safeLeadUrl(deal.source_reference);
           return <article className="activity" key={deal.id}>
@@ -62,10 +65,10 @@ export function AcceptedDeals({planId,canPropose,target,locale,t}:{planId:string
               <p>{deal.reason}</p>
               <p>{t('Source reference')} · {url?<a href={url} target="_blank" rel="noopener noreferrer">{url}</a>:deal.source_reference}</p>
               {deal.reviewed_at&&<p><time dateTime={deal.reviewed_at}>{date.format(new Date(deal.reviewed_at))}</time> · {deal.review_reason}</p>}
-              <LeadLink href={`/app/accounts?${query}&account=${deal.account_id}`}>{t('Open account')}</LeadLink>
+              <LeadLink href={`/app/accounts?${query}&account=${deal.account_id}&opportunity=${deal.opportunity_id}`}>{t('Open opportunity')}</LeadLink>
             </div>
-            {editor===null&&deal.can_review&&<button type="button" onClick={()=>setEditor({review:deal})}>{t('Review handoff')}</button>}
-            {editor===null&&canPropose&&deal.status==='accepted'&&<button type="button" onClick={()=>setEditor({proposal:deal})}>{t('Propose correction')}</button>}
+            {!handoffId&&editor===null&&deal.can_review&&<button type="button" onClick={()=>setEditor({review:deal})}>{t('Review handoff')}</button>}
+            {!handoffId&&editor===null&&canPropose&&deal.status==='accepted'&&<button type="button" onClick={()=>setEditor({proposal:deal})}>{t('Propose correction')}</button>}
           </article>;
         })}
         {editor===null&&paging(page,reload,t)}

@@ -24,8 +24,8 @@ function country(code:string,locale:string){
   return new Intl.DisplayNames([locale],{type:'region',fallback:'code'}).of(code)??code;
 }
 
-export function LiveMarketPlans({planId,canEdit,ownMembershipId,locale,t,onNavigate}:{
-  planId:string|null;canEdit:boolean;ownMembershipId:string|null;locale:string;t:Translate;onNavigate:(path:string)=>void;
+export function LiveMarketPlans({planId,handoffId,canEdit,ownMembershipId,locale,t,onNavigate}:{
+  planId:string|null;handoffId:string|null;canEdit:boolean;ownMembershipId:string|null;locale:string;t:Translate;onNavigate:(path:string)=>void;
 }){
   const {client,session}=useWorkspaceSession(),{workspace,project}=session.current();
   const [data,setData]=useState<PlanPage|null>(null),[error,setError]=useState('');
@@ -71,9 +71,11 @@ export function LiveMarketPlans({planId,canEdit,ownMembershipId,locale,t,onNavig
           <LeadLink href={`/app/overview?${search}&review=1&profile=${plan.profile_id}`}>{t('Reviewed profile')} v{plan.profile_number}</LeadLink>
           {(!basis||basis.profile_id!==plan.profile_id)&&<p role="status">{t('This plan keeps its original reviewed offer.')}</p>}
         </section>
-        <MarketPlanAccounts key={plan.id} planId={plan.id} canEdit={canEdit} t={t} onChanged={()=>setProgressRevision(value=>value+1)}/>
-        <MarketPlanProgress key={`progress:${plan.id}:${progressRevision}`} plan={plan} locale={locale} t={t}/>
-        <AcceptedDeals key={`deals:${plan.id}:${progressRevision}`} planId={plan.id} canPropose={canEdit} locale={locale} t={t}
+        {!handoffId&&<>
+          <MarketPlanAccounts key={plan.id} planId={plan.id} canEdit={canEdit} t={t} onChanged={()=>setProgressRevision(value=>value+1)}/>
+          <MarketPlanProgress key={`progress:${plan.id}:${progressRevision}`} plan={plan} locale={locale} t={t}/>
+        </>}
+        <AcceptedDeals key={`deals:${plan.id}:${progressRevision}`} planId={plan.id} handoffId={handoffId} canPropose={canEdit} locale={locale} t={t}
           target={plan.target_measure==='deals_accepted'?plan.target_count:undefined}/>
         </>:planId?
         <p role="status">{t('This market plan is unavailable in the selected project.')}</p>:

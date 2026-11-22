@@ -11121,6 +11121,22 @@ paths:
           minimum: 1
           default: 20
           title: Limit
+      - name: opportunity_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Opportunity Id
+      - name: include_handoffs
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Include Handoffs
       responses:
         '200':
           description: Successful Response
@@ -12045,6 +12061,15 @@ paths:
           minimum: 1
           default: 20
           title: Limit
+      - name: proposal_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Proposal Id
       responses:
         '200':
           description: Successful Response
@@ -13484,6 +13509,43 @@ components:
       - request_id
       - data_mode
       title: LeadEnvelope[OpportunityPage]
+    OpportunityHandoff:
+      properties:
+        opportunity_id:
+          type: string
+          format: uuid
+          title: Opportunity Id
+        opportunity_version:
+          type: integer
+          title: Opportunity Version
+        proposal_id:
+          type: string
+          format: uuid
+          title: Proposal Id
+        plan_id:
+          type: string
+          format: uuid
+          title: Plan Id
+        plan_name:
+          type: string
+          title: Plan Name
+        accepting_person:
+          type: string
+          title: Accepting Person
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+      type: object
+      required:
+      - opportunity_id
+      - opportunity_version
+      - proposal_id
+      - plan_id
+      - plan_name
+      - accepting_person
+      - occurred_at
+      title: OpportunityHandoff
     OpportunityPage:
       properties:
         items:
@@ -13500,6 +13562,11 @@ components:
         total:
           type: integer
           title: Total
+        accepted_handoffs:
+          items:
+            $ref: '#/components/schemas/OpportunityHandoff'
+          type: array
+          title: Accepted Handoffs
       type: object
       required:
       - items

@@ -194,6 +194,19 @@ test('one reviewed account can participate in two plans independently',async({pa
     await decision.getByRole('button',{name:'Save handoff',exact:true}).click();
     await expect(ledger.getByText('Accepted handoff · Opportunity revision 1',{exact:true})).toBeVisible();
     await expect(ledger.getByText('1',{exact:true})).toBeVisible();
+    await ledger.getByRole('link',{name:'Open opportunity',exact:true}).click();
+    await expect(reviewer).toHaveURL(new RegExp(`opportunity=${opportunity.id}`));
+    const opportunities=reviewer.getByRole('region',{name:'Opportunities',exact:true});
+    await expect(opportunities.getByRole('heading',{name:'Wholesale trial handoff',exact:true})).toBeVisible();
+    const exactReview=opportunities.getByRole('link',{name:'Open handoff review',exact:true});
+    await expect(exactReview).toBeVisible();
+    await exactReview.click();
+    await expect(reviewer).toHaveURL(/&handoff=[a-f0-9-]+/);
+    await expect(ledger.getByRole('link',{name:'All handoffs',exact:true})).toBeVisible();
+    await expect(ledger.getByRole('link',{name:'https://source.example.test/handoff/44',exact:true})).toBeVisible();
+    await reviewer.reload();
+    await expect(ledger.getByText('Accepted handoff · Opportunity revision 1',{exact:true})).toBeVisible();
+    await expect(ledger.getByRole('button',{name:'Review handoff',exact:true})).toHaveCount(0);
   }finally{await reviewContext.close();}
   await page.goto(entry(direct));
   await expect(dealPanel.getByText('No handoff proposals yet.',{exact:true})).toBeVisible();

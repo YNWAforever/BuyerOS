@@ -115,8 +115,10 @@ async def require_account(session, workspace_id, project_id, account_id):
         raise ApiError(404, 'NOT_FOUND', 'commercial account not found in the project')
 
 
-async def list_opportunities(session, workspace_id, project_id, account_id, offset, limit):
+async def list_opportunities(session, workspace_id, project_id, account_id, offset, limit, opportunity_id=None):
     query = _opportunities(workspace_id, project_id, account_id)
+    if opportunity_id is not None:
+        query = query.where(CommercialOpportunity.id == opportunity_id)
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     rows = (await session.scalars(query.order_by(CommercialOpportunity.created_at.desc(), CommercialOpportunity.id)
                                   .offset(offset).limit(limit))).all()

@@ -26,8 +26,8 @@ function paging(offset:number,total:number,limit:number,onPage:(offset:number)=>
   </div>;
 }
 
-export function LiveCommercial({buyerId,accountId,canLink,canEdit,ownMembershipId,t,onNavigate}:{
-  buyerId:string|null;accountId:string|null;canLink:boolean;canEdit:boolean;ownMembershipId:string|null;
+export function LiveCommercial({buyerId,accountId,opportunityId,locale,canLink,canEdit,ownMembershipId,t,onNavigate}:{
+  buyerId:string|null;accountId:string|null;opportunityId:string|null;locale:string;canLink:boolean;canEdit:boolean;ownMembershipId:string|null;
   t:Translate;onNavigate:(path:string)=>void;
 }){
   const {client,session}=useWorkspaceSession();
@@ -58,7 +58,8 @@ export function LiveCommercial({buyerId,accountId,canLink,canEdit,ownMembershipI
           <p>{selected.legal_name}{selected.domain&&` · ${selected.domain}`}</p>
           <LeadLink href={`/app/discover?${scope}&buyer=${selected.buyer_id}`}>{t('Open prospect')}</LeadLink>
         </section>
-        <Opportunities key={selected.id} account={selected} canEdit={canEdit} ownMembershipId={ownMembershipId} t={t}/>
+        <Opportunities key={selected.id} account={selected} opportunityId={opportunityId} locale={locale}
+          canEdit={canEdit} ownMembershipId={ownMembershipId} t={t}/>
       </>:buyerId?<ProspectLink buyerId={buyerId} canLink={canLink} prospect={prospect} t={t}
         onLinked={id=>onNavigate(`/app/accounts?${scope}&account=${id}`)}/>:accountId?
         <p role="status">{t('This account is unavailable in the selected project.')}</p>:
@@ -125,8 +126,12 @@ function ProspectLink({buyerId,canLink,prospect,t,onLinked}:{
   </section>;
 }
 
-function Opportunities({account,canEdit,ownMembershipId,t}:{account:Account;canEdit:boolean;ownMembershipId:string|null;t:Translate}){
-  const {client,session}=useWorkspaceSession();
+function Opportunities({account,opportunityId,locale,canEdit,ownMembershipId,t}:{
+  account:Account;opportunityId:string|null;locale:string;canEdit:boolean;ownMembershipId:string|null;t:Translate;
+}){
+  const {client,session}=useWorkspaceSession(),{workspace,project}=session.current();
+  const scope=new URLSearchParams({workspace:workspace!,project:project!});
+  const date=new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short'});
   const [page,setPage]=useState<OpportunityPage|null>(null),[loadError,setLoadError]=useState('');
   const [offset,setOffset]=useState(0),[refresh,setRefresh]=useState(0);
   const [edit,setEdit]=useState<Opportunity|'new'|null>(null);
@@ -135,28 +140,39 @@ function Opportunities({account,canEdit,ownMembershipId,t}:{account:Account;canE
     const controller=new AbortController();
     const ctx=buyerOperationContext(session);
     void createOperationClient(client).requestOperation('listCommercialOpportunities',{
-      path:{workspace_id:ctx.workspace,project_id:ctx.project!,account_id:account.id},query:{offset,limit:20},
+      path:{workspace_id:ctx.workspace,project_id:ctx.project!,account_id:account.id},
+      query:{offset,limit:20,opportunity_id:opportunityId??undefined,include_handoffs:true},
     },{...ctx,signal:AbortSignal.any([controller.signal,ctx.signal])})
       .then(data=>{if(!controller.signal.aborted)setPage(data);})
       .catch(cause=>{if(!controller.signal.aborted&&!(cause instanceof LiveCancelled))setLoadError(describeLiveError(cause));});
     return()=>controller.abort();
-  },[client,session,account.id,offset,refresh]);
+  },[client,session,account.id,opportunityId,offset,refresh]);
   function readPage(next:number){setPage(null);setLoadError('');setOffset(next);setRefresh(value=>value+1);}
   return <section className="panel" aria-label={t('Opportunities')}>
     <div className="inline spread"><h2>{t('Opportunities')}</h2>
-      {canEdit&&edit===null&&<button type="button" onClick={()=>setEdit('new')}>{t('New opportunity')}</button>}
+      {opportunityId?<LeadLink href={`/app/accounts?${scope}&account=${account.id}`}>{t('All opportunities')}</LeadLink>:
+        canEdit&&edit===null&&<button type="button" onClick={()=>setEdit('new')}>{t('New opportunity')}</button>}
     </div>
     {edit!==null&&canEdit&&<OpportunityForm key={edit==='new'?'new':edit.id} accountId={account.id}
       current={edit==='new'?undefined:edit} directory={directory} ownMembershipId={ownMembershipId} t={t}
       onCancel={()=>setEdit(null)} onSaved={()=>{setEdit(null);readPage(edit==='new'?0:offset);}}/>}
     {loadError?<div role="alert"><p>{t(loadError)}</p><button type="button" onClick={()=>readPage(offset)}>{t('Retry opportunities')}</button></div>:
       !page?<p role="status">{t('Loading opportunities…')}</p>:<>
-        {!page.items.length&&<p>{t('No opportunities yet.')}</p>}
-        {page.items.map(row=><article className="activity" key={row.id}>
-          <div><h3>{row.name}</h3><p>{row.offer} · {row.currency} · {t(stages[row.stage])}</p>
-            <p>{directory.membershipName(row.owner_membership_id)??t('Owner assigned')}{row.next_action&&` · ${row.next_action}`}</p></div>
-          {canEdit&&edit===null&&<button type="button" onClick={()=>setEdit(row)}>{t('Edit opportunity')}</button>}
-        </article>)}
+        {!page.items.length&&<p>{t(opportunityId?'This opportunity is unavailable in the selected account.':'No opportunities yet.')}</p>}
+        {page.items.map(row=>{
+          const handoff=page.accepted_handoffs?.find(item=>item.opportunity_id===row.id);
+          return <article className="activity" key={row.id}>
+            <div><h3>{row.name}</h3><p>{row.offer} · {row.currency} · {t(stages[row.stage])}</p>
+              <p>{directory.membershipName(row.owner_membership_id)??t('Owner assigned')}{row.next_action&&` · ${row.next_action}`}</p>
+              {handoff&&<div>
+                <p>{t('Accepted handoff')} · {handoff.plan_name} · {t('Opportunity revision')} {handoff.opportunity_version}</p>
+                <p>{handoff.accepting_person} · <time dateTime={handoff.occurred_at}>{date.format(new Date(handoff.occurred_at))}</time></p>
+                <LeadLink href={`/app/market-plans?${scope}&plan=${handoff.plan_id}&handoff=${handoff.proposal_id}`}>{t('Open handoff review')}</LeadLink>
+              </div>}
+            </div>
+            {canEdit&&edit===null&&<button type="button" onClick={()=>setEdit(row)}>{t('Edit opportunity')}</button>}
+          </article>;
+        })}
         {edit===null&&paging(page.offset,page.total,page.limit,readPage,t)}
       </>}
   </section>;

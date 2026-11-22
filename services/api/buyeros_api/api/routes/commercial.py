@@ -64,14 +64,19 @@ async def link_prospect(workspace_id: UUID, project_id: UUID, payload: ProspectL
     return envelope(data, request.state.request_id)
 
 
-@router.get(OPPORTUNITIES, operation_id='listCommercialOpportunities', response_model=LeadEnvelope[OpportunityPage])
+@router.get(OPPORTUNITIES, operation_id='listCommercialOpportunities', response_model=LeadEnvelope[OpportunityPage],
+            response_model_exclude_unset=True)
 async def list_opportunities(workspace_id: UUID, project_id: UUID, account_id: UUID, request: Request,
                              principal: Principal = Depends(get_principal), offset: int = Query(0, ge=0),
-                             limit: int = Query(20, ge=1, le=100)):
+                             limit: int = Query(20, ge=1, le=100), opportunity_id: UUID | None = None,
+                             include_handoffs: bool = False):
     async with tenant_scoped(workspace_id) as session:
         await authorize(session, principal, workspace_id, project_id, 'listCommercialOpportunities')
         await commercial.require_account(session, workspace_id, project_id, account_id)
-        data = await commercial.list_opportunities(session, workspace_id, project_id, account_id, offset, limit)
+        data = await commercial.list_opportunities(session, workspace_id, project_id, account_id, offset, limit, opportunity_id)
+        if include_handoffs:
+            data['accepted_handoffs'] = await deals.opportunity_handoffs(session, workspace_id, project_id, account_id,
+                [UUID(item['id']) for item in data['items']])
     return envelope(data, request.state.request_id)
 
 
@@ -247,14 +252,15 @@ async def list_market_plan_outcomes(workspace_id: UUID, project_id: UUID, plan_i
 @router.get(PLAN + '/accepted-deals', operation_id='listPlanAcceptedDeals', response_model=LeadEnvelope[DealProposalPage])
 async def list_accepted_deals(workspace_id: UUID, project_id: UUID, plan_id: UUID, request: Request,
                               principal: Principal = Depends(get_principal),
-                              offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
+                              offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100),
+                              proposal_id: UUID | None = None):
     async with tenant_scoped(workspace_id) as session:
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member['roles'], 'listPlanAcceptedDeals'):
             raise ApiError(403, 'PERMISSION_DENIED', 'insufficient role')
         status = await commercial.require_project(session, workspace_id, project_id)
         data = await deals.list_deals(session, workspace_id, project_id, plan_id, member['user_id'],
-            status == 'active' and permission_for_roles(member['roles'], 'reviewPlanAcceptedDeal'), offset, limit)
+            status == 'active' and permission_for_roles(member['roles'], 'reviewPlanAcceptedDeal'), offset, limit, proposal_id)
     return envelope(data, request.state.request_id)
 
 

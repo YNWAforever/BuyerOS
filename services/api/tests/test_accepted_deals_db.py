@@ -110,6 +110,44 @@ def test_accept_correction_and_withdrawal_do_not_double_count(handoffs):
         assert db.execute('SELECT count(*) FROM commercial_deal_decisions').fetchone() == (0,)
 
 
+def test_opportunity_read_and_exact_handoff_link(handoffs):
+    client, dsn = handoffs
+    direct, partner, first, second, body = fixture(client, dsn)
+    opportunities = base() + f"/accounts/{first['account_id']}/opportunities"
+
+    def page(**query):
+        return value(client.get(opportunities, headers=_h(VIEWER), params=query))
+
+    initial = value(propose(client, direct, first), 201)
+    assert 'accepted_handoffs' not in page()
+    assert page(include_handoffs=True)['accepted_handoffs'] == []
+    value(review(client, direct, initial['id']), 201)
+    value(client.put(opportunities + f"/{first['id']}", json={**body, 'offer': '120 cartons'},
+                     headers=_h(key=str(uuid4()), **{'If-Match': '"1"'})))
+    selected = page(include_handoffs=True, opportunity_id=first['id'])
+    assert selected['total'] == 1 and selected['items'][0]['version'] == 2
+    assert [row['id'] for row in selected['items']] == [first['id']]
+    [handoff] = selected['accepted_handoffs']
+    assert (handoff['proposal_id'], handoff['plan_id'], handoff['plan_name'], handoff['opportunity_version']) == (
+        initial['id'], direct, 'Direct sales', 1,
+    )
+    assert page(include_handoffs=True, opportunity_id=second['id'])['accepted_handoffs'] == []
+    assert page(include_handoffs=True, opportunity_id=uuid4())['items'] == []
+    foreign = value(client.get(path(partner), headers=_h(VIEWER), params={'proposal_id': initial['id']}))
+    assert foreign['items'] == []
+    changed = value(propose(client, direct, selected['items'][0], supersedes_id=initial['id'],
+                            source_reference='Handoff memo 45'), 201)
+    value(review(client, direct, changed['id']), 201)
+    historical = value(client.get(path(direct), headers=_h(VIEWER), params={'proposal_id': initial['id'], 'limit': 1}))
+    assert historical['total'] == historical['deals_accepted'] == 1
+    [old] = historical['items']
+    assert old['id'] == initial['id'] and old['status'] == 'superseded' and not old['can_review']
+    assert page(include_handoffs=True)['accepted_handoffs'][0]['proposal_id'] == changed['id']
+    withdrawal = value(propose(client, direct, selected['items'][0], supersedes_id=changed['id'], action='withdraw'), 201)
+    value(review(client, direct, withdrawal['id']), 201)
+    assert page(include_handoffs=True)['accepted_handoffs'] == []
+
+
 def test_stale_opportunity_and_simultaneous_attribution(handoffs):
     client, dsn = handoffs
     direct, partner, first, second, body = fixture(client, dsn)

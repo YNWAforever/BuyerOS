@@ -5,7 +5,9 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.orm import aliased
 
 from ..api.errors import ApiError
-from ..db.commercial import CommercialDealDecision as Decision, CommercialDealProposal as Proposal, CommercialPlanAccount
+from ..db.commercial import (
+    CommercialDealDecision as Decision, CommercialDealProposal as Proposal, CommercialMarketPlan, CommercialPlanAccount,
+)
 from ..db.icp import canonical_hash
 from .audit_service import append_audit
 from .commercial_service import load_opportunity
@@ -47,12 +49,29 @@ def view(row, decision, replaced, actor, can_review):
             'review_reason': decision.reason if decision else None, 'can_review': can_review and decision is None and actor != row.proposed_by}
 
 
-async def list_deals(session, workspace_id, project_id, plan_id, actor, can_review, offset, limit):
+async def opportunity_handoffs(session, workspace_id, project_id, account_id, opportunity_ids):
+    if not opportunity_ids:
+        return []
+    plan = CommercialMarketPlan
+    query = reviewed(select(Proposal.opportunity_id, Proposal.opportunity_version,
+        Proposal.id.label('proposal_id'), Proposal.plan_id, plan.name.label('plan_name'),
+        Proposal.accepting_person, Proposal.occurred_at)).join(plan, and_(
+            plan.workspace_id == Proposal.workspace_id, plan.project_id == Proposal.project_id,
+            plan.id == Proposal.plan_id,
+        )).where(*scope(workspace_id, project_id), Proposal.account_id == account_id,
+                 Proposal.opportunity_id.in_(opportunity_ids), Proposal.action == 'accept',
+                 Decision.approved.is_(True), ~superseded())
+    return [dict(row) for row in (await session.execute(query)).mappings()]
+
+
+async def list_deals(session, workspace_id, project_id, plan_id, actor, can_review, offset, limit, proposal_id=None):
     await load_plan(session, workspace_id, project_id, plan_id)
     conditions = (*scope(workspace_id, project_id), Proposal.plan_id == plan_id)
-    total = await session.scalar(select(func.count()).select_from(Proposal).where(*conditions))
     count = await session.scalar(reviewed(select(func.count()).select_from(Proposal)).where(
         *conditions, Proposal.action == 'accept', Decision.approved.is_(True), ~superseded()))
+    if proposal_id is not None:
+        conditions += (Proposal.id == proposal_id,)
+    total = await session.scalar(select(func.count()).select_from(Proposal).where(*conditions))
     rows = (await session.execute(select(Proposal, Decision, superseded()).outerjoin(Decision, and_(
         Decision.workspace_id == Proposal.workspace_id, Decision.proposal_id == Proposal.id)).where(*conditions)
         .order_by(Proposal.created_at.desc(), Proposal.id).offset(offset).limit(limit))).all()

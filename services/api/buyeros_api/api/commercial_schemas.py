@@ -55,11 +55,22 @@ class OpportunityView(OpportunityInput):
     updated_at: datetime
 
 
+class OpportunityHandoff(BaseModel):
+    opportunity_id: UUID
+    opportunity_version: int
+    proposal_id: UUID
+    plan_id: UUID
+    plan_name: str
+    accepting_person: str
+    occurred_at: datetime
+
+
 class OpportunityPage(BaseModel):
     items: list[OpportunityView]
     offset: int
     limit: int
     total: int
+    accepted_handoffs: list[OpportunityHandoff] = Field(default_factory=list)
 
 
 class MarketPlanInput(BaseModel):

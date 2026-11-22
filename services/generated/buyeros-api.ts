@@ -2927,6 +2927,35 @@ export interface components {
              */
             data_mode: "live";
         };
+        /** OpportunityHandoff */
+        OpportunityHandoff: {
+            /**
+             * Opportunity Id
+             * Format: uuid
+             */
+            opportunity_id: string;
+            /** Opportunity Version */
+            opportunity_version: number;
+            /**
+             * Proposal Id
+             * Format: uuid
+             */
+            proposal_id: string;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Plan Name */
+            plan_name: string;
+            /** Accepting Person */
+            accepting_person: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+        };
         /** OpportunityPage */
         OpportunityPage: {
             /** Items */
@@ -2937,6 +2966,8 @@ export interface components {
             limit: number;
             /** Total */
             total: number;
+            /** Accepted Handoffs */
+            accepted_handoffs?: components["schemas"]["OpportunityHandoff"][];
         };
         /** OpportunityView */
         OpportunityView: {
@@ -12037,6 +12068,8 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                opportunity_id?: string | null;
+                include_handoffs?: boolean;
             };
             header?: never;
             path: {
@@ -12476,6 +12509,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                proposal_id?: string | null;
             };
             header?: never;
             path: {
