@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test';
-import {apiBase,leadBuyer,leadProject,signInLead,workspace} from './fixtures/lead-workflow';
+import {apiBase,leadBuyer,leadProject,resetLead,signInLead,workspace} from './fixtures/lead-workflow';
 import {project as otherProject} from './fixtures/workbench-auth';
 
 const operator={Authorization:'Bearer fixture-access'};
@@ -22,6 +22,7 @@ async function search(page:Page,query:string){
 
 test('shell search enforces current roles and opens scoped results by keyboard on mobile',async({page,request})=>{
   test.setTimeout(100_000);
+  await resetLead(request);
   const note=`Project search note ${crypto.randomUUID()}`;
   const made=await request.post(`${apiBase}/conversation-threads`,{headers:{...operator,'Idempotency-Key':crypto.randomUUID()},data:{
     title:'Private purchasing discussion',template_id:'custom',sources:[],runs:[],messages:[{text:note}],confirmed:true,

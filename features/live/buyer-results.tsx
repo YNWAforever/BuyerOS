@@ -86,7 +86,8 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
     window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);
   },[session]);
   const lastDetailTrigger=useRef<HTMLButtonElement|null>(null),buyerRoot=useRef<HTMLElement|null>(null);
-  const returnDetailFocus=useRef<{id:string;snapshot:string;identity:string}|null>(null);
+  const returnDetailFocus=useRef<{id:string;previousSnapshot:string|null;identity:string}|null>(null);
+  const detailChanged=useRef(false);
   const filterQuery=useMemo<BuyerQuery>(()=>({q:query.q,fit:query.fit,review:query.review,queue:query.queue,sort:query.sort,listId:query.listId,size:12,offset:0}),[query.q,query.fit,query.review,query.queue,query.sort,query.listId]);
   const workspace=scope.workspace,project=scope.project;
   function changeQuery(patch:Partial<BuyerQuery>,reset=false){
@@ -125,11 +126,11 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
     const pending=returnDetailFocus.current;
     if(!pending)return;
     if(pending.identity!==sessionSnapshot.identity){returnDetailFocus.current=null;return;}
-    if(detailId||!snapshot||!page||snapshot.id===pending.snapshot)return;
+    if(detailId||linkedId||loading||snapshot?.id===pending.previousSnapshot)return;
     const trigger=buyerRoot.current?.querySelector<HTMLButtonElement>(`button[data-buyer-id="${CSS.escape(pending.id)}"]`);
     (trigger??buyerRoot.current?.querySelector<HTMLButtonElement>('[data-refresh-buyers]'))?.focus();
     returnDetailFocus.current=null;
-  },[page,snapshot,detailId,sessionSnapshot.identity]);
+  },[page,snapshot,detailId,linkedId,loading,sessionSnapshot.identity]);
   function selectPage(){
     if(!page)return;
     setAllFiltered(false);setExcluded([]);
@@ -172,6 +173,7 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
       if(isAsyncJob(result)){onJob(result.id);return false;}
       setReviewResult(result);
       if(result.updated!==1)return false;
+      detailChanged.current=true;
       const version=result.results[0]?.version??buyerVersion+1;
       setPage(previous=>previous?{...previous,items:previous.items.map(row=>row.id===buyerId?{...row,version,reviewStatus:nextStatus,reviewReason:nextReason.trim()}:row)}:previous);
       setSelected({});setAllFiltered(false);setExcluded([]);
@@ -237,9 +239,16 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
     {jobId&&<BulkJobPanel key={`job:${sessionSnapshot.identity}:${jobId}`} locale={locale} jobId={jobId} onManifestRetry={previewFailedManifest} onJob={onJob} onCommitted={onCommitted} onClose={closeJob}/>}
     <LiveBuyerManagementControls key={`management:${workspace}:${project}`} locale={locale} onJob={onJob} query={query} onApplyQuery={patch=>{setSelected({});setAllFiltered(false);setExcluded([]);changeQuery(patch,true);setReload(value=>value+1);}} selection={selection()} canManage={canEdit}/>
     {current&&<LiveBuyerDetail key={current.id} buyer={current} contextualStudio={contextualStudio} locale={locale} canEdit={canEdit} canQuote={canQuote} canReview={canReview} ownMembershipId={ownMembershipId}
-      onReviewAndNext={(nextStatus,nextReason)=>reviewOneAndNext(current.id,current.version,nextStatus,nextReason)}
-      onChanged={updated=>{if(linkedId)setLinkedResult({key:linkedKey,buyer:updated});setPage(previous=>previous?{...previous,items:previous.items.map(row=>row.id===updated.id?updated:row)}:previous);setSelected({});setAllFiltered(false);setExcluded([]);}}
-      onClose={()=>{if(snapshot)returnDetailFocus.current={id:lastDetailTrigger.current?.dataset.buyerId??current.id,snapshot:snapshot.id,identity:sessionSnapshot.identity};clearLinked();setDetailId(null);setReload(value=>value+1);}}
+      onReviewAndNext={(version,nextStatus,nextReason)=>reviewOneAndNext(current.id,version,nextStatus,nextReason)}
+      onChanged={updated=>{detailChanged.current=true;if(linkedId)setLinkedResult({key:linkedKey,buyer:updated});setPage(previous=>previous?{...previous,items:previous.items.map(row=>row.id===updated.id?updated:row)}:previous);setSelected({});setAllFiltered(false);setExcluded([]);}}
+      onClose={()=>{
+        const changed=detailChanged.current;
+        returnDetailFocus.current={id:lastDetailTrigger.current?.dataset.buyerId??current.id,
+          previousSnapshot:changed?snapshot?.id??null:null,identity:sessionSnapshot.identity};
+        lastDetailTrigger.current=null;detailChanged.current=false;
+        clearLinked();setDetailId(null);
+        if(changed)setReload(value=>value+1);
+      }}
       onPrevious={index>0?()=>setDetailId(page!.items[index-1].id):undefined}
       onNext={page&&index>=0&&index<page.items.length-1?()=>setDetailId(page.items[index+1].id):undefined}/>}
   </section>;

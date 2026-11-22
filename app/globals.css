@@ -117,8 +117,10 @@ body{margin:0;background:var(--buyeros-background);color:var(--buyeros-ink);font
 @media(max-width:600px){.page-heading p{display:none}.page-heading{margin-bottom:16px;gap:12px}.project-line{margin-bottom:14px}.run-metrics{grid-template-columns:1fr 1fr 1fr;gap:0}.run-metrics>:nth-child(4){display:none}.run-metrics>:nth-child(2){border-right:1px solid var(--buyeros-border)}.run-metrics>:nth-child(3){padding-left:12px;border:0}.run-metrics strong{font-size:23px}.run-metrics .tiny{font-size:var(--buyeros-type-caption);padding:2px 4px}.run-metrics span{font-size:var(--buyeros-type-caption);line-height:1.5}.next-action{padding:14px 0}.next-action p{font-size:13px}.table-toolbar{padding-top:14px;padding-bottom:13px}.run-summary h2{font-size:15px}.run-status{margin-top:0}.page-heading h1{font-size:var(--buyeros-type-title)}.topbar .demo-indicator{font-size:var(--buyeros-type-caption)}}
 
 /* The live buyer dossier stays visible while a long result page remains in place. */
-.live-buyer-backdrop{position:fixed;inset:0;background:rgba(16,24,40,.38);z-index:80}
-.live-buyer-drawer{position:fixed;top:0;right:0;bottom:0;width:min(32rem,100vw);margin:0;overflow-y:auto;z-index:81;border-radius:0;box-shadow:-1rem 0 2rem rgba(16,24,40,.18);padding:1.5rem;background:var(--background,var(--buyeros-surface))}
+.live-buyer-drawer::backdrop{background:rgba(16,24,40,.38)}
+.live-buyer-drawer{position:fixed;inset:0 0 0 auto;width:min(32rem,100vw);height:100dvh;max-width:none;max-height:none;box-sizing:border-box;margin:0;overflow-y:auto;overscroll-behavior:contain;border-radius:0;box-shadow:-1rem 0 2rem rgba(16,24,40,.18);padding:1.5rem;color:var(--buyeros-ink);background:var(--background,var(--buyeros-surface))}
+.live-buyer-drawer .inline{flex-wrap:wrap}
+.live-buyer-drawer h3{overflow-wrap:anywhere}
 @media(max-width:640px){.live-buyer-drawer{width:100vw;padding:1rem}}
 
 /* Live buyer bulk actions: readable controls and result IDs at narrow widths. */

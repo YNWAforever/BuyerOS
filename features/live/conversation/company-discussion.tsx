@@ -35,12 +35,12 @@ export async function startCompanyDiscussion({client,session,locale,buyerId}:{
 }
 type Props={
   client:LiveClient;session:SessionScope;t:(value:string)=>string;locale:'en'|'zh-HK';
-  navigate:(path:string)=>void;buyerId:string;buyerName?:string;onStart?:()=>void;
+  navigate:(path:string)=>void;buyerId:string;buyerName?:string;beforeStart?:()=>boolean;onStart?:()=>void;
 };
-export function DiscussCompanyButton({client,session,t,locale,navigate,buyerId,buyerName,onStart}:Props){
+export function DiscussCompanyButton({client,session,t,locale,navigate,buyerId,buyerName,beforeStart,onStart}:Props){
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState('');
   async function start(){
-    if(busy)return;
+    if(busy||beforeStart?.()===false)return;
     setBusy(true);setNotice('');
     try{
       const result=await startCompanyDiscussion({client,session,locale,buyerId});
