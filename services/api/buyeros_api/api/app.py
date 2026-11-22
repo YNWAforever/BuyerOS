@@ -31,6 +31,7 @@ from .routes.lead_preparations import router as lead_preparations_router
 from .routes.pilot_budgets import router as pilot_budgets_router
 from .routes.memberships import router as memberships_router
 from .routes.outcomes import router as outcomes_router
+from .routes.commercial import router as commercial_router
 from .routes.projects import router as projects_router
 from .routes.policy import router as policy_router
 from .routes.provider_callbacks import router as provider_callbacks_router
@@ -90,6 +91,7 @@ def create_app() -> FastAPI:
     app.include_router(delivery_history_router)
     app.include_router(exports_router)
     app.include_router(outcomes_router)
+    app.include_router(commercial_router)
     app.include_router(usage_router)
     app.include_router(enrichment_router)
     app.include_router(policy_router)

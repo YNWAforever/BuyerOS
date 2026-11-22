@@ -1,5 +1,5 @@
 import type {LucideIcon} from 'lucide-react';
-import {Activity, ChartNoAxesCombined, FilePenLine, FileText, LayoutDashboard, Mail, MessagesSquare, Search, Settings, Wrench} from 'lucide-react';
+import {Activity, Building2, ChartNoAxesCombined, FilePenLine, FileText, LayoutDashboard, Mail, MessagesSquare, Search, Settings, Wrench} from 'lucide-react';
 import {discussionForPath, documentsForPath} from './conversation-home';
 import {destinationLabels as labels} from '../workspace/destination-labels';
 
@@ -26,6 +26,7 @@ export function LiveNavigation({t,navigate,pathname,authorized,projectKnown,canE
   const runs=item(labels.runs,Activity,'/app/runs',runRoute,!projectKnown);
   const prospects=item(labels.prospects,Search,'/app/discover',pathname==='/app/discover',!projectKnown);
   const outreach=item(labels.outreach,Mail,'/app/outreach',pathname==='/app/outreach',!projectKnown);
+  const accounts=item(labels.accounts,Building2,'/app/accounts',pathname==='/app/accounts',!projectKnown);
   const results=item(labels.results,ChartNoAxesCombined,'/app/results',pathname==='/app/results',!projectKnown);
   const manage=<div className="live-nav-group" role="group" aria-label={t('Manage')}>
     <div className="nav-label" aria-hidden="true">{t('Manage')}</div>
@@ -49,6 +50,7 @@ export function LiveNavigation({t,navigate,pathname,authorized,projectKnown,canE
         {item(labels.documents,FileText,'/app/documents',documentsForPath(pathname),!projectKnown)}
         {results}
       </div>
+      {accounts}
       {manage}
     </nav>;
   }
@@ -63,6 +65,7 @@ export function LiveNavigation({t,navigate,pathname,authorized,projectKnown,canE
     <div className="live-nav-group" role="group" aria-label={t('Follow up')}>
       <div className="nav-label" aria-hidden="true">{t('Follow up')}</div>
       {outreach}
+      {accounts}
       {results}
     </div>
     {manage}

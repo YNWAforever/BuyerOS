@@ -11,6 +11,7 @@ from . import (  # noqa: F401
     buyers,
     buyer_imports,
     contact,
+    commercial,
     conversation_threads,
     sales_tasks,
     drafts,

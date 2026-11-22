@@ -1,0 +1,112 @@
+"""Project-scoped entry points for local commercial records."""
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
+
+from ...services import commercial_service as commercial
+from ..auth import Principal, get_principal
+from ..commercial_schemas import CommercialAccountPage, CommercialAccountView, OpportunityInput, OpportunityPage, OpportunityView, ProspectLinkInput
+from ..deps import load_membership, permission_for_roles, tenant_scoped
+from ..errors import ApiError, envelope
+from ..idempotency import begin_idempotency, complete_idempotency, if_match_version
+from ..lead_schemas import LeadEnvelope
+
+router = APIRouter(prefix='/v1/workspaces/{workspace_id}/projects/{project_id}', tags=['commercial'])
+OPPORTUNITIES = '/commercial/accounts/{account_id}/opportunities'
+
+
+async def authorize(session, principal, workspace_id, project_id, operation, *, write=False):
+    member = await load_membership(session, principal=principal, workspace_id=workspace_id)
+    if not permission_for_roles(member['roles'], operation):
+        raise ApiError(403, 'PERMISSION_DENIED', 'insufficient role')
+    await commercial.require_project(session, workspace_id, project_id, write=write)
+    return member['user_id']
+
+
+@router.get('/commercial/accounts', operation_id='listCommercialAccounts', response_model=LeadEnvelope[CommercialAccountPage])
+async def list_accounts(workspace_id: UUID, project_id: UUID, request: Request,
+                        principal: Principal = Depends(get_principal), offset: int = Query(0, ge=0),
+                        limit: int = Query(20, ge=1, le=100), buyer_id: UUID | None = None, account_id: UUID | None = None):
+    async with tenant_scoped(workspace_id) as session:
+        await authorize(session, principal, workspace_id, project_id, 'listCommercialAccounts')
+        data = await commercial.list_accounts(session, workspace_id, project_id, offset, limit, buyer_id, account_id)
+    return envelope(data, request.state.request_id)
+
+
+@router.post('/commercial/prospect-links', status_code=201, operation_id='linkCommercialProspect',
+             response_model=LeadEnvelope[CommercialAccountView])
+async def link_prospect(workspace_id: UUID, project_id: UUID, payload: ProspectLinkInput, request: Request,
+                        principal: Principal = Depends(get_principal),
+                        idempotency_key: str = Header(alias='Idempotency-Key'),
+                        if_match: str | None = Header(None, alias='If-Match')):
+    version = if_match_version(if_match)
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'linkCommercialProspect', write=True)
+        record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='linkCommercialProspect', key=idempotency_key, body=payload.model_dump(mode='json'),
+            target={'workspace_id': str(workspace_id), 'project_id': str(project_id), 'buyer_id': str(payload.buyer_id)},
+            precondition=if_match)
+        if record.replay:
+            data = await commercial.read_link(session, workspace_id, project_id, UUID(record.record.resource_id))
+        else:
+            data = await commercial.link_prospect(session, workspace_id, project_id, actor, payload, version)
+            complete_idempotency(record, data['link_id'])
+    return envelope(data, request.state.request_id)
+
+
+@router.get(OPPORTUNITIES, operation_id='listCommercialOpportunities', response_model=LeadEnvelope[OpportunityPage])
+async def list_opportunities(workspace_id: UUID, project_id: UUID, account_id: UUID, request: Request,
+                             principal: Principal = Depends(get_principal), offset: int = Query(0, ge=0),
+                             limit: int = Query(20, ge=1, le=100)):
+    async with tenant_scoped(workspace_id) as session:
+        await authorize(session, principal, workspace_id, project_id, 'listCommercialOpportunities')
+        await commercial.require_account(session, workspace_id, project_id, account_id)
+        data = await commercial.list_opportunities(session, workspace_id, project_id, account_id, offset, limit)
+    return envelope(data, request.state.request_id)
+
+
+@router.post(OPPORTUNITIES, status_code=201, operation_id='createCommercialOpportunity',
+             response_model=LeadEnvelope[OpportunityView])
+async def create_opportunity(workspace_id: UUID, project_id: UUID, account_id: UUID, payload: OpportunityInput,
+                             request: Request, response: Response, principal: Principal = Depends(get_principal),
+                             idempotency_key: str = Header(alias='Idempotency-Key')):
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'createCommercialOpportunity', write=True)
+        await commercial.require_account(session, workspace_id, project_id, account_id)
+        record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='createCommercialOpportunity', key=idempotency_key, body=payload.model_dump(mode='json'),
+            target={'workspace_id': str(workspace_id), 'project_id': str(project_id), 'account_id': str(account_id)})
+        if record.replay:
+            row = await commercial.load_opportunity(session, workspace_id, project_id, account_id, UUID(record.record.resource_id))
+        else:
+            row = await commercial.save_opportunity(session, workspace_id, project_id, account_id, actor, payload)
+            complete_idempotency(record, str(row.id))
+        data = commercial.opportunity_data(row)
+        response.headers['ETag'] = f'"{row.version}"'
+    return envelope(data, request.state.request_id)
+
+
+@router.put(OPPORTUNITIES + '/{opportunity_id}', operation_id='updateCommercialOpportunity',
+            response_model=LeadEnvelope[OpportunityView])
+async def update_opportunity(workspace_id: UUID, project_id: UUID, account_id: UUID, opportunity_id: UUID,
+                             payload: OpportunityInput, request: Request, response: Response,
+                             principal: Principal = Depends(get_principal),
+                             idempotency_key: str = Header(alias='Idempotency-Key'),
+                             if_match: str | None = Header(None, alias='If-Match')):
+    version = if_match_version(if_match)
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'updateCommercialOpportunity', write=True)
+        record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='updateCommercialOpportunity', key=idempotency_key, body=payload.model_dump(mode='json'),
+            target={'workspace_id': str(workspace_id), 'project_id': str(project_id), 'account_id': str(account_id),
+                    'opportunity_id': str(opportunity_id)}, precondition=if_match)
+        row = await commercial.load_opportunity(session, workspace_id, project_id, account_id, opportunity_id,
+                                                write=not record.replay)
+        if not record.replay:
+            if row.version != version:
+                raise ApiError(412, 'STALE_REVISION', 'opportunity changed. Open the current version')
+            row = await commercial.save_opportunity(session, workspace_id, project_id, account_id, actor, payload, row=row)
+            complete_idempotency(record, str(row.id))
+        data = commercial.opportunity_data(row)
+        response.headers['ETag'] = f'"{row.version}"'
+    return envelope(data, request.state.request_id)

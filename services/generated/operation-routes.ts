@@ -125,4 +125,9 @@ export const operationRoutes = {
   "getPolicyActivationRequest": {method: "GET", path: "/v1/workspaces/{workspace_id}/policy-activation-requests/{request_id}"},
   "decidePolicyActivationRequest": {method: "POST", path: "/v1/workspaces/{workspace_id}/policy-activation-requests/{request_id}/decisions"},
   "withdrawPolicyActivationRequest": {method: "POST", path: "/v1/workspaces/{workspace_id}/policy-activation-requests/{request_id}/withdrawals"},
+  "listCommercialAccounts": {method: "GET", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/accounts"},
+  "linkCommercialProspect": {method: "POST", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/prospect-links"},
+  "listCommercialOpportunities": {method: "GET", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/accounts/{account_id}/opportunities"},
+  "createCommercialOpportunity": {method: "POST", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/accounts/{account_id}/opportunities"},
+  "updateCommercialOpportunity": {method: "PUT", path: "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/accounts/{account_id}/opportunities/{opportunity_id}"},
 } as const satisfies Record<keyof operations, {method: string; path: string}>;

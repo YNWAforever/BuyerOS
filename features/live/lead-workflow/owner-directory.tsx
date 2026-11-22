@@ -39,5 +39,6 @@ export function useOwnerDirectory(ownMembershipId:string|null,enabled:boolean){
  return {search,setSearch,items:enabled&&result?.key===key?result.items:[],total:enabled&&result?.key===key?result.total:0,offset,
    more:()=>setOffset(value=>value+20),retry:()=>setRetry(value=>value+1),
    error:enabled&&failure?.key===key?failure.message:'',loading:enabled&&result?.key!==key&&failure?.key!==key,
-   ownUserId,name:(id:string)=>{const member=members.find(row=>row.user_id===id);return member&&member.display_name!==member.user_id?member.display_name:null;}};
+   ownUserId,name:(id:string)=>{const member=members.find(row=>row.user_id===id);return member&&member.display_name!==member.user_id?member.display_name:null;},
+  membershipName:(id:string)=>{const member=members.find(row=>row.membership_id===id);return member&&member.display_name!==member.user_id?member.display_name:null;}};
 }

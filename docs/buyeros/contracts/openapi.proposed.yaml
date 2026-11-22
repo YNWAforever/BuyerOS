@@ -10913,6 +10913,403 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ActivationWithdrawal'
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/accounts:
+    get:
+      tags:
+      - commercial
+      summary: List Accounts
+      operationId: listCommercialAccounts
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: buyer_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Buyer Id
+      - name: account_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Account Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_CommercialAccountPage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles: &commercial_read_roles
+      - viewer
+      - operator
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Current workspace membership and project scope. Account links and deals are exact IDs.
+      x-policy: No contact data or outbound operations.
+      x-cost: none
+      x-idempotency: Read-only.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/prospect-links:
+    post:
+      tags:
+      - commercial
+      summary: Link Prospect
+      operationId: linkCommercialProspect
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProspectLinkInput'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_CommercialAccountView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Current workspace membership and project scope. Account links and deals are exact IDs.
+      x-policy: No contact data or outbound operations.
+      x-cost: none
+      x-idempotency: Replay the same key, scope, payload, and version.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/accounts/{account_id}/opportunities:
+    get:
+      tags:
+      - commercial
+      summary: List Opportunities
+      operationId: listCommercialOpportunities
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Account Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_OpportunityPage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles: *commercial_read_roles
+      x-tenant-authorization: Current workspace membership and project scope. Account links and deals are exact IDs.
+      x-policy: No contact data or outbound operations.
+      x-cost: none
+      x-idempotency: Read-only.
+    post:
+      tags:
+      - commercial
+      summary: Create Opportunity
+      operationId: createCommercialOpportunity
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Account Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpportunityInput'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_OpportunityView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - operator
+      - workspace_admin
+      x-tenant-authorization: Current workspace membership and project scope. Account links and deals are exact IDs.
+      x-policy: No contact data or outbound operations.
+      x-cost: none
+      x-idempotency: Replay the same key, scope, payload, and version.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/accounts/{account_id}/opportunities/{opportunity_id}:
+    put:
+      tags:
+      - commercial
+      summary: Update Opportunity
+      operationId: updateCommercialOpportunity
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Account Id
+      - name: opportunity_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Opportunity Id
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpportunityInput'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_OpportunityView_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - operator
+      - workspace_admin
+      x-tenant-authorization: Current workspace membership and project scope. Account links and deals are exact IDs.
+      x-policy: No contact data or outbound operations.
+      x-cost: none
+      x-idempotency: Replay the same key, scope, payload, and version.
 components:
   securitySchemes:
     BearerAuth:
@@ -10987,6 +11384,311 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
   schemas:
+    LeadEnvelope_CommercialAccountPage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/CommercialAccountPage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[CommercialAccountPage]
+    CommercialAccountPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/CommercialAccountView'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - items
+      - offset
+      - limit
+      - total
+      title: CommercialAccountPage
+    CommercialAccountView:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        company_id:
+          type: string
+          format: uuid
+          title: Company Id
+        legal_name:
+          type: string
+          title: Legal Name
+        display_name:
+          type: string
+          title: Display Name
+        domain:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Domain
+        link_id:
+          type: string
+          format: uuid
+          title: Link Id
+        buyer_id:
+          type: string
+          format: uuid
+          title: Buyer Id
+        buyer_version:
+          type: integer
+          title: Buyer Version
+        reviewed_at:
+          type: string
+          format: date-time
+          title: Reviewed At
+      type: object
+      required:
+      - id
+      - project_id
+      - company_id
+      - legal_name
+      - display_name
+      - domain
+      - link_id
+      - buyer_id
+      - buyer_version
+      - reviewed_at
+      title: CommercialAccountView
+    ProspectLinkInput:
+      properties:
+        buyer_id:
+          type: string
+          format: uuid
+          title: Buyer Id
+        reason:
+          type: string
+          maxLength: 1000
+          minLength: 3
+          title: Reason
+      additionalProperties: false
+      type: object
+      required:
+      - buyer_id
+      - reason
+      title: ProspectLinkInput
+    LeadEnvelope_CommercialAccountView_:
+      properties:
+        data:
+          $ref: '#/components/schemas/CommercialAccountView'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[CommercialAccountView]
+    LeadEnvelope_OpportunityPage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/OpportunityPage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[OpportunityPage]
+    OpportunityPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/OpportunityView'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - items
+      - offset
+      - limit
+      - total
+      title: OpportunityPage
+    OpportunityView:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        offer:
+          type: string
+          maxLength: 400
+          minLength: 1
+          title: Offer
+        owner_membership_id:
+          type: string
+          format: uuid
+          title: Owner Membership Id
+        stage:
+          type: string
+          enum:
+          - discovery
+          - qualified
+          - proposal
+          - negotiation
+          - won
+          - lost
+          title: Stage
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          title: Currency
+        next_action:
+          type: string
+          maxLength: 500
+          title: Next Action
+        id:
+          type: string
+          format: uuid
+          title: Id
+        project_id:
+          type: string
+          format: uuid
+          title: Project Id
+        account_id:
+          type: string
+          format: uuid
+          title: Account Id
+        version:
+          type: integer
+          title: Version
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - offer
+      - owner_membership_id
+      - stage
+      - currency
+      - next_action
+      - id
+      - project_id
+      - account_id
+      - version
+      - created_at
+      - updated_at
+      title: OpportunityView
+    OpportunityInput:
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        offer:
+          type: string
+          maxLength: 400
+          minLength: 1
+          title: Offer
+        owner_membership_id:
+          type: string
+          format: uuid
+          title: Owner Membership Id
+        stage:
+          type: string
+          enum:
+          - discovery
+          - qualified
+          - proposal
+          - negotiation
+          - won
+          - lost
+          title: Stage
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          title: Currency
+        next_action:
+          type: string
+          maxLength: 500
+          title: Next Action
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - offer
+      - owner_membership_id
+      - stage
+      - currency
+      - next_action
+      title: OpportunityInput
+    LeadEnvelope_OpportunityView_:
+      properties:
+        data:
+          $ref: '#/components/schemas/OpportunityView'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[OpportunityView]
     DocumentExtractionMetadata:
       type: object
       additionalProperties: false

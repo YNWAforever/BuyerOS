@@ -1,0 +1,76 @@
+"""Local commercial identity and work, separate from qualification history."""
+import uuid
+
+from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Index, Integer, String, UniqueConstraint
+from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .base import Base, TenantMixin
+
+
+class CommercialAccount(Base, TenantMixin):
+    __tablename__ = 'commercial_accounts'
+    __table_args__ = (
+        UniqueConstraint('workspace_id', 'id'),
+        UniqueConstraint('workspace_id', 'company_id'),
+        UniqueConstraint('workspace_id', 'id', 'company_id'),
+        ForeignKeyConstraint(['workspace_id'], ['workspaces.id']),
+        ForeignKeyConstraint(['workspace_id', 'company_id'], ['companies.workspace_id', 'companies.id']),
+    )
+    company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+
+
+class CommercialProspectLink(Base, TenantMixin):
+    __tablename__ = 'commercial_prospect_links'
+    __table_args__ = (
+        UniqueConstraint('workspace_id', 'id'),
+        UniqueConstraint('workspace_id', 'project_id', 'buyer_id'),
+        UniqueConstraint('workspace_id', 'project_id', 'account_id'),
+        ForeignKeyConstraint(['workspace_id'], ['workspaces.id']),
+        ForeignKeyConstraint(['workspace_id', 'project_id', 'buyer_id', 'company_id'],
+                             ['project_buyers.workspace_id', 'project_buyers.project_id', 'project_buyers.id',
+                              'project_buyers.company_id']),
+        ForeignKeyConstraint(['workspace_id', 'account_id', 'company_id'],
+                             ['commercial_accounts.workspace_id', 'commercial_accounts.id',
+                              'commercial_accounts.company_id']),
+        ForeignKeyConstraint(['workspace_id', 'reviewer_membership_id'], ['memberships.workspace_id', 'memberships.id']),
+        CheckConstraint('buyer_version>0', name='positive_buyer_version'),
+        CheckConstraint('length(btrim(reason))>=3', name='review_reason'),
+        Index('ix_commercial_links_account', 'workspace_id', 'account_id', 'company_id'),
+        Index('ix_commercial_links_reviewer', 'workspace_id', 'reviewer_membership_id'),
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    buyer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    buyer_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    reviewer_membership_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    reason: Mapped[str] = mapped_column(String(1000), nullable=False)
+
+
+class CommercialOpportunity(Base, TenantMixin):
+    __tablename__ = 'commercial_opportunities'
+    __table_args__ = (
+        UniqueConstraint('workspace_id', 'id'),
+        ForeignKeyConstraint(['workspace_id'], ['workspaces.id']),
+        ForeignKeyConstraint(['workspace_id', 'project_id', 'account_id'],
+                             ['commercial_prospect_links.workspace_id', 'commercial_prospect_links.project_id',
+                              'commercial_prospect_links.account_id']),
+        ForeignKeyConstraint(['workspace_id', 'owner_membership_id'], ['memberships.workspace_id', 'memberships.id']),
+        CheckConstraint("stage IN ('discovery','qualified','proposal','negotiation','won','lost')", name='stage'),
+        CheckConstraint("currency ~ '^[A-Z]{3}$'", name='currency'),
+        CheckConstraint('length(btrim(name))>=1', name='name'),
+        CheckConstraint('length(btrim(offer))>=1', name='offer'),
+        CheckConstraint('version>0', name='version'),
+        Index('ix_commercial_opportunities_account', 'workspace_id', 'project_id', 'account_id', 'created_at', 'id'),
+        Index('ix_commercial_opportunities_owner', 'workspace_id', 'owner_membership_id'),
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    account_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    owner_membership_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    offer: Mapped[str] = mapped_column(String(400), nullable=False)
+    stage: Mapped[str] = mapped_column(String(16), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    next_action: Mapped[str] = mapped_column(String(500), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')

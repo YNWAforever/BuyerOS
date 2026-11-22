@@ -259,6 +259,12 @@ export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMemb
         <p>{t('Owner membership')}: {data.ownerMembershipId??t('Unassigned')}</p><p>{t('Evidence records')}: {data.evidenceCount}</p>
         {contextualStudio?<button type="button" disabled={navigationBlocked} onClick={openProspectStudio}>{t('Discuss in Studio')}</button>:<DiscussCompanyButton client={client} session={session} t={t} locale={locale} buyerId={data.id} buyerName={data.name} beforeStart={mayLeaveBuyer} onStart={onClose}
           navigate={path=>{const scope=session.current();const url=new URL(path,location.origin);if(scope.workspace)url.searchParams.set('workspace',scope.workspace);if(scope.project)url.searchParams.set('project',scope.project);router.push(url.pathname+url.search);}}/>}
+        <button type="button" disabled={navigationBlocked} onClick={()=>{
+          const scope=session.current();
+          if(scope.workspace&&scope.project&&mayLeaveBuyer()){
+            onClose();router.push(`/app/accounts?${new URLSearchParams({workspace:scope.workspace,project:scope.project,buyer:data.id})}`);
+          }
+        }}>{t('Commercial account')}</button>
         <BuyerImportSourcePanel key={`${session.identity()}:${buyer.id}`} buyerId={buyer.id} t={t}/>
         {canEdit&&<><div className="inline"><label>{t('Buyer note')} <textarea aria-label={t('Buyer note')} maxLength={20000} readOnly={saving} value={note} onChange={event=>setNote(event.target.value)}/></label>
           <button type="button" disabled={saving} onClick={()=>void savePatch({note})}>{saving?t('Saving...'):t('Save note')}</button>

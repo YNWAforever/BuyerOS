@@ -12,6 +12,7 @@ export function liveRouteMeta(pathname: string, conversationHome=false): {title:
   if (pathname === '/app/discover/edit') return {title: labels.offer, description: 'Update the offer and the profile used for research.'};
   if (pathname === '/app/discover') return {title: labels.prospects, description: 'Review qualifications, evidence and contact records.'};
   if (pathname === '/app/runs' || pathname.startsWith('/app/discover/')) return {title: labels.runs, description: 'Track research progress, failures and recovery.'};
+  if (pathname === '/app/accounts') return {title: labels.accounts, description: ''};
   if (pathname === '/app/results') return {title: labels.results, description: 'Review outcomes, costs and manual follow-up records.'};
   if (documentsForPath(pathname)) return {title: labels.documents, description: ''};
   if (pathname === '/app/outreach') return {title: labels.outreach, description: 'Prepare grounded outreach. Every message stays under human review.'};

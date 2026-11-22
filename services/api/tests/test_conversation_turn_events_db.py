@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from tests.conftest import runtime_role_dsn
 from tests.test_buyer_review_db import WORKSPACE_A, PROJECT_A
 
-HEAD = '0072_turn_event_boundaries'
+HEAD = '0073_commercial_records'
 
 
 def _user(db, issuer='turn-event-fixture'):
