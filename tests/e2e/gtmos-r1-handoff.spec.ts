@@ -210,6 +210,32 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
     await expect(viewerPage.locator('.conversation-transcript')).toContainText('Prepare a follow-up about trial quantities and timing.');
     await expect(viewerPage.getByRole('textbox',{name:'向 BuyerOS 傳送訊息'})).toBeDisabled();
     expect(await viewerPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+
+    await test.step('disabled admission preserves the prior home bookmark and exact review links',async()=>{
+      const writes:string[]=[];
+      viewerPage.on('request',request=>{
+        const path=new URL(request.url()).pathname;
+        if(request.method()==='POST'&&/\/(lead-intents|conversation-turns)(\/|$)/.test(path))writes.push(path);
+      });
+      await viewerPage.route(`**/projects/${leadProject}/sales-tasks/capability`,async route=>{
+        const response=await route.fetch();
+        expect(response.ok(),await response.text()).toBe(true);
+        const payload=await response.json();
+        await route.fulfill({response,json:{...payload,data:{...payload.data,admission_enabled:false}}});
+      });
+      await viewerPage.goto(entry('/app'));
+      await expect(viewerPage.locator('.live-scope-grid')).toBeVisible();
+      await expect(viewerPage.locator('.live-nav-conversation')).toHaveCount(0);
+      await viewerPage.goto(exact!);
+      await expect(translated.getByRole('heading',{name:'準備版本 1',exact:true})).toBeVisible();
+      await expect(translated.getByText(body,{exact:true})).toBeVisible();
+      expect(await readData(request,`/lead-preparations/${resourceId}`,viewer)).toMatchObject({state:'reviewed',revision_id:record.revision_id});
+      await translated.getByRole('link',{name:'開啟原始對話',exact:true}).click();
+      await expect(viewerPage).toHaveURL(new RegExp(threadUrl));
+      await expect(viewerPage.locator('.conversation-transcript')).toContainText('Prepare a follow-up about trial quantities and timing.');
+      await expect(viewerPage.getByRole('textbox',{name:'向 BuyerOS 傳送訊息'})).toBeDisabled();
+      expect(writes).toEqual([]);
+    });
   }finally{
     await reviewContext.close();
     await viewContext.close();
