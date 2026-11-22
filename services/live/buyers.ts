@@ -8,7 +8,7 @@ export type BuyerSort = 'name_asc'|'best_fit';
 export type BuyerFit = ''|'match'|'needs_review'|'not_a_match';
 export type BuyerReview = ''|'awaiting_review'|'accepted'|'rejected'|'needs_information';
 export type BuyerQueue = ''|'unassigned'|'unknown';
-export interface BuyerQuery {q:string; sort:BuyerSort; fit:BuyerFit; review:BuyerReview; queue:BuyerQueue; listId:string; size:8|12|24; offset:number;}
+export interface BuyerQuery {q:string; sort:BuyerSort; fit:BuyerFit; review:BuyerReview; queue:BuyerQueue; listId:string; runId:string; size:8|12|24; offset:number;}
 export interface BuyerSnapshot {id:string; total:number; expiresAt:string; clipped:boolean;}
 const sizes=new Set([8,12,24]);
 const fits=new Set<BuyerFit>(['','match','needs_review','not_a_match']);
@@ -20,17 +20,18 @@ export function readBuyerQuery(search:string):BuyerQuery {
     fit:fits.has((p.get('fit')||'') as BuyerFit)?(p.get('fit')||'') as BuyerFit:'',
     review:reviews.has((p.get('review')||'') as BuyerReview)?(p.get('review')||'') as BuyerReview:'',
     queue:p.get('queue')==='unassigned'?'unassigned':p.get('queue')==='unknown'?'unknown':'',
-    listId:/^[a-f0-9-]{36}$/i.test(p.get('list_id')||'')?p.get('list_id')!:'',
+    listId:/^[a-f0-9-]{36}$/i.test(p.get('list_id')||'')?p.get('list_id')!:'',runId:p.get('run_id')??'',
     size:sizes.has(parsedSize)?parsedSize as 8|12|24:12,
     offset:Number.isSafeInteger(parsedOffset)&&parsedOffset>=0?parsedOffset:0};
 }
 export function writeBuyerQuery(url:URL,query:BuyerQuery):string {
-  for(const key of ['q','fit','review','queue','list_id','sort','size','offset'])url.searchParams.delete(key);
+  for(const key of ['q','fit','review','queue','list_id','run_id','sort','size','offset'])url.searchParams.delete(key);
   if(query.q)url.searchParams.set('q',query.q);
   if(query.fit)url.searchParams.set('fit',query.fit);
   if(query.review)url.searchParams.set('review',query.review);
   if(query.queue)url.searchParams.set('queue',query.queue);
   if(query.listId)url.searchParams.set('list_id',query.listId);
+  if(query.runId)url.searchParams.set('run_id',query.runId);
   if(query.sort!=='name_asc')url.searchParams.set('sort',query.sort);
   if(query.size!==12)url.searchParams.set('size',String(query.size));
   if(query.offset)url.searchParams.set('offset',String(query.offset));
@@ -56,7 +57,7 @@ export async function readProjectBuyer(client:LiveClient,session:SessionScope,id
 }
 export function buyerFiltersForQuery(query:BuyerQuery):components['schemas']['BuyerFilters']{
   return {q:query.q||undefined,fit:query.fit?[query.fit]:undefined,review:query.review?[query.review]:undefined,owner_unassigned:query.queue==='unassigned'?true:undefined,
-    unknown_fit:query.queue==='unknown'?true:undefined,list_id:query.listId||undefined};
+    unknown_fit:query.queue==='unknown'?true:undefined,list_id:query.listId||undefined,run_id:query.runId||undefined};
 }
 export async function createBuyerSnapshot(client:LiveClient,session:SessionScope,query:BuyerQuery):Promise<BuyerSnapshot>{
   const ctx=buyerOperationContext(session),raw=await createOperationClient(client).requestOperation('createBuyerSnapshot',{

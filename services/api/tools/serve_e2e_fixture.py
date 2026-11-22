@@ -161,7 +161,29 @@ def _seed_buyers(conn) -> None:
                     ("e8000000-0000-4000-8000-000000000001", WORKSPACE_ID, buyer, fit,
                      "e0000000-0000-4000-8000-000000000004"),
                 )
+    if os.environ.get("BUYEROS_E2E_GTMOS_R1") == "1" and buyer_count >= 2:
+        _seed_run_buyer_scope(conn, project, icp)
 
+
+def _seed_run_buyer_scope(conn, project: str, icp: str) -> None:
+    """Distinct buyers, repeated observations and an unmapped candidate across runs."""
+    import uuid
+
+    for suffix, candidates in ((1, [1, 1, None]), (2, [2]), (3, [])):
+        run_id = f"e9710000-0000-4000-8000-{suffix:012x}"
+        conn.execute(
+            "INSERT INTO search_runs(id, workspace_id, project_id, icp_version_id, status, stage, "
+            "target_companies, raw_result_count) VALUES (%s, %s, %s, %s, 'completed', 'review', 1, %s)",
+            (run_id, WORKSPACE_ID, project, icp, len(candidates)),
+        )
+        for ordinal, company_index in enumerate(candidates):
+            company_id = f"e3000000-0000-4000-8000-{company_index:012x}" if company_index else None
+            url = f"https://run-{suffix}.example.test/observation-{ordinal}"
+            conn.execute(
+                "INSERT INTO raw_candidates(id, workspace_id, run_id, source_url, normalized_url, "
+                "canonical_company_id, merge_state) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (uuid.uuid4(), WORKSPACE_ID, run_id, url, url, company_id, "created" if company_id else "unmapped"),
+            )
 
 
 def _seed_quote_context(conn) -> None:

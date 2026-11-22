@@ -1,5 +1,7 @@
 'use client';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {useSearchParams} from 'next/navigation';
+import {LeadLink} from './lead-workflow/link';
 import {useWorkspaceSession,useSessionSnapshot} from '@/features/providers/workspace-session';
 import {LiveCancelled,LiveError,describeLiveError} from '@/services/live/client';
 import {ActionIntent} from '@/services/live/action-intent';
@@ -19,16 +21,17 @@ import {NativeSalesLinks} from './sales-skills/native-links';
 import {startNewManifest} from '@/services/live/bulk-manifests';
 
 const reviewStatuses=['accepted','rejected','needs_information'] as const;
-const initial=():BuyerQuery=>readBuyerQuery(typeof window==='undefined'?'':window.location.search);
 /** Visual tone for fit/review status pills; text is unchanged so status stays readable without colour. */
 function toneFor(value?:string|null){if(!value)return 'gray';if(['match','accepted','approved'].includes(value))return 'green';if(['needs_review','awaiting_review','pending'].includes(value))return 'amber';if(['not_a_match','rejected'].includes(value))return 'red';return 'blue';}
 export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,canAssign=false,canImport=false,contextualStudio=false,ownMembershipId=null,locale='en',onManualOutcome}:{canReview?:boolean;canEdit?:boolean;canQuote?:boolean;canAssign?:boolean;canImport?:boolean;contextualStudio?:boolean;ownMembershipId?:string|null;locale?:'en'|'zh-HK';onManualOutcome?:(buyerId:string,buyerName:string)=>void}){
   const {session,client}=useWorkspaceSession();
   const t=(value:string)=>locale==='zh-HK'?(liveZh[value]||value):value;
   const sessionSnapshot=useSessionSnapshot(),scope=sessionSnapshot.scope;
-  const [query,setQuery]=useState<BuyerQuery>(initial);
+  const params=useSearchParams();
+  const [query,setQuery]=useState<BuyerQuery>(()=>readBuyerQuery(params.toString()));
   const [search,setSearch]=useState(query.q);
-  const [linkedId,setLinkedId]=useState<string|null>(null);
+  const [urlBuyer,setLinkedId]=useState<string|null>(null);
+  const linkedId=query.runId?null:urlBuyer;
   useEffect(()=>{
     // Vinext can mount the pathname before its query is committed to browser history.
     // Read the final URL after navigation so a work-queue deep link uses its server filter.
@@ -88,12 +91,14 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
   const lastDetailTrigger=useRef<HTMLButtonElement|null>(null),buyerRoot=useRef<HTMLElement|null>(null);
   const returnDetailFocus=useRef<{id:string;previousSnapshot:string|null;identity:string}|null>(null);
   const detailChanged=useRef(false);
-  const filterQuery=useMemo<BuyerQuery>(()=>({q:query.q,fit:query.fit,review:query.review,queue:query.queue,sort:query.sort,listId:query.listId,size:12,offset:0}),[query.q,query.fit,query.review,query.queue,query.sort,query.listId]);
+  const filterQuery=useMemo<BuyerQuery>(()=>({q:query.q,fit:query.fit,review:query.review,queue:query.queue,sort:query.sort,listId:query.listId,runId:query.runId,size:12,offset:0}),[query.q,query.fit,query.review,query.queue,query.sort,query.listId,query.runId]);
   const workspace=scope.workspace,project=scope.project;
   function changeQuery(patch:Partial<BuyerQuery>,reset=false){
     const next={...query,...patch,offset:reset?0:(patch.offset??query.offset)};
     setQuery(next);setError('');
-    if(typeof window!=='undefined')window.history.replaceState(window.history.state,'',writeBuyerQuery(new URL(window.location.href),next));
+    const url=new URL(window.location.href);
+    if(next.runId!==query.runId){setLinkedId(null);url.searchParams.delete('buyer');}
+    window.history.replaceState(window.history.state,'',writeBuyerQuery(url,next));
   }
   useEffect(()=>{
     if(!workspace||!project)return;
@@ -188,7 +193,12 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
     {current&&<NativeSalesLinks surface="buyer" id={current.id} revision={current.version} locale={locale}/>}
     {linkedId&&!linked&&<p role="status">{t('Loading prospect context…')}</p>}
     {linkedId&&linked&&!current&&<p role="alert">{t('The prospect record is unavailable.')}</p>}
-    <div className="inline spread"><h2>{t('Buyers')}</h2><span>{snapshot?t('{count} in snapshot').replace('{count}',String(snapshot.total)):t('Loading snapshot...')}</span></div>
+    <div className="inline spread"><h2>{t(query.runId?'Buyers from this research run':'Buyers')}</h2>
+      <span>{snapshot?t('{count} in snapshot').replace('{count}',String(snapshot.total)):error?'':t('Loading snapshot...')}</span></div>
+    {query.runId&&<div className="inline">
+      {/^[0-9a-f-]{36}$/i.test(query.runId)&&<LeadLink href={`/app/discover/${encodeURIComponent(query.runId)}?${new URLSearchParams({workspace,project})}`}>{t('Back to research run')}</LeadLink>}
+      <button type="button" onClick={()=>changeQuery({runId:''},true)}>{t('Clear run filter')}</button>
+    </div>}
     {canImport&&<LiveBuyerImport onImported={onCommitted} t={t}/>}
     <div className="inline" role="group" aria-label={t('Buyer filters')}>
       <label>{t('Search buyers')} <input aria-label={t('Search buyers')} value={search} onChange={event=>setSearch(event.target.value)} onKeyDown={event=>{if(event.key==='Enter')changeQuery({q:search.trim()},true);}}/></label>

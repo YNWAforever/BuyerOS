@@ -13115,7 +13115,10 @@ components:
           items:
             type: string
         evidence_retrieved_after: *id004
-        run_id: *id001
+        run_id:
+          type: string
+          format: uuid
+          description: Restrict matches to prospects whose canonical companies were committed to this project’s research run.
         list_id: *id001
         owner_membership_id: *id001
         owner_unassigned:

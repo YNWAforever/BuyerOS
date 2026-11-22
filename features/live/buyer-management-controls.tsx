@@ -107,7 +107,7 @@ export function LiveBuyerManagementControls({query,onApplyQuery,selection,canMan
     if(!preset){setError(t('Preset is still loading. Retry when its name appears.'));return;}
     const fit=preset.filters.fit?.[0]??'',review=preset.filters.review?.[0]??'';
     if(preset.filters.list_id)setListId(preset.filters.list_id);
-    onApplyQuery({q:preset.filters.q??'',fit:fit as BuyerQuery['fit'],review:review as BuyerQuery['review'],listId:preset.filters.list_id??'',sort:preset.sort});
+    onApplyQuery({q:preset.filters.q??'',fit:fit as BuyerQuery['fit'],review:review as BuyerQuery['review'],listId:preset.filters.list_id??'',runId:query.runId||preset.filters.run_id||'',sort:preset.sort});
     setMessage(t('Applied preset {name}; selection cleared.').replace('{name}',preset.name));
   }
   const listReady=lists.some(item=>item.id===listId);

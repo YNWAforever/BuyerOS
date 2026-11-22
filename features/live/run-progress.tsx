@@ -30,7 +30,7 @@ function nextStep(status:Run['status']):string {
 }
 
 export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',onOpenBuyers,setupProfile,onReviewProfile}: {
-  locale?:'en'|'zh-HK';runId?:string;canStart:boolean;canReview?:boolean;t:(text:string)=>string;onOpenBuyers:()=>void;
+  locale?:'en'|'zh-HK';runId?:string;canStart:boolean;canReview?:boolean;t:(text:string)=>string;onOpenBuyers:(id:string)=>void;
   setupProfile?:string|null;onReviewProfile?:(id:string)=>void;
 }) {
   const {session,client}=useWorkspaceSession(),{apiBaseUrl}=useDataMode(),router=useRouter();
@@ -212,7 +212,7 @@ export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',on
       <div className="run-grid">{canStart&&['queued','running','awaiting_reconciliation','partial','paused_budget','failed'].includes(run.status)&&<label>{t('Reason for action')} <input value={reason} onChange={event=>setReason(event.target.value)} maxLength={2000}/></label>}
         {canStart&&['queued','running','awaiting_reconciliation','partial','paused_budget','failed'].includes(run.status)&&<button type="button" disabled={busy||reason.trim().length<3} onClick={()=>void act('cancel')}>{t('Stop new work')}</button>}
         {canStart&&run.retryable===true&&['partial','paused_budget','failed'].includes(run.status)&&['fit_review_required','fit'].includes(run.stage)&&<button type="button" disabled={busy||reason.trim().length<3} onClick={()=>void act('retry')}>{t('Retry safe work')}</button>}
-        <button type="button" onClick={onOpenBuyers}>{t('Review committed buyers')}</button></div>
+        <button type="button" onClick={()=>onOpenBuyers(run.id)}>{t('Review committed buyers')}</button></div>
       <ResearchCandidateObservations key={run.id} ctx={ctx} runId={run.id} canReview={canReview} t={t}/>
     </article>}
   </section>;

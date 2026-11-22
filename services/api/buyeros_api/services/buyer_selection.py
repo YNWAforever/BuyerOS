@@ -7,10 +7,19 @@ from sqlalchemy import case, func, or_, select
 
 from ..api.errors import ApiError
 from ..db.buyers import BuyerList, Company, Evidence, FitAssessment, HumanReview, ListMembership, ProjectBuyer, SourceDocument
+from .run_events import committed_company_ids, require_run
 
-# Filters this phase can source. `source_types` is deferred: neither evidence nor source_documents
-# carries a source-type column yet (that lands with P3/BO-014 ingestion).
-_DEFERRED = ("markets", "buyer_types", "contact", "suppressed", "source_types", "run_id")
+_DEFERRED = ("markets", "buyer_types", "contact", "suppressed", "source_types")
+
+
+def run_filter_id(filters: dict) -> uuid.UUID | None:
+    value = filters.get("run_id")
+    if not value:
+        return None
+    try:
+        return uuid.UUID(value)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ApiError(422, "INVALID_REQUEST", "run_id must be a UUID") from exc
 
 
 def reject_unsupported_filters(filters: dict) -> None:
@@ -51,6 +60,12 @@ async def selection_query(session, *, workspace_id, project_id, filters: dict, s
         .where(ProjectBuyer.workspace_id == workspace_id,
                ProjectBuyer.project_id == project_id)
     )
+    run_id = run_filter_id(filters)
+    if run_id is not None:
+        run = await require_run(session, workspace_id, run_id)
+        if run.project_id != uuid.UUID(str(project_id)):
+            raise ApiError(404, "NOT_FOUND", "run not found")
+        query = query.where(ProjectBuyer.company_id.in_(committed_company_ids(workspace_id, run_id)))
     list_id = filters.get("list_id")
     if list_id:
         try:

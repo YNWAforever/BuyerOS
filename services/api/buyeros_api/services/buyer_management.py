@@ -10,7 +10,7 @@ from ..db.icp import canonical_hash
 from ..db.models import Membership
 from .audit_service import append_audit
 from .buyer_review import _resolve_items
-from .buyer_selection import reject_unsupported_filters
+from .buyer_selection import reject_unsupported_filters, run_filter_id
 
 
 async def buyer_list_data(session, item: BuyerList) -> dict:
@@ -185,6 +185,7 @@ def preset_data(item: FilterPreset) -> dict:
 
 def validate_preset_filters(filters: dict) -> None:
     reject_unsupported_filters(filters)
+    run_filter_id(filters)
     if filters.get("fit") and set(filters["fit"]) - {"match", "needs_review", "not_a_match"}:
         raise ApiError(422, "INVALID_REQUEST", "invalid fit filter")
     if filters.get("review") and set(filters["review"]) - {"awaiting_review", "accepted", "rejected", "needs_information"}:

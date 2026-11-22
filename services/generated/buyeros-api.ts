@@ -2891,7 +2891,10 @@ export interface components {
             source_types?: string[];
             /** Format: date-time */
             evidence_retrieved_after?: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Restrict matches to prospects whose canonical companies were committed to this project’s research run.
+             */
             run_id?: string;
             /** Format: uuid */
             list_id?: string;
