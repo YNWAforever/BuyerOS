@@ -14,7 +14,8 @@ import {salesTasks} from '@/services/live/sales-tasks';
 import {DriveConnections} from '../conversation-connections';
 import {GuidedSales} from '../sales-skills/workspace';
 import {ShareThread,WorkspaceBadge} from '../discussion-sharing';
-import {guidedTemplates} from '../conversation-home';
+import {guidedTemplates,type ProspectDiscussion} from '../conversation-home';
+import {prospectStarters,useProspectContext} from './prospect-context';
 import {cachedProjectName} from '../scope-cache';
 import {LiveUnavailable} from '../unavailable';
 import {ConversationDrafts,carryDraftToThread} from './draft';
@@ -49,6 +50,7 @@ export type ConversationStudioProps={
   threadId:string|null;
   /** True when the route explicitly asks for a new discussion. */
   fresh:boolean;
+  prospect?:ProspectDiscussion;
   /** Device-only notes sit beside the thread list, never under the transcript. */
   threadListFooter?:ReactNode;
   /** Sales admission gate from the scoped capability probe. Older callers default on. */
@@ -134,7 +136,7 @@ function definiteSendRejection(error:unknown):boolean{
 }
 function attemptOf(value:TurnAttempt):TurnAttempt{
   return {threadId:value.threadId,clientMessageId:value.clientMessageId,text:value.text,
-    skillId:value.skillId,language:value.language,expectedVersion:value.expectedVersion};
+    skillId:value.skillId,language:value.language,expectedVersion:value.expectedVersion,buyerId:value.buyerId,buyerVersion:value.buyerVersion};
 }
 /** Preset skills become chips only when the workspace registry actually offers them. */
 const chipSkills:Record<string,string>={
@@ -154,7 +156,7 @@ function useDebounced<T>(value:T,delay:number):T{
  * parts, and a composer whose text survives navigation and reload. Turn responses are
  * rendered once; reloads rebuild the same transcript from persisted parts.
  */
-export function ConversationStudio({client,session,t,locale,navigate,canViewOffer,threadId,fresh,threadListFooter,salesAdmissionEnabled=true}:ConversationStudioProps){
+export function ConversationStudio({client,session,t,locale,navigate,canViewOffer,threadId,fresh,prospect,threadListFooter,salesAdmissionEnabled=true}:ConversationStudioProps){
   const identity=session.identity(),scope=session.current();
   const api=useMemo(()=>scopedThreadApi(client,session,identity),[client,session,identity]);
   const turnsApi=useMemo(()=>scopedTurns(client,session,true),[client,session]);
@@ -169,6 +171,8 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
   const [query,setQuery]=useState(''),debouncedQuery=useDebounced(query,250);
   const [archived,setArchived]=useState(false);
   const [reload,setReload]=useState(0);
+  const prospectRead=useProspectContext(client,session,prospect,identity,reload);
+  const prospectReady=prospectRead?.kind==='ready'?prospectRead:null;
   const [loaded,setLoaded]=useState<LoadedThread|null>(null);
   const [threadState,setThreadState]=useState<ThreadState>('new');
   const [threadNoticeText,setThreadNoticeText]=useState('');
@@ -240,7 +244,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
     return()=>{mountedRef.current=false;routeRef.current=null;};
   },[]);
   const current=()=>mountedRef.current&&session.isCurrent(identity)&&!!session.token();
-  const composerKey=targetId??(home?'home':'new');
+  const composerKey=targetId??(prospect?`prospect:${prospect.id}:${prospect.revision}`:home?'home':'new');
   const attemptScope=JSON.stringify([scope.actor,scope.workspace,scope.project]);
   // Tab recovery is independent from the editable draft: editing or reloading may
   // not rewrite the unresolved request that still has to be replayed or verified.
@@ -322,8 +326,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
           return true;
         }
       }
-      const sent=await sendTurn({threadId:pending.threadId,clientMessageId:pending.clientMessageId,
-        text:pending.text,skillId:pending.skillId,language:pending.language,expectedVersion:pending.expectedVersion});
+      const sent=await sendTurn(attemptOf(pending));
       if(sent){
         forgetUnresolved();attemptRef.current=null;
         if(pending.threadId!==null)setSendNotice(sendNotices.recoveredSent);
@@ -505,7 +508,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
     acceptThread(chat,updated);
   }
   async function send(text:string,clientMessageId:string,skillId:string|null,intent:SendIntent='send'):Promise<boolean>{
-    if(sendRef.current)return false;
+    if(sendRef.current||prospect&&(!prospectReady||intent==='note'))return false;
     const pending=unresolved;
     if(pending){
       const same=pending.clientMessageId===clientMessageId&&pending.threadId===targetId;
@@ -534,7 +537,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
         const prior=attemptRef.current??(pending&&pending.clientMessageId===clientMessageId&&pending.threadId===targetId?pending:null);
         // Retry freezes the unresolved attempt's text/language/skill/version; only a
         // new client message id starts a fresh attempt.
-        attempt=retryAttempt(prior,{threadId:targetId,clientMessageId,text,skillId,language:locale,expectedVersion});
+        attempt=retryAttempt(prior,{threadId:targetId,clientMessageId,text,skillId,language:locale,expectedVersion,buyerId:prospect?.id,buyerVersion:prospect?.revision});
         attemptRef.current=attempt;
         // Persist before the POST: a reload or closed tab during the in-flight
         // request must keep the same message id, text, language, skill and version.
@@ -552,6 +555,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
     }catch(error){
       if(error instanceof LiveCancelled||!current())return false;
       const definite=definiteSendRejection(error);
+      if(prospect&&error instanceof LiveError&&error.code==='PROSPECT_REVISION_CHANGED')setReload(value=>value+1);
       const stale=error instanceof LiveError&&(error.code==='STALE_REVISION'||error.status===412);
       if(stale){
         // Refresh before retry; the attempt keeps its id/text/language/skill while
@@ -583,12 +587,13 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
       return false;
     }
     const response=await turnsApi.submit({threadId:expectedThreadId,clientMessageId:attempt.clientMessageId,
-      expectedVersion:attempt.expectedVersion,text:attempt.text,skillId:attempt.skillId,language:attempt.language});
+      expectedVersion:attempt.expectedVersion,text:attempt.text,skillId:attempt.skillId,language:attempt.language,buyerId:attempt.buyerId,buyerVersion:attempt.buyerVersion});
     if(!current())return false;
     if(expectedThreadId===null){
       // Thread-first: the target route must still be the new-conversation route and
       // the server response must carry an exact saved UUID before navigating.
-      if(targetId!==null||!routeCurrent(null)||!isSavedThreadId(response.thread.id)){
+      if(targetId!==null||!routeCurrent(null)||!isSavedThreadId(response.thread.id)||
+        attempt.buyerId&&response.thread.buyerId!==attempt.buyerId){
         setSendNotice(turnNotices.invalid);setSendFailed(true);
         return false;
       }
@@ -953,7 +958,12 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
   const tab:PanelTab=activeTab&&panelTabs.includes(activeTab)?activeTab:panelTabs[0];
   // The context panel is a deliberate drill-down: it never opens on its own.
   const panelOpen=!home&&panelPreference===true;
-  const threadTitle=loaded?.chat.title??(home?t('Home'):t('New discussion'));
+  const threadTitle=loaded?.chat.title??prospectReady?.name??(home?t('Home'):t('New discussion'));
+  const scopedChips=prospectReady?prospectStarters(prospectReady.name,t,salesAdmissionEnabled?skillIds??new Set():new Set()):[];
+  const prospectNotice=prospect?capability==='absent'?t('Prospect discussions are unavailable here. Your draft stays in Studio.'):
+    prospectRead?.kind==='changed'?t('This prospect has changed. Open its current record to start from the latest revision.'):
+    prospectRead?.kind==='unavailable'?t('The prospect record is unavailable.'):
+    !prospectReady?t('Loading prospect context…'):'':'';
   const step=running&&stream?streamStep(stream):'working';
   const statusLine=sending?t('Preparing a reply…'):sendNotice?t(sendNotice):threadNoticeText&&threadState==='ready'?t(threadNoticeText):'';
   // Archived comes from the loaded thread payload; the list row is a supplementary
@@ -976,12 +986,12 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
     const candidate=chipSkills[template.id];
     setPrefill({key:`${template.id}:${Date.now()}`,prompt:t(template.prompt),skillId:candidate&&skillIds?.has(candidate)?candidate:null});
   }
-  const composer=<ConversationComposer key={prefill?.key??targetId??(home?'home':'new')} t={t} locale={locale} threadKey={targetId??(home?'home':'new')} drafts={drafts}
+  const composer=<ConversationComposer key={prefill?.key??composerKey} t={t} locale={locale} threadKey={composerKey} drafts={drafts}
     // A saved thread stays read-only until its access is known: a viewer must never
     // get an enabled composer while the thread resolves, and a failed load stays inert.
-    canWrite={threadId!==null?(loaded!==null&&loaded.chat.access!=='viewer'&&!running):(!loaded||loaded.chat.access!=='viewer')&&!running} sending={sending}
-    projectName={projectName} companyName={companyLabel} chips={home?[]:chips} initialText={prefill?.prompt??null} initialSkill={prefill?.skillId??null} commands={commands} capability={capability} capabilityNotice={capabilityNotice} onRetryCapability={()=>void probeCapability()}
-    sendFailed={sendFailed||unresolved!==null} notice={sendNotice||urlNotice} attachment={attachmentView} onSend={send}
+    canWrite={threadId!==null?(loaded!==null&&loaded.chat.access!=='viewer'&&!running):(!loaded||loaded.chat.access!=='viewer')&&!running&&(!prospect||!!prospectReady&&capability!=='absent')} sending={sending}
+    projectName={projectName} companyName={prospectReady?.name??companyLabel} chips={home?[]:prospect?scopedChips:chips} editChips={!!prospect} initialText={prefill?.prompt??null} initialSkill={prefill?.skillId??null} commands={commands} capability={capability} capabilityNotice={capabilityNotice} onRetryCapability={()=>void probeCapability()}
+    sendFailed={sendFailed||unresolved!==null} notice={prospectNotice||sendNotice||urlNotice} attachment={attachmentView} onSend={send}
     onRetry={unresolved?()=>{void resolveUnresolvedAttempt(unresolved);}:undefined}/>;
   return <div className="conversation-studio" data-mobile-view={mobileView} data-panel={panelOpen?'open':'closed'} aria-label={home?t('Home'):t('Discussion')} tabIndex={-1}>
     <button type="button" className="conversation-drawer-backdrop" aria-label={t('Close discussions')} tabIndex={mobileView==='threads'?0:-1} onClick={()=>closeMobileView('threads')}/>
@@ -998,7 +1008,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
           {loaded&&!home&&<WorkspaceBadge thread={loaded.raw} t={t}/>}
         </div>
         <div className="conversation-head-actions">
-          {!home&&salesAdmissionEnabled&&<details className="conversation-task-form" open={guidedOpen}
+          {!home&&!prospect&&salesAdmissionEnabled&&<details className="conversation-task-form" open={guidedOpen}
             onToggle={event=>{const open=event.currentTarget.open;setGuidedOpen(open);rememberGuidedOpen(session,open);}}>
             <summary aria-label={t('Task form')} title={t('Task form')}><ClipboardList size={18} aria-hidden="true"/><span className="conversation-sr">{t('Task form')}</span></summary>
             <div className="conversation-task-form-panel">
@@ -1024,12 +1034,22 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
       {home
         ?<ProjectHome t={t} projectName={projectName} threads={sortThreadRows(list.items)} client={client} session={session} composer={composer} onTemplate={startTemplate} onOpen={id=>navigate(`/app/discussions/s/${id}`)} onNavigate={navigate}/>
         :<>
+          {prospectReady&&prospect&&<section className="conversation-prospect-source" aria-label={t('Prospect source')}>
+            <button type="button" onClick={()=>navigate(`/app/discover?buyer=${prospect.id}`)}>{t('Open prospect record')} · {t('Revision')} {prospect.revision}</button>
+            {prospectReady.fitVersion!==null&&<span>{t('Fit assessment')} · {t('Revision')} {prospectReady.fitVersion}</span>}
+            {prospectReady.reviewedAt&&Number.isFinite(Date.parse(prospectReady.reviewedAt))&&<time dateTime={prospectReady.reviewedAt}>{new Date(prospectReady.reviewedAt).toLocaleDateString(locale)}</time>}
+          </section>}
+          {prospect&&prospectRead?.kind==='changed'&&<button type="button" onClick={()=>navigate(`/app/discover?buyer=${prospect.id}`)}>{t('Open prospect record')}</button>}
+          {prospectRead?.kind==='unavailable'&&<button type="button" onClick={()=>setReload(value=>value+1)}>{t('Retry')}</button>}
+          {salesAdmissionEnabled&&loaded?.chat.buyerId&&<div className="conversation-prospect-source">
+            <button type="button" onClick={()=>navigate(`/app/outreach?buyer=${encodeURIComponent(loaded.chat.buyerId!)}`)}>{t('Open outreach preparations')}</button>
+          </div>}
           {threadNoticeText&&threadState==='ready'&&<p className="conversation-inline-notice" role="status">{t(threadNoticeText)}</p>}
           {threadState==='missing'
             ?<div className="conversation-load"><LiveUnavailable state="not_found" reason={t(threadNotices.missing)}/><button type="button" onClick={()=>navigate('/app/discussions/new')}>{t('New discussion')}</button></div>
             :threadState==='unavailable'
               ?<div className="conversation-load"><p role="alert">{t(threadNoticeText||threadNotices.unavailable)}</p><button type="button" onClick={()=>setReload(value=>value+1)}>{t('Retry')}</button></div>
-              :<ConversationTranscript resetKey={loaded?.chat.id??'pending'} t={t} locale={locale} entries={entries} actions={actions} busy={sending} statusLine={statusLine} emptyTitle={t('What would you like to achieve for this project?')}/>}
+              :prospect&&!entries.length?null:<ConversationTranscript resetKey={loaded?.chat.id??'pending'} t={t} locale={locale} entries={entries} actions={actions} busy={sending} statusLine={statusLine} emptyTitle={t('What would you like to achieve for this project?')}/>}
           {running&&<div className="conversation-stream" role="status" aria-live="polite">
             <span className="conversation-stream-label">{reconnecting?t('Reconnecting…'):step==='approval'?t('Approval required'):step==='step'?t('Running a step…'):t('Working…')}</span>
             {loaded&&loaded.chat.access!=='viewer'&&<button type="button" className="conversation-cancel" disabled={cancelling} onClick={()=>void cancelTurn()}>{t(cancelling?'Cancelling…':'Cancel turn')}</button>}

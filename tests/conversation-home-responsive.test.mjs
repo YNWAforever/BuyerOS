@@ -936,6 +936,75 @@ test('an unavailable workspace thread fails explicitly instead of showing anothe
  }finally{await harness.close();}
 });
 
+test('contextual Studio prefills an editable prospect draft and keeps its retry linked',async()=>{
+ const base=standardApi({skills:[{id:'sales-followup',languages:['en','zh-HK']}]});
+ const start=`/app/discussions/new/prospect/${buyerId}/7`;
+ const edited='Ask DeltaGrid which week works for the trial.';
+ const handler=async input=>{
+   const {req,url,state}=input;
+   if(url.pathname.endsWith(`/buyers/${buyerId}`))return {json:fixture.envelope({id:buyerId,workspace_id:workspace,
+     project_id:project,version:7,name:'DeltaGrid'})};
+   if(url.pathname.endsWith('/conversation-turns')&&req.method()==='POST'){
+     if(!state.turnCalls++)return {status:503,json:{error:{code:'CONVERSATION_UNAVAILABLE'}}};
+     const value=fixture.buyerConversation();
+     value.thread.messages[0].text=req.postDataJSON().text;
+     state.createdThread=value.thread;
+     return {json:fixture.envelope(value)};
+   }
+   return base(input);
+ };
+ const harness=await fixtureHarness({route:start,handler});
+ try{
+   const {page,posts,errors}=harness;
+   await page.setViewportSize({width:360,height:800});
+   const textbox=page.getByRole('textbox',{name:'Message BuyerOS'});
+   await page.getByRole('region',{name:'Prospect source'}).getByRole('button',{name:/Revision 7/}).waitFor();
+   assert.equal(await textbox.inputValue(),'');
+   await page.getByRole('button',{name:'Prepare a follow-up',exact:true}).click();
+   assert.match(await textbox.inputValue(),/Draft a follow-up for DeltaGrid/);
+   assert.equal(posts.length,0,'a starter performs no write');
+   await textbox.fill(edited);
+   await page.getByRole('button',{name:'Send message',exact:true}).click();
+   await page.getByRole('button',{name:'Retry send',exact:true}).waitFor();
+   await page.reload();
+   await page.getByRole('button',{name:'Retry send',exact:true}).waitFor();
+   assert.equal(await textbox.inputValue(),edited);
+   await page.getByRole('button',{name:'Retry send',exact:true}).click();
+   await page.locator('.conversation-transcript').getByText(edited,{exact:true}).waitFor();
+   const payloads=posts.filter(row=>row.path.endsWith('/conversation-turns'));
+   assert.equal(payloads.length,2);
+   assert.deepEqual(payloads[0].body,payloads[1].body);
+   assert.equal(payloads[0].key,payloads[1].key);
+   assert.equal(payloads[0].body.buyer_id,buyerId);
+   assert.equal(payloads[0].body.buyer_version,7);
+   assert.equal(payloads[0].body.text,edited);
+   assert.equal(payloads[0].body.skill_id,'sales-followup');
+   assert.equal(await page.locator('#fixture-path').textContent(),`/app/discussions/s/${buyerThreadId}`);
+   await page.getByRole('button',{name:'Open outreach preparations',exact:true}).click();
+   await waitForDestination(page,`/app/outreach?buyer=${buyerId}&workspace=${workspace}&project=${project}`);
+   assert.deepEqual(errors,[]);
+ }finally{await harness.close();}
+});
+
+test('contextual Studio blocks a stale revision and a different project prospect',async()=>{
+ const base=standardApi();
+ let foreign=false;
+ const handler=async input=>input.url.pathname.endsWith(`/buyers/${buyerId}`)
+   ?{json:fixture.envelope({id:buyerId,workspace_id:workspace,project_id:foreign?'another-project':project,version:8,name:'DeltaGrid'})}
+   :base(input);
+ const harness=await fixtureHarness({route:`/app/discussions/new/prospect/${buyerId}/7`,handler});
+ try{
+   const {page,posts}=harness;
+   await page.getByText('This prospect has changed. Open its current record to start from the latest revision.',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('textbox',{name:'Message BuyerOS'}).isDisabled(),true);
+   foreign=true;
+   await page.reload();
+   await page.getByText('The prospect record is unavailable.',{exact:true}).waitFor();
+   assert.equal(await page.getByText('DeltaGrid',{exact:true}).count(),0);
+   assert.equal(posts.length,0);
+ }finally{await harness.close();}
+});
+
 test('Discuss this company starts one linked turn and a terminal enrichment card becomes inert',async()=>{
  const handler=async({req,url,state})=>{
   const method=req.method();

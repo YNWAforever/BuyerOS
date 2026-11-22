@@ -6,6 +6,13 @@ import {discussionForPath} from './conversation-home';
 export function liveRouteMeta(pathname: string, conversationHome=false): {title: string; description: string} {
   const discussion=discussionForPath(pathname,conversationHome);
   if(discussion){const server=discussion.id.startsWith('s/');return {title:discussion.title,description:server?'Saved to this workspace. Results and sources stay linked to this discussion.':'New discussion in this project.'};}
+  if(conversationHome){
+    if(pathname==='/app/overview')return {title:'GTM overview',description:'Review project work, results and usage.'};
+    if(pathname==='/app/discover')return {title:'Prospect review',description:'Review qualifications, evidence and contact records.'};
+    if(pathname==='/app/discover/edit')return {title:'Offer & ideal customer profile',description:'Update the offer and the profile used for research.'};
+    if(pathname==='/app/outreach')return {title:'Outreach preparations',description:'Prepare grounded outreach. Every message stays under human review.'};
+    if(pathname==='/app/runs')return {title:'Research runs',description:'Track research progress, failures and recovery.'};
+  }
   if (pathname === '/app/discover/new') return {title: 'New project', description: 'Describe your offer, then approve the buyer profile before research starts.'};
   if (pathname === '/app/discover/edit') return {title: 'Offer', description: 'Update offer facts and the buyer profile that research will use.'};
   if (pathname === '/app/discover') return {title: 'Buyers', description: 'Find the right companies. Know why they belong on your list.'};
@@ -19,7 +26,7 @@ export function liveRouteMeta(pathname: string, conversationHome=false): {title:
 
 /** Brand block shared by the signed-in sidebar and the sign-in card. */
 export function LiveBrand() {
-  return <div className="brand"><span className="brand-icon" aria-hidden="true">f</span><b>FIMMICK<span>BuyerOS</span></b></div>;
+  return <div className="brand"><span className="brand-icon" aria-hidden="true">G</span><b>Go TO Market OS</b></div>;
 }
 
 type FrameProps = {

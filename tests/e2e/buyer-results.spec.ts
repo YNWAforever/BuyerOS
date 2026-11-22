@@ -10,6 +10,19 @@ async function signIn(page:Page,initialPath=`/app/discover?workspace=${workspace
   await expect(page.getByRole('combobox',{name:'Project'})).toHaveValue(project);
 }
 
+test('a prospect deep link opens its exact dossier outside the current list page',async({page})=>{
+  const prospect='e2000000-0000-4000-8000-000000000024';
+  await signIn(page,`/app/discover?workspace=${workspace}&project=${project}&size=8&buyer=${prospect}`);
+  const dossier=page.getByRole('dialog',{name:'Buyer details: Buyer Fixture 24'});
+  await expect(dossier).toBeVisible();
+  await expect(dossier.getByRole('button',{name:'Next buyer'})).toBeDisabled();
+  await page.reload();
+  await expect(dossier).toBeVisible();
+  await dossier.getByRole('button',{name:'Close details'}).click();
+  await expect(dossier).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get('buyer')).toBeNull();
+});
+
 test('T08 real snapshot pages, selection scope, URL filters and dossier',async({page})=>{
   test.setTimeout(180_000);
   await signIn(page);

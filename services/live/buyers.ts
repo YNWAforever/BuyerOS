@@ -43,6 +43,17 @@ export function buyerOperationContext(session:SessionScope){
     const token=session.token();if(!token)throw new Error('Sign-in required');return token;
   },isCurrent:()=>session.isCurrent(captured.identity)};
 }
+export async function readProjectBuyer(client:LiveClient,session:SessionScope,id:string,signal:AbortSignal){
+  if(!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))throw new Error('The prospect record is unavailable.');
+  const ctx=buyerOperationContext(session);
+  const buyer=await createOperationClient(client).requestOperation('getBuyer',{
+    path:{workspace_id:ctx.workspace,buyer_id:id},
+  },{...ctx,signal:AbortSignal.any([ctx.signal,signal])});
+  if(buyer.id!==id||buyer.workspace_id!==ctx.workspace||buyer.project_id!==ctx.project||
+    typeof buyer.name!=='string'||!buyer.name.trim()||!Number.isSafeInteger(buyer.version)||buyer.version<1)
+    throw new Error('The prospect record is unavailable.');
+  return buyer;
+}
 export function buyerFiltersForQuery(query:BuyerQuery):components['schemas']['BuyerFilters']{
   return {q:query.q||undefined,fit:query.fit?[query.fit]:undefined,review:query.review?[query.review]:undefined,owner_unassigned:query.queue==='unassigned'?true:undefined,
     unknown_fit:query.queue==='unknown'?true:undefined,list_id:query.listId||undefined};

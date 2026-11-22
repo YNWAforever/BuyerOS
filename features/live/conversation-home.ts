@@ -28,13 +28,19 @@ export const illustrativeDiscussions = [
   {id:'review-buyers',title:'Review buyers'},
 ] as const;
 
-export type DiscussionRoute = {id:string;title:string};
+export type ProspectDiscussion = {id:string;revision:number};
+export type DiscussionRoute = {id:string;title:string;prospect?:ProspectDiscussion};
+export function prospectDiscussionPath({id,revision}:ProspectDiscussion):string {
+  return `/app/discussions/new/prospect/${encodeURIComponent(id)}/${revision}`;
+}
 export function documentsForPath(pathname:string):boolean{return /^\/app\/documents(?:\/[0-9a-f-]{36}(?:\/versions\/[1-9][0-9]*)?)?$/.test(pathname);}
 
 export function discussionForPath(pathname: string, enabled: boolean): DiscussionRoute | undefined {
   if (!enabled) return undefined;
   if (pathname === '/app') return {id:'home',title:'Discussions'};
   if (pathname === '/app/discussions/new') return {id:'new',title:'New discussion'};
+  const prospect=pathname.match(/^\/app\/discussions\/new\/prospect\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/([1-9][0-9]*)$/);
+  if(prospect&&Number.isSafeInteger(Number(prospect[2])))return {id:'new',title:'New discussion',prospect:{id:prospect[1],revision:Number(prospect[2])}};
   if(/^\/app\/discussions\/s\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(pathname))return {id:'s/'+pathname.split('/')[4],title:'Discussion'};
   const legacy=illustrativeDiscussions.find(item => pathname === `/app/discussions/${item.id}`);
   if(legacy)return legacy;

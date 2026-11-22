@@ -460,6 +460,11 @@ def thread_title(text: str) -> str:
     return value[:TITLE_LIMIT] or 'New discussion'
 
 
+def _turn_body(payload: TurnRequest) -> dict:
+    # Old receipts were computed before the optional prospect revision existed.
+    return payload.model_dump(mode='json', exclude={'buyer_version'} if payload.buyer_version is None else None)
+
+
 def request_fingerprint(scope: Scope, payload: TurnRequest, thread_id) -> str:
     return digest({'operation': 'conversationTurn', 'workspace_id': str(scope.workspace_id),
         'project_id': str(scope.project_id), 'actor_id': str(scope.actor_id),
@@ -467,7 +472,8 @@ def request_fingerprint(scope: Scope, payload: TurnRequest, thread_id) -> str:
         'client_message_id': str(payload.client_message_id),
         'expected_thread_version': payload.expected_thread_version,
         'language': payload.language, 'text': payload.text,
-        'skill_id': payload.skill_id, 'template_id': payload.template_id})
+        'skill_id': payload.skill_id, 'template_id': payload.template_id,
+        **({'buyer_version': payload.buyer_version} if payload.buyer_version is not None else {})})
 
 
 def _check_version(actual, expected):
@@ -522,6 +528,9 @@ async def _replay(session, scope: Scope, row: ConversationTurn, payload: TurnReq
     _assert_replay_thread(payload, row)
     thread, role = await load(session, scope.workspace_id, scope.project_id, row.thread_id,
         scope.actor_id, edit=True, lock=True)
+    if payload.thread_id is None and payload.buyer_id != thread.buyer_id:
+        raise ApiError(409, 'IDEMPOTENCY_CONFLICT',
+            'this client message key belongs to a different prospect context')
     if row.request_fingerprint != request_fingerprint(scope, payload, row.thread_id):
         raise ApiError(409, 'IDEMPOTENCY_CONFLICT',
             'this client message key belongs to a different turn request')
@@ -814,6 +823,8 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
     deadline = turn_deadline()
     project = None
     model_available = False
+    if payload.buyer_version is not None and (payload.thread_id is not None or payload.buyer_id is None):
+        raise ApiError(422, 'INVALID_REQUEST', 'prospect revision requires a new linked discussion')
     if payload.thread_id is not None:
         thread, role = await load(session, scope.workspace_id, scope.project_id,
             payload.thread_id, scope.actor_id, edit=True, lock=False)
@@ -842,7 +853,7 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
             record = await precheck_idempotency(session,
                 workspace_id=scope.workspace_id, actor_id=scope.actor_id,
                 operation_id='conversationTurn', key=key,
-                body=payload.model_dump(mode='json'),
+                body=_turn_body(payload),
                 target={'project_id': str(scope.project_id), 'thread_id': str(thread.id)},
                 precondition=f'"{payload.expected_thread_version}"')
             if record is not None:
@@ -882,7 +893,7 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
                     if payload.expected_thread_version is not None else None)
     outcome = await begin_idempotency(session, workspace_id=scope.workspace_id,
         actor_id=scope.actor_id, operation_id='conversationTurn', key=key,
-        body=payload.model_dump(mode='json'), target=target, precondition=precondition,
+        body=_turn_body(payload), target=target, precondition=precondition,
         before_insert=admit)
     if outcome.replay:
         row = await _turn_by_id(session, scope, uuid.UUID(outcome.record.resource_id))
@@ -891,6 +902,14 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
         return await _replay(session, scope, row, payload)
     if thread is not None:
         _check_version(thread.version, payload.expected_thread_version)
+    if payload.buyer_version is not None:
+        from ..db.buyers import ProjectBuyer
+        version = await session.scalar(select(ProjectBuyer.version).where(
+            ProjectBuyer.workspace_id == scope.workspace_id,
+            ProjectBuyer.project_id == scope.project_id,
+            ProjectBuyer.id == payload.buyer_id).with_for_update(read=True))
+        if version != payload.buyer_version:
+            raise ApiError(409, 'PROSPECT_REVISION_CHANGED', 'open the current prospect before starting a discussion')
     # Application-observed boundary: every event row of a turn shares the
     # database transaction timestamp, so latency comes from these payload
     # instants rather than from event.created_at.

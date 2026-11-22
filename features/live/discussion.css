@@ -334,7 +334,9 @@
   .conversation-chips button{max-width:78vw;overflow:hidden;text-overflow:ellipsis}
   .conversation-menu[open]>.conversation-menu-panel{width:min(240px,calc(100vw - 24px))}
 }
-@media(max-width:360px){.conversation-compose-actions small{display:none}.conversation-chips{display:none}}
+.conversation-prospect-source{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:12px 14px;color:var(--buyeros-muted);font-size:12px}
+.conversation-prospect-source button{max-width:100%;white-space:normal;text-align:left}
+@media(max-width:360px){.conversation-compose-actions small{display:none}.conversation-chips:not(.conversation-contextual-chips){display:none}}
 /* The studio is also mounted standalone by the browser gate, outside the app
    shell, so its controls carry their own visible keyboard indicator. */
 .conversation-studio :is(button,a,input,select,summary):focus-visible,

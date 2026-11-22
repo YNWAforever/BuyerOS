@@ -5,7 +5,7 @@ import {ArrowRight,Sparkles} from 'lucide-react';
 import type {LiveClient} from '@/services/live/client';
 import {LiveCancelled,describeLiveError} from '@/services/live/client';
 import type {SessionScope} from '@/services/live/session';
-import {loadWorkQueue,workQueueLink,type WorkQueue,type WorkQueueItem} from '@/services/live/work-queue';
+import {loadWorkQueue,workQueueLink,workQueueLabels,type WorkQueue,type WorkQueueItem} from '@/services/live/work-queue';
 import {guidedTemplates} from '../conversation-home';
 import type {ThreadListItem} from './thread-list';
 
@@ -36,7 +36,7 @@ function HomeAttention({t,client,session,onNavigate}:{t:(value:string)=>string;c
       .catch(cause=>{if(!own.signal.aborted&&session.isCurrent(identity)&&!(cause instanceof LiveCancelled))setResult({identity,error:describeLiveError(cause)});});
     return()=>own.abort();
   },[client,session,scope.workspace,scope.project,snapshot.identity]);
-  const cards:[WorkQueueItem['kind'],string][]=[['awaiting_review','Awaiting review'],['pending_approval','Pending approvals'],['unassigned','Unassigned buyers'],['failed_job','Failed jobs']];
+  const cards=Object.entries(workQueueLabels) as [WorkQueueItem['kind'],string][];
   const rows=cards.map(([kind,label])=>({kind,label,item:current?.value?.items.find(row=>row.kind===kind)}))
     .filter(row=>Boolean(row.item&&row.item.count>0)).slice(0,4);
   return <section className="conversation-attention" aria-label={t('Needs attention')} aria-busy={Boolean(scope.project&&!current?.value&&!current?.error)}>

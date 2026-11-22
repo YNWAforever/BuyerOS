@@ -555,6 +555,29 @@ def test_buyer_link_grounds_turn_and_proposes_proposal_only_enrichment(turn_api,
     assert replay.json()['data']['turn']['id'] == continuation['id']
 
 
+def test_first_turn_replay_cannot_change_prospect(turn_api):
+    client, dsn = turn_api
+    prospect = _seed_buyer(dsn, name='Original prospect')
+    other = _seed_buyer(dsn, name='Other prospect')
+    body = turn_body(buyer_id=prospect, buyer_version=1)
+    first = post_turn(client, body, mutation_key='first-prospect')
+    assert first.status_code == 200, first.text
+    with psycopg.connect(dsn) as conn:
+        conn.execute('UPDATE project_buyers SET version=2 WHERE id=%s', (prospect,))
+    retry = post_turn(client, body, mutation_key='fresh-header-same-prospect')
+    assert retry.status_code == 200, retry.text
+    assert retry.json()['data']['thread']['id'] == first.json()['data']['thread']['id']
+    for update in ({'buyer_id': other}, {'buyer_id': None, 'buyer_version': None}, {'buyer_version': 2}):
+        changed = post_turn(client, {**body, **update})
+        assert changed.status_code == 409, changed.text
+        assert changed.json()['code'] == 'IDEMPOTENCY_CONFLICT'
+    stale = post_turn(client, turn_body(buyer_id=prospect, buyer_version=1))
+    assert stale.status_code == 409, stale.text
+    assert stale.json()['code'] == 'PROSPECT_REVISION_CHANGED'
+    with psycopg.connect(dsn) as conn:
+        assert conn.execute('SELECT count(*) FROM conversation_threads').fetchone()[0] == 1
+
+
 def test_buyer_link_rejects_unknown_and_foreign_ids(turn_api):
     client, dsn = turn_api
     unknown = post_turn(client, turn_body(buyer_id=str(uuid.uuid4())))

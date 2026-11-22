@@ -3,11 +3,11 @@ import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {useWorkspaceSession,useSessionSnapshot} from '@/features/providers/workspace-session';
 import {LiveCancelled,LiveError,describeLiveError} from '@/services/live/client';
 import {ActionIntent} from '@/services/live/action-intent';
-import {createBuyerSnapshot,loadBuyerPage,readBuyerQuery,writeBuyerQuery,buyerOperationContext,type BuyerQuery,type BuyerSnapshot} from '@/services/live/buyers';
+import {createBuyerSnapshot,loadBuyerPage,readProjectBuyer,readBuyerQuery,writeBuyerQuery,buyerOperationContext,type BuyerQuery,type BuyerSnapshot} from '@/services/live/buyers';
 import {createOperationClient} from '@/services/live/operations';
 import type {components} from '@/services/generated/buyeros-api';
 import {explicitSelection,snapshotSelection,type ReviewSelection} from '@/services/live/buyer-selection';
-import type {LiveBuyerPage} from '@/services/live/mapping';
+import {toBuyers,type LiveBuyer,type LiveBuyerPage} from '@/services/live/mapping';
 import {LiveBuyerDetail} from './buyer-detail';
 import {LiveBuyerImport} from './buyer-import';
 import {ExportDialog} from './export-dialog';
@@ -22,12 +22,13 @@ const reviewStatuses=['accepted','rejected','needs_information'] as const;
 const initial=():BuyerQuery=>readBuyerQuery(typeof window==='undefined'?'':window.location.search);
 /** Visual tone for fit/review status pills; text is unchanged so status stays readable without colour. */
 function toneFor(value?:string|null){if(!value)return 'gray';if(['match','accepted','approved'].includes(value))return 'green';if(['needs_review','awaiting_review','pending'].includes(value))return 'amber';if(['not_a_match','rejected'].includes(value))return 'red';return 'blue';}
-export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,canAssign=false,canImport=false,ownMembershipId=null,locale='en',onManualOutcome}:{canReview?:boolean;canEdit?:boolean;canQuote?:boolean;canAssign?:boolean;canImport?:boolean;ownMembershipId?:string|null;locale?:'en'|'zh-HK';onManualOutcome?:(buyerId:string,buyerName:string)=>void}){
+export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,canAssign=false,canImport=false,contextualStudio=false,ownMembershipId=null,locale='en',onManualOutcome}:{canReview?:boolean;canEdit?:boolean;canQuote?:boolean;canAssign?:boolean;canImport?:boolean;contextualStudio?:boolean;ownMembershipId?:string|null;locale?:'en'|'zh-HK';onManualOutcome?:(buyerId:string,buyerName:string)=>void}){
   const {session,client}=useWorkspaceSession();
   const t=(value:string)=>locale==='zh-HK'?(liveZh[value]||value):value;
   const sessionSnapshot=useSessionSnapshot(),scope=sessionSnapshot.scope;
   const [query,setQuery]=useState<BuyerQuery>(initial);
   const [search,setSearch]=useState(query.q);
+  const [linkedId,setLinkedId]=useState<string|null>(null);
   useEffect(()=>{
     // Vinext can mount the pathname before its query is committed to browser history.
     // Read the final URL after navigation so a work-queue deep link uses its server filter.
@@ -35,6 +36,7 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
       const next=readBuyerQuery(window.location.search);
       setQuery(previous=>JSON.stringify(previous)===JSON.stringify(next)?previous:next);
       setSearch(next.q);
+      setLinkedId(new URLSearchParams(window.location.search).get('buyer'));
     });
     return()=>window.cancelAnimationFrame(frame);
   },[]);
@@ -43,7 +45,27 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
   const [selected,setSelected]=useState<Record<string,number>>({});
   const [allFiltered,setAllFiltered]=useState(false);
   const [excluded,setExcluded]=useState<string[]>([]);
-  const [detailId,setDetailId]=useState<string|null>(()=>typeof window==='undefined'?null:new URLSearchParams(window.location.search).get('buyer'));
+  const [detailId,setDetailId]=useState<string|null>(null);
+  const linkedKey=`${sessionSnapshot.identity}:${linkedId??''}`;
+  const [linkedResult,setLinkedResult]=useState<{key:string;buyer:LiveBuyer|null}>();
+  const linked=linkedResult?.key===linkedKey?linkedResult:undefined;
+  useEffect(()=>{
+    if(!linkedId||!scope.workspace||!scope.project)return;
+    const controller=new AbortController();
+    void readProjectBuyer(client,session,linkedId,controller.signal).then(row=>{
+      if(!controller.signal.aborted)setLinkedResult({key:linkedKey,buyer:toBuyers({items:[row]})[0]??null});
+    }).catch(cause=>{
+      if(!controller.signal.aborted&&!(cause instanceof LiveCancelled))setLinkedResult({key:linkedKey,buyer:null});
+    });
+    return()=>controller.abort();
+  },[client,session,scope.workspace,scope.project,linkedId,linkedKey]);
+  function clearLinked(){
+    if(!linkedId)return;
+    setLinkedId(null);
+    const target=new URL(window.location.href);
+    target.searchParams.delete('buyer');
+    window.history.replaceState(window.history.state,'',target.pathname+target.search+target.hash);
+  }
   const [status,setStatus]=useState<(typeof reviewStatuses)[number]>('accepted');
   const [reason,setReason]=useState('');
   const [busy,setBusy]=useState(false);
@@ -159,9 +181,11 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
   }
   if(!workspace||!project)return <section className="panel" role="status">{t('No project selected. Save a profile to create one.')}</section>;
   const index=page?.items.findIndex(buyer=>buyer.id===detailId)??-1;
-  const current=index>=0?page?.items[index]:undefined;
+  const current=linkedId?linked?.buyer:index>=0?page?.items[index]:undefined;
   return <section ref={buyerRoot} className="panel live-buyer-results" aria-label={t('Buyer results')}>
-    {detailId&&<NativeSalesLinks surface="buyer" id={detailId} locale={locale}/>}
+    {current&&<NativeSalesLinks surface="buyer" id={current.id} revision={current.version} locale={locale}/>}
+    {linkedId&&!linked&&<p role="status">{t('Loading prospect context…')}</p>}
+    {linkedId&&linked&&!current&&<p role="alert">{t('The prospect record is unavailable.')}</p>}
     <div className="inline spread"><h2>{t('Buyers')}</h2><span>{snapshot?t('{count} in snapshot').replace('{count}',String(snapshot.total)):t('Loading snapshot...')}</span></div>
     {canImport&&<LiveBuyerImport onImported={onCommitted} t={t}/>}
     <div className="inline" role="group" aria-label={t('Buyer filters')}>
@@ -193,7 +217,7 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
           <p>{t('Fit reason')}: {buyer.fitRationale||t('Unknown')}</p>
           <p>{t('Sources')}: {buyer.evidenceCount} · {t('Fit evidence freshness')}: {buyer.fitFreshness?t(buyer.fitFreshness):t('Unknown')}</p>
           <p><span className={`pill ${toneFor(buyer.fitVerdict)}`}>{t(buyer.fitVerdict||'Fit not assessed')}</span> · <span className={`pill ${toneFor(buyer.reviewStatus)}`}>{t(buyer.reviewStatus||'Not reviewed')}</span> · {buyer.note||t('No note')}</p></div>
-        <button type="button" data-buyer-id={buyer.id} onClick={event=>{lastDetailTrigger.current=event.currentTarget;setDetailId(buyer.id);}}>{t('Details')}</button>
+        <button type="button" data-buyer-id={buyer.id} onClick={event=>{lastDetailTrigger.current=event.currentTarget;clearLinked();setDetailId(buyer.id);}}>{t('Details')}</button>
         {onManualOutcome&&<button type="button" onClick={()=>onManualOutcome(buyer.id,buyer.name)}>{t('Log outcome')}</button>}
       </div>):<p>{t('No buyers in this snapshot.')}</p>}
       <div className="inline spread"><div className="inline"><button type="button" disabled={query.offset===0||loading} onClick={()=>changeQuery({offset:Math.max(0,query.offset-query.size)})}>{t('Previous page')}</button>
@@ -212,11 +236,11 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
     {(canAssign||canReview||canEdit)&&<BulkManifestMaintenance key={`manifest:${sessionSnapshot.identity}:${manifestSource?.id??''}`} locale={locale} query={filterQuery} canAssign={canAssign} canReview={canReview} canManage={canEdit} ownMembershipId={ownMembershipId} onJob={onJob} onCommitted={onCommitted} sourceJob={manifestSource}/>}
     {jobId&&<BulkJobPanel key={`job:${sessionSnapshot.identity}:${jobId}`} locale={locale} jobId={jobId} onManifestRetry={previewFailedManifest} onJob={onJob} onCommitted={onCommitted} onClose={closeJob}/>}
     <LiveBuyerManagementControls key={`management:${workspace}:${project}`} locale={locale} onJob={onJob} query={query} onApplyQuery={patch=>{setSelected({});setAllFiltered(false);setExcluded([]);changeQuery(patch,true);setReload(value=>value+1);}} selection={selection()} canManage={canEdit}/>
-    {current&&<LiveBuyerDetail key={current.id} buyer={current} locale={locale} canEdit={canEdit} canQuote={canQuote} canReview={canReview} ownMembershipId={ownMembershipId}
+    {current&&<LiveBuyerDetail key={current.id} buyer={current} contextualStudio={contextualStudio} locale={locale} canEdit={canEdit} canQuote={canQuote} canReview={canReview} ownMembershipId={ownMembershipId}
       onReviewAndNext={(nextStatus,nextReason)=>reviewOneAndNext(current.id,current.version,nextStatus,nextReason)}
-      onChanged={updated=>{setPage(previous=>previous?{...previous,items:previous.items.map(row=>row.id===updated.id?updated:row)}:previous);setSelected({});setAllFiltered(false);setExcluded([]);}}
-      onClose={()=>{if(snapshot)returnDetailFocus.current={id:lastDetailTrigger.current?.dataset.buyerId??current.id,snapshot:snapshot.id,identity:sessionSnapshot.identity};setDetailId(null);setReload(value=>value+1);}}
+      onChanged={updated=>{if(linkedId)setLinkedResult({key:linkedKey,buyer:updated});setPage(previous=>previous?{...previous,items:previous.items.map(row=>row.id===updated.id?updated:row)}:previous);setSelected({});setAllFiltered(false);setExcluded([]);}}
+      onClose={()=>{if(snapshot)returnDetailFocus.current={id:lastDetailTrigger.current?.dataset.buyerId??current.id,snapshot:snapshot.id,identity:sessionSnapshot.identity};clearLinked();setDetailId(null);setReload(value=>value+1);}}
       onPrevious={index>0?()=>setDetailId(page!.items[index-1].id):undefined}
-      onNext={page&&index<page.items.length-1?()=>setDetailId(page.items[index+1].id):undefined}/>}
+      onNext={page&&index>=0&&index<page.items.length-1?()=>setDetailId(page.items[index+1].id):undefined}/>}
   </section>;
 }

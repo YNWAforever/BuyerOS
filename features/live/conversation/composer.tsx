@@ -24,6 +24,7 @@ type Props={
   projectName:string|null;
   companyName:string|null;
   chips:ComposerChip[];
+  editChips?:boolean;
   /** A reviewed home-card prompt, applied once on mount; nothing is sent until the person sends. */
   initialText?:string|null;
   initialSkill?:string|null;
@@ -39,7 +40,7 @@ type Props={
   onRetry?:()=>void;
 };
 /** Composer owns its unsent text and the exact-once id for an uncertain retry. */
-export function ConversationComposer({t,locale,threadKey,drafts,canWrite,sending,projectName,companyName,chips,initialText,initialSkill,commands,capability,capabilityNotice,onRetryCapability,sendFailed,notice,attachment,onSend,onRetry}:Props){
+export function ConversationComposer({t,locale,threadKey,drafts,canWrite,sending,projectName,companyName,chips,editChips=false,initialText,initialSkill,commands,capability,capabilityNotice,onRetryCapability,sendFailed,notice,attachment,onSend,onRetry}:Props){
   const [text,setText]=useState(()=>draftTextForPrefill(drafts.read(threadKey),initialText));
   const [pending,setPending]=useState(false);
   const [currentSkill,setCurrentSkill]=useState<string|null>(()=>initialSkill??null);
@@ -57,7 +58,7 @@ export function ConversationComposer({t,locale,threadKey,drafts,canWrite,sending
   },[text]);
   function change(value:string){
     setText(value);
-    setCurrentSkill(null);
+    if(!editChips||!value.trim()||value.startsWith('/'))setCurrentSkill(null);
     setSkillNotice('');
     setMenuDismissed(false);
     setActiveIndex(0);
@@ -149,10 +150,10 @@ export function ConversationComposer({t,locale,threadKey,drafts,canWrite,sending
     {skillNotice&&<p className="conversation-compose-notice" role="status">{skillNotice}</p>}
     {attachment?.notice&&<p className="conversation-compose-notice" role="status"><span style={{minWidth:0,overflowWrap:'anywhere'}}>{t(attachment.notice)}</span>
       {attachment.retryable&&<button type="button" onClick={attachment.onRetry}>{t('Retry attachment')}</button>}</p>}
-    {capability==='absent'&&<p className="conversation-compose-note">{t('Continuous replies are unavailable here. Your messages are saved as notes.')}</p>}
+    {capability==='absent'&&!editChips&&<p className="conversation-compose-note">{t('Continuous replies are unavailable here. Your messages are saved as notes.')}</p>}
     {!drafts.available&&<p className="conversation-compose-note">{t('This browser will not keep unsent text after reload.')}</p>}
-    {text.trim()===''&&!slashOpen&&chips.length>0&&<div className="conversation-chips" role="group" aria-label={t('Quick actions')} data-skill-ids={chips.some(chip=>chip.skillId)?'ready':'pending'}>
-      {chips.slice(0,8).map(chip=><button type="button" key={chip.key} disabled={busy||!canWrite} onClick={()=>void submit(chip.prompt,chip.skillId,false,'send')}><Sparkles size={13} aria-hidden="true"/>{t(chip.label)}</button>)}
+    {text.trim()===''&&!slashOpen&&chips.length>0&&<div className={editChips?'conversation-chips conversation-contextual-chips':'conversation-chips'} role="group" aria-label={t('Quick actions')} data-skill-ids={chips.some(chip=>chip.skillId)?'ready':'pending'}>
+      {chips.slice(0,8).map(chip=><button type="button" key={chip.key} disabled={busy||!canWrite} onClick={()=>{if(editChips){change(chip.prompt);setCurrentSkill(chip.skillId);area.current?.focus();}else void submit(chip.prompt,chip.skillId,false,'send');}}><Sparkles size={13} aria-hidden="true"/>{t(chip.label)}</button>)}
     </div>}
     <div className="conversation-compose-box" style={{minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}>
       <div className="conversation-compose-context"><span className="conversation-project">{projectName??t('This project')}</span>{companyName&&<span className="conversation-company" aria-label={t('Linked company')}><Building2 size={12} aria-hidden="true"/>{companyName}</span>}{capability==='absent'&&<span className="pill gray">{t('Notes only')}</span>}</div>

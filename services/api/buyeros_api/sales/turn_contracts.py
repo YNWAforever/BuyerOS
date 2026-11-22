@@ -140,6 +140,7 @@ class TurnRequest(Contract):
     template_id: TemplateId | None = None
     # Only honoured when this request creates the thread (Amendment A1 path).
     buyer_id: UUID | None = None
+    buyer_version: Annotated[StrictInt, Field(ge=1, le=9007199254740991)] | None = None
 
     @field_validator("text")
     @classmethod

@@ -34,7 +34,7 @@ export const turnNotices={
 
 export type TurnSubmitInput={
   threadId:string|null;clientMessageId:string;expectedVersion:number|null;
-  text:string;skillId?:string|null;templateId?:string;buyerId?:string;language:'en'|'zh-HK';signal?:AbortSignal;
+  text:string;skillId?:string|null;templateId?:string;buyerId?:string;buyerVersion?:number;language:'en'|'zh-HK';signal?:AbortSignal;
 };
 export type TurnDecisionInput={
   threadId:string;turnId:string;proposalId:string;decision:TurnDecision;
@@ -114,9 +114,9 @@ export class ConversationTurns{
     if(!this.enabled||!this.session.isCurrent(this.identity)||!this.session.token()||scope.mode!=='live'||
       !scope.actor||!scope.workspace||!scope.project)throw new LiveCancelled('scope changed');
   }
-  private intentFor(key:string):ActionIntent<unknown>{
+  private intentFor(key:string,newKey?:()=>string):ActionIntent<unknown>{
     let intent=this.intents.get(key);
-    if(!intent){intent=new ActionIntent<unknown>();this.intents.set(key,intent);}
+    if(!intent){intent=new ActionIntent<unknown>(newKey);this.intents.set(key,intent);}
     return intent;
   }
   /** OPTIONS never mutates. 2xx/4xx (except 404) prove the route exists; 404 means absent. */
@@ -273,17 +273,21 @@ export class ConversationTurns{
     if(input.threadId===null&&input.expectedVersion!==null)throw new Error(turnNotices.rejected);
     if(input.templateId!==undefined&&!(turnTemplates as readonly string[]).includes(input.templateId))throw new Error(turnNotices.rejected);
     if(input.buyerId!==undefined&&!isUuid(input.buyerId))throw new Error(turnNotices.rejected);
+    if(input.buyerVersion!==undefined&&(input.threadId!==null||!input.buyerId||!Number.isSafeInteger(input.buyerVersion)||input.buyerVersion<1))
+      throw new Error(turnNotices.rejected);
     const skillId=input.skillId??null;
     // Amendment A1: a first turn omits thread_id and expected_thread_version; the
     // server creates the thread, title and first user message in one transaction.
     // `buyer_id`/`template_id` are honoured only on that thread-first call.
     const body:Record<string,unknown>=input.threadId===null
       ?{client_message_id:input.clientMessageId,language:input.language,text:input.text,skill_id:skillId,
-        ...(input.templateId?{template_id:input.templateId}:{}),...(input.buyerId?{buyer_id:input.buyerId}:{})}
+        ...(input.templateId?{template_id:input.templateId}:{}),...(input.buyerId?{buyer_id:input.buyerId}:{}),
+        ...(input.buyerVersion===undefined?{}:{buyer_version:input.buyerVersion})}
       :{thread_id:input.threadId,client_message_id:input.clientMessageId,expected_thread_version:input.expectedVersion,
         language:input.language,text:input.text,skill_id:skillId};
-    const key=JSON.stringify(['turn',this.identity,input.threadId,input.clientMessageId,input.expectedVersion,input.text,skillId,input.language,input.templateId??null,input.buyerId??null]);
-    const raw=await this.intentFor(key).run(key,idempotencyKey=>this.send<unknown>('',body,input.expectedVersion,idempotencyKey,input.signal));
+    const key=JSON.stringify(['turn',this.identity,input.threadId,input.clientMessageId,input.expectedVersion,input.text,skillId,input.language,input.templateId??null,input.buyerId??null,input.buyerVersion??null]);
+    const firstProspectKey=input.threadId===null&&input.buyerId?()=>input.clientMessageId:undefined;
+    const raw=await this.intentFor(key,firstProspectKey).run(key,idempotencyKey=>this.send<unknown>('',body,input.expectedVersion,idempotencyKey,input.signal));
     const result=readTurnResult(raw);
     if(!result)throw new Error(turnNotices.invalid);
     return result;

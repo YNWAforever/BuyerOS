@@ -37,17 +37,17 @@ test('Stage 0 OFF retains #35 Overview and navigation groups',()=>{
 test('Stage 0 ON exposes the conversation front door and the project destinations',()=>{
  const routes=[];const tree=LiveNavigation({...props,navigate:path=>routes.push(path),conversationHome:true});
  const html=renderToStaticMarkup(tree);
- assert.match(html,/New discussion/);assert.match(html,/This project/);
+ assert.match(html,/Conversation Studio/);assert.match(html,/Project tools/);
  assert.ok(!html.includes('Project work (retained)'),'internal retained label stays out of the SME path');
  assert.ok(!html.includes('Guided templates'),'templates are home content, not a sidebar group');
  assert.match(html,/aria-label="Manage"/,'workspace administration keeps a small Manage group');
  assert.match(html,/Settings/);assert.match(html,/Operations/);
- const expected=[['New discussion','/app/discussions/new'],['Home','/app'],['Offer','/app/discover/edit'],['Buyers','/app/discover'],['Research','/app/runs'],['Outreach','/app/outreach'],['Results','/app/results'],['Documents','/app/documents'],['Settings','/app/settings'],['Operations','/app/operations']];
+ const expected=[['GTM overview','/app/overview'],['Conversation Studio','/app'],['Offer & ideal customer profile','/app/discover/edit'],['Prospect review','/app/discover'],['Research runs','/app/runs'],['Outreach preparations','/app/outreach'],['Results','/app/results'],['Documents','/app/documents'],['Settings','/app/settings'],['Operations','/app/operations']];
  for(const [label,path] of expected){const b=button(tree,label);assert.equal(b.props.disabled,false);b.props.onClick();assert.equal(routes.at(-1),path,label);}
- assert.equal(button(tree,'Home').props['aria-current'],'page');
- assert.equal(button(tree,'New discussion').props['aria-current'],undefined);
+ assert.equal(button(tree,'Conversation Studio').props['aria-current'],'page');
+ assert.equal(button(tree,'GTM overview').props['aria-current'],undefined);
  const thread=LiveNavigation({...props,conversationHome:true,pathname:'/app/discussions/s/a7000000-0000-4000-8000-000000000001'});
- assert.equal(button(thread,'Home').props['aria-current'],undefined,'a saved thread is not the home route');
+ assert.equal(button(thread,'Conversation Studio').props['aria-current'],'page','a saved thread belongs to Studio');
 });
 
 test('Stage 0 account menu keeps identity and diagnostics reachable',async()=>{
@@ -75,11 +75,10 @@ test('Stage 0 scope switcher has labelled comboboxes and no selector panels',asy
 test('Stage 0 retains project and permission gates in both flag states',()=>{
  for(const conversationHome of [false,true]){
   const tree=LiveNavigation({...props,conversationHome,authorized:false,projectKnown:false,canEdit:false,canCreate:false});
-  const labels=conversationHome?['Offer','Buyers','Research','Outreach','Results','Documents','Home','Settings','Operations']:['Offer','Research runs','Buyers','Drafts','Results','Settings','Operations'];
+  const labels=conversationHome?['Offer & ideal customer profile','Prospect review','Research runs','Outreach preparations','Results','Documents','Conversation Studio','GTM overview','Settings','Operations']:['Offer','Research runs','Buyers','Drafts','Results','Settings','Operations'];
   for(const label of labels)assert.equal(button(tree,label).props.disabled,true,label);
-  if(conversationHome)assert.equal(button(tree,'New discussion').props.disabled,true);
   const paths=[];const create=LiveNavigation({...props,conversationHome,projectKnown:false,navigate:p=>paths.push(p)});
-  button(create,'Offer').props.onClick();assert.deepEqual(paths,['/app/discover/new']);
+  button(create,conversationHome?'Offer & ideal customer profile':'Offer').props.onClick();assert.deepEqual(paths,['/app/discover/new']);
  }
 });
 
@@ -99,7 +98,7 @@ test('Stage 0 flag is opt-in and routes retain the Overview rollback',async()=>{
 test('Stage 0 ON hides the page heading on conversation routes and keeps one project breadcrumb',()=>{
  assert.equal(liveRouteMeta('/app',false).title,'Overview');
  assert.equal(liveRouteMeta('/app',true).title,'Discussions');
- assert.equal(liveRouteMeta('/app/overview',true).title,'Overview');
+ assert.equal(liveRouteMeta('/app/overview',true).title,'GTM overview');
  assert.equal(liveRouteMeta('/app/discussions/review-buyers',true).title,'Review buyers');
  const hidden=LiveFrame({t:x=>x,pathname:'/app',conversationHome:true,navigation:null,footer:null,header:null,children:null,hideHeading:true});
  assert.doesNotMatch(renderToStaticMarkup(hidden),/<h1>/,'conversation routes own their heading');

@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
-import {loadWorkQueue,workQueueLink,type WorkQueue,type WorkQueueItem} from '@/services/live/work-queue';
+import {loadWorkQueue,workQueueLink,workQueueLabels,type WorkQueue,type WorkQueueItem} from '@/services/live/work-queue';
 import type {Availability} from '@/services/live/mode';
 import {loadLive} from '@/services/live/read';
 import {toWorkspaces,MapError,type LiveWorkspace} from '@/services/live/mapping';
@@ -74,7 +74,7 @@ export function LiveWorkQueue({t,onNavigate,variant='panel'}:{t:(value:string)=>
       .catch(cause=>{if(!own.signal.aborted&&session.isCurrent(identity)&&!(cause instanceof LiveCancelled))setResult({identity,reload,error:describeLiveError(cause)});});
     return()=>own.abort();
   },[client,session,scope.workspace,scope.project,snapshot.identity,reload]);
-  const cards:[WorkQueueItem['kind'],string][]=[['awaiting_review','Awaiting review'],['pending_approval','Pending approvals'],['unassigned','Unassigned buyers'],['failed_job','Failed jobs'],['unknown_fit','Unknown fit'],['unknown_acceptance','Unknown provider acceptance']];
+  const cards=Object.entries(workQueueLabels) as [WorkQueueItem['kind'],string][];
   // Home shows only the actionable rows; the full queue keeps the complete readback.
   if(variant==='summary'){
     const rows=cards.map(([kind,label])=>({kind,label,item:current?.value?.items.find(row=>row.kind===kind)}))
