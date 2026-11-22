@@ -47,15 +47,22 @@ export function LiveUsage({t,locale}:{t:(value:string)=>string;locale:'en'|'zh-H
   </section>;
 }
 
-export function LiveOutcomes({buyerId,buyerName,canRecord,locale,t}:{buyerId:string|null;buyerName?:string;canRecord:boolean;locale:'en'|'zh-HK';t:(value:string)=>string}){
+type OutcomeDraft={stage:Outcome['stage'];occurred:string;notes:string;reason:string};
+const emptyDraft:OutcomeDraft={stage:'reply',occurred:'',notes:'',reason:''};
+
+export function LiveResults({locale,canReview,canEdit,canQuote,canAssign,canImport=false,contextualStudio=false,ownMembershipId,t}:{locale:'en'|'zh-HK';canReview:boolean;canEdit:boolean;canQuote:boolean;canAssign:boolean;canImport?:boolean;contextualStudio?:boolean;ownMembershipId:string|null;t:(value:string)=>string}){
   const {client,session}=useWorkspaceSession(),scope=useSessionSnapshot().scope;
+  const canRecord=canEdit||canReview;
+  const [buyer,setBuyer]=useState<{id:string;name:string}|null>(null);
+  const [correcting,setCorrecting]=useState<Outcome|null>(null);
+  const [drafts,setDrafts]=useState<Record<string,OutcomeDraft>>({});
   const [page,setPage]=useState<OutcomePage|null>(null),[offset,setOffset]=useState(0),[refresh,setRefresh]=useState(0);
   const [error,setError]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
-  const [stage,setStage]=useState<'reply'|'meeting'|'opportunity'|'disqualified'>('reply');
-  const [occurred,setOccurred]=useState(localInput(new Date().toISOString()));
-  const [notes,setNotes]=useState(''),[reason,setReason]=useState('');
-  const [correcting,setCorrecting]=useState<Outcome|null>(null);
-  const intent=useRef(new ActionIntent<Outcome>());
+  const saving=useRef(false),stageInput=useRef<HTMLSelectElement>(null);
+  const intents=useRef(new Map<string,ActionIntent<Outcome>>());
+  const draftKey=correcting?`correction:${correcting.id}`:buyer?`buyer:${buyer.id}`:null;
+  const {stage,occurred,notes,reason}=(draftKey&&drafts[draftKey])||emptyDraft;
+  useEffect(()=>{if(buyer||correcting)stageInput.current?.focus();},[buyer,correcting]);
   useEffect(()=>{
     if(!scope.workspace||!scope.project)return;
     let active=true;
@@ -64,45 +71,72 @@ export function LiveOutcomes({buyerId,buyerName,canRecord,locale,t}:{buyerId:str
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
   },[client,session,scope.workspace,scope.project,offset,refresh]);
+  function openBuyer(id:string,name:string){
+    if(!canRecord||saving.current)return;
+    const key=`buyer:${id}`;
+    setDrafts(current=>current[key]?current:{...current,[key]:{...emptyDraft,occurred:localInput(new Date().toISOString())}});
+    setBuyer({id,name});setCorrecting(null);setError('');
+  }
+  function startCorrection(row:Outcome){
+    if(!canRecord||saving.current)return;
+    const key=`correction:${row.id}`;
+    setDrafts(current=>current[key]?current:{...current,[key]:{stage:row.stage,occurred:localInput(row.occurred_at),notes:row.notes,reason:''}});
+    setCorrecting(row);setError('');
+  }
+  function updateDraft(patch:Partial<OutcomeDraft>){
+    if(!draftKey||saving.current)return;
+    setDrafts(current=>({...current,[draftKey]:{...current[draftKey],...patch}}));
+  }
+  function clearDraft(key:string){
+    setDrafts(current=>{
+      const next={...current};
+      delete next[key];
+      return next;
+    });
+  }
   async function submit(){
-    const target=correcting?.buyer_id||buyerId;
+    if(!canRecord||!draftKey||saving.current)return;
+    const target=correcting?.buyer_id||buyer?.id;
     if(!target||notes.trim().length<3||!occurred||correcting&&reason.trim().length<3){setError(t('Choose a buyer, time and notes. Corrections need a reason.'));return;}
-    if(busy)return;setBusy(true);setError('');
+    saving.current=true;setBusy(true);setError('');
     const identity=session.identity();
     try{
-      const at=new Date(occurred).toISOString();
-      const key=JSON.stringify({scope:session.identity(),target,stage,at,notes,reason,correcting:correcting?.id});
-      const result=await intent.current.run(key,id=>correcting
-        ? correctOutcome(client,session,correcting.id,correcting.version,{stage,occurred_at:at,notes:notes.trim(),reason:reason.trim()},id)
-        : recordOutcome(client,session,{buyer_id:target,stage,occurred_at:at,source:'manual',notes:notes.trim()},id));
+      const data={stage,occurred_at:new Date(occurred).toISOString(),notes:notes.trim()};
+      const fingerprint=JSON.stringify({identity,target,data,reason:reason.trim(),correction:correcting?.id,version:correcting?.version});
+      const intent=intents.current.get(draftKey)??new ActionIntent<Outcome>();
+      intents.current.set(draftKey,intent);
+      await intent.run(fingerprint,id=>correcting
+        ? correctOutcome(client,session,correcting.id,correcting.version,{...data,reason:reason.trim()},id)
+        : recordOutcome(client,session,{...data,buyer_id:target,source:'manual'},id));
       if(!session.isCurrent(identity))return;
-      setCorrecting(null);setNotes('');setReason('');setPage(null);setLoading(true);setOffset(0);setRefresh(v=>v+1);
-      void result;
-    }catch(cause){if(!(cause instanceof LiveCancelled))setError(describeLiveError(cause));}
-    finally{setBusy(false);}
+      intents.current.delete(draftKey);
+      if(correcting){clearDraft(draftKey);setCorrecting(null);}
+      else setDrafts(current=>({...current,[draftKey]:{...current[draftKey],notes:''}}));
+      setPage(null);setLoading(true);setOffset(0);setRefresh(v=>v+1);
+    }catch(cause){if(session.isCurrent(identity)&&!(cause instanceof LiveCancelled))setError(describeLiveError(cause));}
+    finally{saving.current=false;if(session.isCurrent(identity))setBusy(false);}
   }
-  function startCorrection(row:Outcome){setCorrecting(row);setStage(row.stage);setOccurred(localInput(row.occurred_at));setNotes(row.notes);setReason('');}
-  return <section className="panel" aria-label={t('Manual outcomes')}><h2>{t('Manual outcomes')}</h2>
+  return <>
+    <LiveBuyerResults {...{contextualStudio,locale,canReview,canEdit,canQuote,canAssign,canImport,ownMembershipId}}
+      onManualOutcome={canRecord?openBuyer:undefined} manualOutcomeBusy={busy}/>
+    <LiveUsage locale={locale} t={t}/>
+    <section className="panel" aria-label={t('Manual outcomes')}><h2>{t('Manual outcomes')}</h2>
     <p>{t('These stages are entered by staff. They do not verify mailbox activity or send a message.')}</p>
-    {canRecord&&<div><p>{correcting?t('Correcting an earlier event'):buyerId?t('Selected buyer')+': '+(buyerName||t('Staff-selected buyer')):t('Select a buyer in Results to record an outcome.')}</p>
-      <div className="inline live-outcome-fields"><label>{t('Stage')} <select aria-label={t('Outcome stage')} value={stage} onChange={e=>setStage(e.target.value as typeof stage)}>{(['reply','meeting','opportunity','disqualified'] as const).map(value=><option key={value} value={value}>{t(value)}</option>)}</select></label>
-        <label>{t('Occurred at')} <input type="datetime-local" aria-label={t('Occurred at')} value={occurred} onChange={e=>setOccurred(e.target.value)}/></label></div>
-      <label>{t('Notes')} <textarea aria-label={t('Outcome notes')} value={notes} onChange={e=>setNotes(e.target.value)} maxLength={2000}/></label>
-      {correcting&&<label>{t('Correction reason')} <input aria-label={t('Correction reason')} value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000}/></label>}
-      <div className="inline"><button type="button" disabled={busy||!buyerId&&!correcting} onClick={()=>void submit()}>{busy?t('Saving…'):correcting?t('Append correction'):t('Record manual outcome')}</button>
-        {correcting&&<button type="button" onClick={()=>setCorrecting(null)}>{t('Cancel correction')}</button>}</div></div>}
+    {canRecord&&<div><p>{correcting?t('Correcting an earlier event'):buyer?t('Selected buyer')+': '+buyer.name:t('Select a buyer in Results to record an outcome.')}</p>
+      <div className="inline live-outcome-fields"><label>{t('Stage')} <select ref={stageInput} aria-label={t('Outcome stage')} disabled={busy||!draftKey} value={stage} onChange={e=>updateDraft({stage:e.target.value as OutcomeDraft['stage']})}>{(['reply','meeting','opportunity','disqualified'] as const).map(value=><option key={value} value={value}>{t(value)}</option>)}</select></label>
+        <label>{t('Occurred at')} <input type="datetime-local" aria-label={t('Occurred at')} disabled={busy||!draftKey} value={occurred} onChange={e=>updateDraft({occurred:e.target.value})}/></label></div>
+      <label>{t('Notes')} <textarea aria-label={t('Outcome notes')} disabled={busy||!draftKey} value={notes} onChange={e=>updateDraft({notes:e.target.value})} maxLength={2000}/></label>
+      {correcting&&<label>{t('Correction reason')} <input aria-label={t('Correction reason')} disabled={busy} value={reason} onChange={e=>updateDraft({reason:e.target.value})} maxLength={1000}/></label>}
+      <div className="inline"><button type="button" disabled={busy||!draftKey} onClick={()=>void submit()}>{busy?t('Saving…'):correcting?t('Append correction'):t('Record manual outcome')}</button>
+        {correcting&&<button type="button" disabled={busy} onClick={()=>{clearDraft(`correction:${correcting.id}`);setCorrecting(null);setError('');}}>{t('Cancel correction')}</button>}</div></div>}
     {error&&<p role="alert">{error}</p>}{loading&&<p role="status">{t('Loading outcomes…')}</p>}
     {page&&<><p>{page.total} {t('outcome events')}</p>{page.items.length?page.items.map(row=><div className="activity" key={row.id}>
       <div><b>{t(row.stage)}</b><p>{t('Source')}: {t('manual')} · {t('Occurred at')}: {localeDate(row.occurred_at,locale)} · {t('Recorded at')}: {localeDate(row.recorded_at,locale)}</p>
         <p>{row.notes}{row.correction_reason&&<> · {t('Correction reason')}: {row.correction_reason}</>} · {t('Actor')}: {row.actor_display_name||t('Staff member (name unavailable)')}</p><details><summary>{t('Technical details')}</summary><p>{t('Actor')}: <code>{row.actor_id}</code> · {t('Selected buyer')}: <code>{row.buyer_id}</code>{row.supersedes_id&&<> · {t('Corrects')}: <code>{row.supersedes_id}</code></>}</p></details></div>
-      {canRecord&&<button type="button" onClick={()=>startCorrection(row)}>{t('Correct event')}</button>}</div>):<p>{t('No manual outcomes recorded.')}</p>}
+      {canRecord&&<button type="button" disabled={busy} onClick={()=>startCorrection(row)}>{t('Correct event')}</button>}</div>):<p>{t('No manual outcomes recorded.')}</p>}
       <div className="inline"><button disabled={offset===0} onClick={()=>{setPage(null);setLoading(true);setOffset(Math.max(0,offset-10));}}>{t('Previous')}</button>
         <span>{page.total?offset+1:0}–{Math.min(offset+page.items.length,page.total)} / {page.total}</span>
         <button disabled={offset+page.items.length>=page.total} onClick={()=>{setPage(null);setLoading(true);setOffset(offset+10);}}>{t('Next')}</button></div></>}
-  </section>;
-}
-
-export function LiveResults({locale,canReview,canEdit,canQuote,canAssign,canImport=false,contextualStudio=false,ownMembershipId,t}:{locale:'en'|'zh-HK';canReview:boolean;canEdit:boolean;canQuote:boolean;canAssign:boolean;canImport?:boolean;contextualStudio?:boolean;ownMembershipId:string|null;t:(value:string)=>string}){
-  const [buyer,setBuyer]=useState<{id:string;name:string}|null>(null);
-  return <><LiveBuyerResults contextualStudio={contextualStudio} locale={locale} canReview={canReview} canEdit={canEdit} canQuote={canQuote} canAssign={canAssign} canImport={canImport} ownMembershipId={ownMembershipId} onManualOutcome={(id,name)=>setBuyer({id,name})}/><LiveUsage locale={locale} t={t}/><LiveOutcomes buyerId={buyer?.id??null} buyerName={buyer?.name} canRecord={canEdit||canReview} locale={locale} t={t}/></>;
+    </section>
+  </>;
 }
