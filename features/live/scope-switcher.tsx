@@ -40,7 +40,7 @@ export function ScopeSwitcher({t,workspace,project,workspaces,projects,authorize
           {projects.kind==='ready'&&projects.items.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>}
       {authorized&&<div className="live-scope-actions">
-        {canCreate&&<button type="button" className="live-scope-action" onClick={onNewProject}>{t('New project')}</button>}
+        {canCreate&&<button type="button" className="live-scope-action live-scope-new-project" onClick={onNewProject}>{t('New project')}</button>}
         <button type="button" className="live-scope-action" onClick={onCheckAccess} disabled={accessChecking}>{t(accessChecking?'Checking access…':'Check access')}</button>
       </div>}
     </>}

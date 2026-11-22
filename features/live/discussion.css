@@ -394,7 +394,8 @@
   .live-app-conversation .live-scope-field>span{display:none}
   .live-app-conversation .live-scope-field select{width:auto;max-width:min(168px,34vw);height:32px}
   .live-app-conversation .live-scope-actions{flex-shrink:0}
-  .live-app-conversation .live-scope-actions .live-scope-action{display:none}
+  .live-app-conversation .live-scope-actions .live-scope-action:not(.live-scope-new-project){display:none}
+  .live-app-conversation .live-scope-actions .live-scope-new-project{min-height:32px!important}
   .live-app-conversation .live-account{border-top:0;padding-top:0;flex-shrink:0}
   .live-app-conversation .live-account>summary{padding:2px}
   .live-app-conversation .live-account-id{display:none}

@@ -2,7 +2,7 @@
 import {useEffect,useLayoutEffect, useRef, useState,useSyncExternalStore} from 'react';
 import {flushSync} from 'react-dom';
 import {navigationSnapshot,serverNavigationSnapshot,subscribeNavigation,startNavigation,completeNavigationAt} from '@/services/live/navigation-state';
-import {usePathname, useRouter} from 'next/navigation';
+import {usePathname, useRouter, useSearchParams} from 'next/navigation';
 import {useWorkspaceSession, useSessionSnapshot} from '@/features/providers/workspace-session';
 import {toWorkspaces, toProjects, toIcpVersions, type LiveWorkspace, type LiveProject} from '@/services/live/mapping';
 import {LiveCancelled, LiveError, describeLiveError} from '@/services/live/client';
@@ -40,7 +40,7 @@ import {cachedProjects, cachedWorkspaces, clearScopeCache, rememberProjects, rem
 
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
 const clearedProjectRecords={profile:null,buyer:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
-  discussion:null,discussion_version:null,preparation:null,revision:null,document:null};
+  discussion:null,discussion_version:null,preparation:null,revision:null,document:null,review:null,research_profile:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
 function updateUrl(router: ReturnType<typeof useRouter>, changes: Record<string, string | null>) {
   const url = new URL(window.location.href);
@@ -64,6 +64,10 @@ export function LiveWorkspace() {
   const capabilityBlocked=!linkedDiscussion&&(shell==='checking'||shell==='unavailable');
   const discussion=discussionForPath(pathname,conversationHome);
   const overviewRoute=isLiveOverviewRoute(pathname,conversationHome)&&!capabilityBlocked;
+  const searchParams=useSearchParams();
+  const reviewHandoff=pathname==='/app/overview'&&searchParams.get('review')==='1';
+  const requestedProfile=searchParams.get('profile');
+  const setupProfile=pathname==='/app/runs'?searchParams.get('research_profile'):null;
   const [workspaces, setWorkspaces] = useState<LoadState<LiveWorkspace>>({kind:'loading'});
   const [projects, setProjects] = useState<LoadState<LiveProject>>({kind:'loading'});
   const [selectionError, setSelectionError] = useState('');
@@ -257,15 +261,15 @@ export function LiveWorkspace() {
     return () => own.abort();
   }, [authorized,client,router,session,snapshot.authenticated,workspace,projectRefresh,snapshot.identity]);
   useEffect(() => {
-    const profile = requested('profile');
-    if (!profile || !projectKnown || !workspace || !project) return;
+    const profile = requestedProfile;
+    if (!profile || reviewHandoff || overviewRoute || !projectKnown || !workspace || !project) return;
     const own = new AbortController();
     const signal = AbortSignal.any([session.controller().signal, own.signal]);
     void readAllPages(client,session,`/v1/workspaces/${encodeURIComponent(workspace)}/projects/${encodeURIComponent(project)}/icp-versions`,toIcpVersions,signal)
       .then(items => {if (!own.signal.aborted && !items.some(item=>item.id===profile)) setSelectionError('Profile not found (404)');})
       .catch(error => {if (!own.signal.aborted && !(error instanceof LiveCancelled)) setSelectionError('Could not verify profile');});
     return () => own.abort();
-  }, [client,session,workspace,project,projectKnown]);
+  }, [client,session,workspace,project,projectKnown,requestedProfile,reviewHandoff,overviewRoute]);
   function mayLeaveOffer(){return !document.querySelector('[data-live-unsaved="true"]:not([data-baseline-revision])') || window.confirm(t('Discard unsaved changes?'));}
   function chooseWorkspace(id:string) {
     if (workspaces.kind !== 'ready' || !workspaces.items.some(item => item.id === id)) return;
@@ -280,12 +284,16 @@ export function LiveWorkspace() {
     session.next({project:info.projectId});
     setProjects({kind:'loading'});
     setProjectRefresh(value=>value+1);
-    beginNavigation(`/app?${new URLSearchParams({workspace:workspace!,project:info.projectId,profile:info.icpVersionId})}`);
-    router.push(`/app?${new URLSearchParams({workspace:workspace!,project:info.projectId,profile:info.icpVersionId})}`);
+    const params=new URLSearchParams({workspace:workspace!,project:info.projectId,profile:info.icpVersionId});
+    if(conversationEnabled)params.set('review','1');
+    const target=`${conversationEnabled?'/app/overview':'/app'}?${params}`;
+    beginNavigation(target);router.push(target);
   }
   function navigate(path:string) {
     const params = new URLSearchParams(); if (workspace) params.set('workspace',workspace); if (project) params.set('project',project); if (project && requested('profile')) params.set('profile',requested('profile')!);
-    const target=new URL(path,window.location.origin);applyConversationNavigationScope(target,params,conversationHome);
+    const target=new URL(path,window.location.origin);
+    if(target.searchParams.get('review')==='1')params.delete('profile');
+    applyConversationNavigationScope(target,params,conversationHome);
     void session.transition(async()=>{if(mayLeaveOffer()){
       if(navigateLocalDiscussion(pathname,target,conversationHome,window.history))return;
       beginNavigation(target.pathname+target.search);router.push(target.pathname+target.search+target.hash);
@@ -372,7 +380,9 @@ export function LiveWorkspace() {
          <SalesDocuments admissionEnabled key={snapshot.identity+pathname} {...{session,client,t,navigate,pathname}}/>
        </OfferDocumentDetailRoute>:<SalesDocuments admissionEnabled={conversationHome} key={snapshot.identity+pathname} {...{session,client,t,navigate,pathname}}/>
      )}
-    {authorized && projectKnown && overviewRoute && <>
+    {authorized&&projectKnown&&reviewHandoff&&<LiveProfilePanel key={`${snapshot.identity}:review:${requestedProfile??''}`}
+       handoff profileId={requestedProfile} canApprove={canApprove&&projectActive} canHandOff={canEdit&&projectActive} t={t} onNavigate={navigate}/>}
+     {authorized && projectKnown && overviewRoute && !reviewHandoff && <>
       <LiveWorkQueue key={`queue-${workspace}-${project}`} t={t} onNavigate={navigate}/>
       <PilotBudgetPanel key={`pilot-summary-${snapshot.identity}`} locale={locale} isAdmin={canArchive} summary/>
       <LeadProgressPanel key={`lead-overview-${snapshot.identity}`} mode="overview" locale={locale} onNavigate={navigate}/>
@@ -389,10 +399,11 @@ export function LiveWorkspace() {
     {authorized && canEdit && projectKnown && projectActive && pathname === '/app/discover/edit' && <LiveOfferWizard key={`edit-${workspace}-${project}`} mode="edit" projectId={project!} onSaved={saved} t={t} focusDocument={conversationHome?requested('document')??undefined:undefined}/>}
     {authorized && projectKnown && pathname === '/app/results' && <LiveResults contextualStudio={shell==='conversation'} key={`results-${workspace}-${project}`} locale={locale} canReview={canApprove} canEdit={canEdit} canQuote={canEdit} canAssign={canCreate} canImport={canCreate} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId??null:null} t={t}/>}
     {authorized && projectKnown && pathname === '/app/discover' && <LiveBuyers key={snapshot.identity} contextualStudio={shell==='conversation'} locale={locale} canReview={canApprove} canEdit={canBuyerEdit} canQuote={canEdit} canAssign={canCreate} canImport={canCreate} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId:null}/>}
-    {authorized && projectKnown && (pathname === '/app/runs' || /^\/app\/discover\/[^/]+$/.test(pathname) && !['new','edit'].includes(pathname.split('/')[3])) && <LiveRunProgress locale={locale} key={`runs-${workspace}-${project}-${pathname}`} runId={pathname.startsWith('/app/discover/')?pathname.split('/')[3]:undefined} canStart={canEdit&&projectActive} canReview={canApprove&&projectActive} t={t} onOpenBuyers={()=>navigate('/app/discover')}/>}
+    {authorized && projectKnown && (pathname === '/app/runs' || /^\/app\/discover\/[^/]+$/.test(pathname) && !['new','edit'].includes(pathname.split('/')[3])) && <LiveRunProgress locale={locale} key={`runs-${workspace}-${project}-${pathname}`} runId={pathname.startsWith('/app/discover/')?pathname.split('/')[3]:undefined} canStart={canEdit&&projectActive} canReview={canApprove&&projectActive}
+       setupProfile={setupProfile} onReviewProfile={id=>navigate(`/app/overview?${new URLSearchParams({profile:id,review:'1'})}`)} t={t} onOpenBuyers={()=>navigate('/app/discover')}/>}
     {authorized && projectKnown && pathname === '/app/outreach' && <><LeadPreparationsPanel key={`preparations-${workspace}-${project}`} locale={locale} canEdit={canEdit&&projectActive} canReview={canApprove&&projectActive}/><LiveDraftEditor key={`drafts-${workspace}-${project}`} locale={locale} canGenerate={canEdit&&projectActive} canReviewSender={canApprove&&projectActive} canRequestReview={canBuyerEdit&&projectActive} canApprove={canApprove&&projectActive} canExport={canBuyerEdit&&projectActive}/></>}
     {authorized && pathname === '/app/settings' && <><LiveSettings key={`settings-${workspace}`} workspace={workspace!} locale={locale} isAdmin={canArchive} roles={roles} canViewBudget={roles.some(role=>['operator','reviewer','workspace_admin'].includes(role))} onLocale={setLocale} onVersion={setPrefVersion} currentVersion={prefVersion} t={t}/><LivePolicySettings key={`policy-${workspace}`} roles={roles} t={t}/></>}
     {authorized && pathname === '/app/operations' && <LiveOperations key={`operations-${workspace}-${project}`} workspace={workspace!} project={projectKnown?project:null} isAdmin={canArchive} onOpenBuyers={()=>navigate('/app/discover')} onOpenOverview={conversationHome?()=>navigate('/app/overview'):undefined} t={t}/>}
-    {authorized && !capabilityBlocked && !documentsForPath(pathname) && !discussion && !overviewRoute && !['/app','/app/discover','/app/discover/new','/app/discover/edit','/app/results','/app/runs','/app/outreach','/app/settings','/app/operations'].includes(pathname) && !/^\/app\/discover\/[^/]+$/.test(pathname) && <LiveUnavailable state="unavailable"/>}
+    {authorized && !capabilityBlocked && !documentsForPath(pathname) && !discussion && !overviewRoute && !reviewHandoff && !['/app','/app/discover','/app/discover/new','/app/discover/edit','/app/results','/app/runs','/app/outreach','/app/settings','/app/operations'].includes(pathname) && !/^\/app\/discover\/[^/]+$/.test(pathname) && <LiveUnavailable state="unavailable"/>}
   </LiveFrame>;
 }
