@@ -4,12 +4,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
-from ...services import commercial_service as commercial, market_plan_service as plans, plan_account_service as participation
+from ...services import commercial_service as commercial, market_plan_progress as progress
+from ...services import market_plan_service as plans, plan_account_service as participation
 from ..auth import Principal, get_principal
 from ..commercial_schemas import (
     CommercialAccountPage, CommercialAccountView, MarketPlanCreate, MarketPlanInput, MarketPlanPage, MarketPlanView,
     OpportunityInput, OpportunityPage, OpportunityView, PlanAccountInput, PlanAccountMembership, PlanAccountPage,
-    ProspectLinkInput,
+    PlanEvidencePage, PlanOutcomePage, PlanQualificationPage, ProspectLinkInput,
 )
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -19,7 +20,8 @@ from ..lead_schemas import LeadEnvelope
 router = APIRouter(prefix='/v1/workspaces/{workspace_id}/projects/{project_id}', tags=['commercial'])
 OPPORTUNITIES = '/commercial/accounts/{account_id}/opportunities'
 MARKET_PLANS = '/commercial/market-plans'
-PLAN_ACCOUNTS = MARKET_PLANS + '/{plan_id}/accounts'
+PLAN = MARKET_PLANS + '/{plan_id}'
+PLAN_ACCOUNTS = PLAN + '/accounts'
 
 
 async def authorize(session, principal, workspace_id, project_id, operation, *, write=False):
@@ -204,4 +206,38 @@ async def set_market_plan_account(workspace_id: UUID, project_id: UUID, plan_id:
             data = await participation.change_plan_account(session, workspace_id, project_id, plan_id, account_id, actor, payload)
             complete_idempotency(record, data['id'], response={'http_status': 200, 'data': data})
         response.headers['ETag'] = f'"{data["version"]}"'
+    return envelope(data, request.state.request_id)
+
+
+@router.get(PLAN + '/qualification', operation_id='listMarketPlanQualification',
+            response_model=LeadEnvelope[PlanQualificationPage])
+async def list_market_plan_qualification(workspace_id: UUID, project_id: UUID, plan_id: UUID, request: Request,
+                                         principal: Principal = Depends(get_principal),
+                                         offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
+    async with tenant_scoped(workspace_id) as session:
+        await authorize(session, principal, workspace_id, project_id, 'listMarketPlanQualification')
+        data = await progress.list_qualification(session, workspace_id, project_id, plan_id, offset, limit)
+    return envelope(data, request.state.request_id)
+
+
+@router.get(PLAN + '/qualification/{account_id}/evidence', operation_id='listMarketPlanEvidence',
+            response_model=LeadEnvelope[PlanEvidencePage])
+async def list_market_plan_evidence(workspace_id: UUID, project_id: UUID, plan_id: UUID, account_id: UUID,
+                                    assessment_id: UUID, request: Request,
+                                    principal: Principal = Depends(get_principal),
+                                    offset: int = Query(0, ge=0), limit: int = Query(10, ge=1, le=20)):
+    async with tenant_scoped(workspace_id) as session:
+        await authorize(session, principal, workspace_id, project_id, 'listMarketPlanEvidence')
+        data = await progress.list_qualification_evidence(session, workspace_id, project_id, plan_id, assessment_id,
+                                                         account_id, offset, limit)
+    return envelope(data, request.state.request_id)
+
+
+@router.get(PLAN + '/outcomes', operation_id='listMarketPlanOutcomes', response_model=LeadEnvelope[PlanOutcomePage])
+async def list_market_plan_outcomes(workspace_id: UUID, project_id: UUID, plan_id: UUID, request: Request,
+                                    principal: Principal = Depends(get_principal),
+                                    offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100)):
+    async with tenant_scoped(workspace_id) as session:
+        await authorize(session, principal, workspace_id, project_id, 'listMarketPlanOutcomes')
+        data = await progress.list_plan_outcomes(session, workspace_id, project_id, plan_id, offset, limit)
     return envelope(data, request.state.request_id)

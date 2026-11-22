@@ -11734,6 +11734,272 @@ paths:
       x-policy: Local plan participation records.
       x-cost: none
       x-idempotency: Exact replay returns the original participation version.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/qualification:
+    get:
+      tags:
+      - commercial
+      summary: List Market Plan Qualification
+      operationId: listMarketPlanQualification
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_PlanQualificationPage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - viewer
+      - operator
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Current membership, exact project and market plan, and active account participation.
+      x-policy: Project qualification and staff-entered outcomes. Evidence respects current source access and cited
+        version.
+      x-cost: none
+      x-idempotency: Read-only.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/qualification/{account_id}/evidence:
+    get:
+      tags:
+      - commercial
+      summary: List Market Plan Evidence
+      operationId: listMarketPlanEvidence
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - name: account_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Account Id
+      - name: assessment_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Assessment Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 20
+          minimum: 1
+          default: 10
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_PlanEvidencePage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - viewer
+      - operator
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Current membership, exact project and market plan, and active account participation.
+      x-policy: Project qualification and staff-entered outcomes. Evidence respects current source access and cited
+        version.
+      x-cost: none
+      x-idempotency: Read-only.
+  /v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/outcomes:
+    get:
+      tags:
+      - commercial
+      summary: List Market Plan Outcomes
+      operationId: listMarketPlanOutcomes
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Workspace Id
+      - name: project_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Project Id
+      - name: plan_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          title: Plan Id
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeadEnvelope_PlanOutcomePage_'
+        '422':
+          $ref: '#/components/responses/Error'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - BearerAuth: []
+      x-work-package: GTM-R2
+      x-implementation-status: PROPOSED
+      x-permitted-roles:
+      - viewer
+      - operator
+      - reviewer
+      - workspace_admin
+      x-tenant-authorization: Current membership, exact project and market plan, and active account participation.
+      x-policy: Project qualification and staff-entered outcomes. Evidence respects current source access and cited
+        version.
+      x-cost: none
+      x-idempotency: Read-only.
 components:
   securitySchemes:
     BearerAuth:
@@ -11808,6 +12074,296 @@ components:
           schema:
             $ref: '#/components/schemas/ApiError'
   schemas:
+    LeadEnvelope_PlanQualificationPage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/PlanQualificationPage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[PlanQualificationPage]
+    PlanQualificationPage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PlanQualificationItem'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+        accounts_assessed:
+          type: integer
+          title: Accounts Assessed
+          description: Participating accounts whose latest assessment for the pinned profile has an accepted or rejected
+            human review.
+      type: object
+      required:
+      - items
+      - offset
+      - limit
+      - total
+      - accounts_assessed
+      title: PlanQualificationPage
+    PlanQualificationItem:
+      properties:
+        account:
+          $ref: '#/components/schemas/CommercialAccountView'
+        assessment_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Assessment Id
+        verdict:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Verdict
+        assessed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Assessed At
+        review_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Review Id
+        review_state:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Review State
+        reviewed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Reviewed At
+      type: object
+      required:
+      - account
+      - assessment_id
+      - verdict
+      - assessed_at
+      - review_id
+      - review_state
+      - reviewed_at
+      title: PlanQualificationItem
+    LeadEnvelope_PlanEvidencePage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/PlanEvidencePage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[PlanEvidencePage]
+    PlanEvidencePage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PlanEvidenceItem'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - items
+      - offset
+      - limit
+      - total
+      title: PlanEvidencePage
+    PlanEvidenceItem:
+      properties:
+        id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Id
+        cited_version:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Cited Version
+        status:
+          type: string
+          enum:
+          - available
+          - deleted
+          - expired
+          - access_blocked
+          - stale
+          - changed
+          - unverified
+          title: Status
+        relationship:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Relationship
+        kind:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Kind
+        excerpt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Excerpt
+        source_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source Url
+        observed_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Observed At
+      type: object
+      required:
+      - id
+      - cited_version
+      - status
+      title: PlanEvidenceItem
+    LeadEnvelope_PlanOutcomePage_:
+      properties:
+        data:
+          $ref: '#/components/schemas/PlanOutcomePage'
+        request_id:
+          type: string
+          title: Request Id
+        data_mode:
+          type: string
+          const: live
+          title: Data Mode
+      additionalProperties: false
+      type: object
+      required:
+      - data
+      - request_id
+      - data_mode
+      title: LeadEnvelope[PlanOutcomePage]
+    PlanOutcomePage:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PlanOutcomeItem'
+          type: array
+          title: Items
+        offset:
+          type: integer
+          title: Offset
+        limit:
+          type: integer
+          title: Limit
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - items
+      - offset
+      - limit
+      - total
+      title: PlanOutcomePage
+    PlanOutcomeItem:
+      properties:
+        id:
+          type: string
+          format: uuid
+          title: Id
+        account:
+          $ref: '#/components/schemas/CommercialAccountView'
+        stage:
+          type: string
+          enum:
+          - reply
+          - meeting
+          - opportunity
+          - disqualified
+          title: Stage
+        source:
+          type: string
+          const: manual
+          title: Source
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+        provenance_reference:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Provenance Reference
+        actor_display_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Actor Display Name
+        supersedes_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Supersedes Id
+      type: object
+      required:
+      - id
+      - account
+      - stage
+      - source
+      - occurred_at
+      - notes
+      - provenance_reference
+      - actor_display_name
+      - supersedes_id
+      title: PlanOutcomeItem
     LeadEnvelope_PlanAccountPage_:
       properties:
         data:

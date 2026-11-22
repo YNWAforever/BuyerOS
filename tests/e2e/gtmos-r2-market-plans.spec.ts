@@ -170,6 +170,23 @@ test('one reviewed account can participate in two plans independently',async({pa
   await expect(panel.getByText('Account removed from this plan.',{exact:true})).toBeVisible();
   await expect(panel.getByText('No accounts are linked to this plan.',{exact:true})).toBeVisible();
 
+  const outcomes=`${workspaceApi}/projects/${project}/outcomes`;
+  const occurred_at='2026-01-10T14:30:00Z';
+  const eastEvent=await request.post(outcomes,{headers:write('access'),data:{buyer_id:east.buyer_id,
+    occurred_at,stage:'opportunity',source:'manual',notes:'Initial stage for the east account.'}});
+  expect(eastEvent.status(),await eastEvent.text()).toBe(201);
+  const {id:eastEventId}=(await eastEvent.json()).data;
+  const correction=await request.post(`${workspaceApi}/outcomes/${eastEventId}/corrections`,{
+    headers:{...write('access'),'If-Match':'"1"'},data:{occurred_at,stage:'meeting',notes:'East distributor attended a meeting.',
+      reason:'The call was a meeting before any deal acceptance.'},
+  });
+  expect(correction.status(),await correction.text()).toBe(201);
+  const westEvent=await request.post(outcomes,{headers:write('access'),data:{buyer_id:west.buyer_id,
+    occurred_at,stage:'reply',source:'manual',notes:'West distributor activity.'}});
+  expect(westEvent.status(),await westEvent.text()).toBe(201);
+  await page.getByRole('region',{name:'Plan progress',exact:true}).getByRole('button',{name:'Project outcomes',exact:true}).click();
+  await expect(page.getByText('No project outcomes for these accounts.',{exact:true})).toBeVisible();
+
   const viewer=await browser.newContext({baseURL,viewport:{width:390,height:844}});
   try{
     const readOnly=await viewer.newPage();
@@ -177,6 +194,15 @@ test('one reviewed account can participate in two plans independently',async({pa
     const linked=readOnly.getByRole('region',{name:'Plan accounts',exact:true});
     await expect(linked.getByText(east.domain,{exact:true})).toBeVisible();
     await expect(linked.getByRole('button',{name:/^(Add accounts|Remove from plan)$/})).toHaveCount(0);
+    const progress=readOnly.getByRole('region',{name:'Plan progress',exact:true});
+    await expect(progress.getByText('0 / 1',{exact:true})).toBeVisible();
+    await expect(progress.getByText('Requires payment evidence',{exact:true})).toBeVisible();
+    await progress.getByRole('button',{name:'Project outcomes',exact:true}).click();
+    const corrected=progress.locator('article').filter({hasText:'East distributor attended a meeting.'});
+    await expect(corrected).toContainText('Corrected outcome');
+    await expect(corrected.getByRole('link',{name:'Open prospect',exact:true})).toHaveAttribute('href',new RegExp(`buyer=${east.buyer_id}$`));
+    await expect(progress.getByText('Initial stage for the east account.',{exact:true})).toHaveCount(0);
+    await expect(progress.getByText('West distributor activity.',{exact:true})).toHaveCount(0);
     await linked.getByRole('link',{name:'Open account',exact:true}).click();
     await expect(readOnly).toHaveURL(url=>url.pathname==='/app/accounts'&&url.searchParams.get('account')===east.id);
     await expect(readOnly.getByRole('region',{name:'Commercial account',exact:true})).toContainText(east.domain);

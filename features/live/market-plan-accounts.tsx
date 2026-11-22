@@ -13,7 +13,7 @@ type AccountPage=components['schemas']['PlanAccountPage'];
 type Membership=components['schemas']['PlanAccountMembership'];
 type Mode='linked'|'available';
 
-export function MarketPlanAccounts({planId,canEdit,t}:{planId:string;canEdit:boolean;t:(text:string)=>string}){
+export function MarketPlanAccounts({planId,canEdit,t,onChanged}:{planId:string;canEdit:boolean;t:(text:string)=>string;onChanged:()=>void}){
   const {client,session}=useWorkspaceSession(),scope=session.current();
   const [mode,setMode]=useState<Mode>('linked'),[search,setSearch]=useState(''),[query,setQuery]=useState('');
   const state=canEdit?mode:'linked';
@@ -56,13 +56,13 @@ export function MarketPlanAccounts({planId,canEdit,t}:{planId:string;canEdit:boo
         'setMarketPlanAccount',{path,body,header:{'Idempotency-Key':key}},ctx));
       if(ctx.isCurrent()){
         setRetry(null);setNotice(active?'Account added to this plan.':'Account removed from this plan.');
-        reload();heading.current?.focus();
+        reload();onChanged();heading.current?.focus();
       }
     }catch(cause){
       if(ctx.isCurrent()&&!(cause instanceof LiveCancelled)){
         setError(describeLiveError(cause));
         setRetry(!(cause instanceof LiveError)||cause.status===0||cause.status>=500?{item,active}:null);
-        if(cause instanceof LiveError&&cause.status===412){reload();heading.current?.focus();}
+        if(cause instanceof LiveError&&cause.status===412){reload();onChanged();heading.current?.focus();}
       }
     }finally{sending.current=false;if(ctx.isCurrent())setBusy(false);}
   }

@@ -9,6 +9,7 @@ import {createOperationClient} from '@/services/live/operations';
 import {LeadLink} from './lead-workflow/link';
 import {useOwnerDirectory} from './lead-workflow/owner-directory';
 import {MarketPlanAccounts} from './market-plan-accounts';
+import {MarketPlanProgress} from './market-plan-progress';
 
 type Plan=components['schemas']['MarketPlanView'];
 type PlanPage=components['schemas']['MarketPlanPage'];
@@ -28,7 +29,7 @@ export function LiveMarketPlans({planId,canEdit,ownMembershipId,locale,t,onNavig
   const {client,session}=useWorkspaceSession(),{workspace,project}=session.current();
   const [data,setData]=useState<PlanPage|null>(null),[error,setError]=useState('');
   const [offset,setOffset]=useState(0),[refresh,setRefresh]=useState(0);
-  const [editor,setEditor]=useState<'create'|'edit'|null>(null);
+  const [editor,setEditor]=useState<'create'|'edit'|null>(null),[progressRevision,setProgressRevision]=useState(0);
   const search=new URLSearchParams({workspace:workspace!,project:project!});
   const href=`/app/market-plans?${search}`;
   const profileHref=`/app/discover/edit?${search}`;
@@ -69,7 +70,8 @@ export function LiveMarketPlans({planId,canEdit,ownMembershipId,locale,t,onNavig
           <LeadLink href={`/app/overview?${search}&review=1&profile=${plan.profile_id}`}>{t('Reviewed profile')} v{plan.profile_number}</LeadLink>
           {(!basis||basis.profile_id!==plan.profile_id)&&<p role="status">{t('This plan keeps its original reviewed offer.')}</p>}
         </section>
-        <MarketPlanAccounts key={plan.id} planId={plan.id} canEdit={canEdit} t={t}/>
+        <MarketPlanAccounts key={plan.id} planId={plan.id} canEdit={canEdit} t={t} onChanged={()=>setProgressRevision(value=>value+1)}/>
+        <MarketPlanProgress key={`${plan.id}:${progressRevision}`} plan={plan} locale={locale} t={t}/>
         </>:planId?
         <p role="status">{t('This market plan is unavailable in the selected project.')}</p>:
         <section className="panel" aria-label={t('Market plans')}>

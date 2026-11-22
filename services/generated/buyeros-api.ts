@@ -2186,10 +2186,202 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/qualification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Market Plan Qualification */
+        get: operations["listMarketPlanQualification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/qualification/{account_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Market Plan Evidence */
+        get: operations["listMarketPlanEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Market Plan Outcomes */
+        get: operations["listMarketPlanOutcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** LeadEnvelope[PlanQualificationPage] */
+        LeadEnvelope_PlanQualificationPage_: {
+            data: components["schemas"]["PlanQualificationPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** PlanQualificationPage */
+        PlanQualificationPage: {
+            /** Items */
+            items: components["schemas"]["PlanQualificationItem"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+            /**
+             * Accounts Assessed
+             * @description Participating accounts whose latest assessment for the pinned profile has an accepted or rejected human review.
+             */
+            accounts_assessed: number;
+        };
+        /** PlanQualificationItem */
+        PlanQualificationItem: {
+            account: components["schemas"]["CommercialAccountView"];
+            /** Assessment Id */
+            assessment_id: string | null;
+            /** Verdict */
+            verdict: string | null;
+            /** Assessed At */
+            assessed_at: string | null;
+            /** Review Id */
+            review_id: string | null;
+            /** Review State */
+            review_state: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+        };
+        /** LeadEnvelope[PlanEvidencePage] */
+        LeadEnvelope_PlanEvidencePage_: {
+            data: components["schemas"]["PlanEvidencePage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** PlanEvidencePage */
+        PlanEvidencePage: {
+            /** Items */
+            items: components["schemas"]["PlanEvidenceItem"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+        };
+        /** PlanEvidenceItem */
+        PlanEvidenceItem: {
+            /** Id */
+            id: string | null;
+            /** Cited Version */
+            cited_version: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "deleted" | "expired" | "access_blocked" | "stale" | "changed" | "unverified";
+            /** Relationship */
+            relationship?: string | null;
+            /** Kind */
+            kind?: string | null;
+            /** Excerpt */
+            excerpt?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** Observed At */
+            observed_at?: string | null;
+        };
+        /** LeadEnvelope[PlanOutcomePage] */
+        LeadEnvelope_PlanOutcomePage_: {
+            data: components["schemas"]["PlanOutcomePage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** PlanOutcomePage */
+        PlanOutcomePage: {
+            /** Items */
+            items: components["schemas"]["PlanOutcomeItem"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+        };
+        /** PlanOutcomeItem */
+        PlanOutcomeItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            account: components["schemas"]["CommercialAccountView"];
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "reply" | "meeting" | "opportunity" | "disqualified";
+            /**
+             * Source
+             * @constant
+             */
+            source: "manual";
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Notes */
+            notes: string | null;
+            /** Provenance Reference */
+            provenance_reference: string | null;
+            /** Actor Display Name */
+            actor_display_name: string | null;
+            /** Supersedes Id */
+            supersedes_id: string | null;
+        };
         /** LeadEnvelope[PlanAccountPage] */
         LeadEnvelope_PlanAccountPage_: {
             data: components["schemas"]["PlanAccountPage"];
@@ -11992,6 +12184,116 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listMarketPlanQualification: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_PlanQualificationPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listMarketPlanEvidence: {
+        parameters: {
+            query: {
+                assessment_id: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_PlanEvidencePage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listMarketPlanOutcomes: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_PlanOutcomePage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
             500: components["responses"]["Error"];

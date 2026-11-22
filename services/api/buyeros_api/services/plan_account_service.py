@@ -14,14 +14,17 @@ from .commercial_service import account_data, account_records, require_account
 from .market_plan_service import load_plan
 
 
-async def list_plan_accounts(session, workspace_id, project_id, plan_id, *, available, search, offset, limit):
-    await load_plan(session, workspace_id, project_id, plan_id)
+def plan_account_records(workspace_id, project_id, plan_id, *, available=False):
     link = CommercialPlanAccount
-    query = account_records(workspace_id, project_id).outerjoin(link, and_(
+    return account_records(workspace_id, project_id).join(link, and_(
         link.workspace_id == workspace_id, link.project_id == project_id,
         link.plan_id == plan_id, link.account_id == CommercialAccount.id,
-    )).add_columns(link.version)
-    query = query.where(link.active.is_not(True) if available else link.active.is_(True))
+    ), isouter=available).where(link.active.is_not(True) if available else link.active.is_(True))
+
+
+async def list_plan_accounts(session, workspace_id, project_id, plan_id, *, available, search, offset, limit):
+    await load_plan(session, workspace_id, project_id, plan_id)
+    query = plan_account_records(workspace_id, project_id, plan_id, available=available).add_columns(CommercialPlanAccount.version)
     if search:
         query = query.where(or_(Company.display_name.icontains(search, autoescape=True),
                                Company.legal_name.icontains(search, autoescape=True),

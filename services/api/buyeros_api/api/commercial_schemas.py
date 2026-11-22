@@ -136,3 +136,58 @@ class PlanAccountPage(BaseModel):
     offset: int
     limit: int
     total: int
+
+
+class PlanQualificationItem(BaseModel):
+    account: CommercialAccountView
+    assessment_id: UUID | None
+    verdict: str | None
+    assessed_at: datetime | None
+    review_id: UUID | None
+    review_state: str | None
+    reviewed_at: datetime | None
+
+
+class PlanQualificationPage(BaseModel):
+    items: list[PlanQualificationItem]
+    offset: int
+    limit: int
+    total: int
+    accounts_assessed: int = Field(description='Participating accounts whose latest assessment for the pinned profile has an accepted or rejected human review.')
+
+
+class PlanEvidenceItem(BaseModel):
+    id: UUID | None
+    cited_version: int | None
+    status: Literal['available', 'deleted', 'expired', 'access_blocked', 'stale', 'changed', 'unverified']
+    relationship: str | None = None
+    kind: str | None = None
+    excerpt: str | None = None
+    source_url: str | None = None
+    observed_at: datetime | None = None
+
+
+class PlanEvidencePage(BaseModel):
+    items: list[PlanEvidenceItem]
+    offset: int
+    limit: int
+    total: int
+
+
+class PlanOutcomeItem(BaseModel):
+    id: UUID
+    account: CommercialAccountView
+    stage: Literal['reply', 'meeting', 'opportunity', 'disqualified']
+    source: Literal['manual']
+    occurred_at: datetime
+    notes: str | None
+    provenance_reference: str | None
+    actor_display_name: str | None
+    supersedes_id: UUID | None
+
+
+class PlanOutcomePage(BaseModel):
+    items: list[PlanOutcomeItem]
+    offset: int
+    limit: int
+    total: int
