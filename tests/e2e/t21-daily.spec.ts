@@ -43,7 +43,7 @@ test('N21-WORK-05/OPS-01 owner filters use the authorized directory without UUID
 
 test('N21-WORK-03 browser history reconciles the project through existing membership reads',async({page})=>{
  await signInLead(page,'/app');
- await page.getByRole('button',{name:'Drafts',exact:true}).click();
+ await page.getByRole('button',{name:'Outreach preparations',exact:true}).click();
  await expect(page).toHaveURL(/\/app\/outreach/);
  const picker=page.getByRole('combobox',{name:'Project',exact:true});
  const initial=await picker.inputValue();

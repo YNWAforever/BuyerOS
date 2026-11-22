@@ -260,7 +260,7 @@ test('N21-PREP-04 dirty refresh cancels or explicitly discards exact text',async
 });
 test('N21-PREP-05 sidebar and logout protect edits while both editors are mounted',async({page})=>{
  const panel=await create(page);await panel.getByLabel('Preparation body').fill('Do not lose this sidebar buffer');
- await page.getByRole('button',{name:'Buyers',exact:true}).click();
+ await page.getByRole('button',{name:'Prospect review',exact:true}).click();
  const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
  await expect(panel.getByLabel('Preparation body')).toHaveValue('Do not lose this sidebar buffer');
@@ -276,12 +276,12 @@ test('N21-PREP-08 Save then navigate stops on committed readback loss and reconc
    else await route.continue();
  });
  await panel.getByLabel('Preparation subject').fill('One exact transition revision');
- await page.getByRole('button',{name:'Buyers',exact:true}).click();
+ await page.getByRole('button',{name:'Prospect review',exact:true}).click();
  await page.getByRole('dialog').getByRole('button',{name:'Save',exact:true}).click();
  await expect(panel.getByText('The save result is unconfirmed. Read the original operation before another edit.',{exact:true})).toBeVisible();
  await expect(panel.getByLabel('Preparation subject')).toHaveValue('One exact transition revision');
  expect(applies).toBe(1);
- await page.getByRole('button',{name:'Buyers',exact:true}).click();
+ await page.getByRole('button',{name:'Prospect review',exact:true}).click();
  const unresolved=page.getByRole('dialog');await expect(unresolved).toBeVisible();
  await expect(unresolved.getByRole('button',{name:'Save',exact:true})).toBeDisabled();
  await expect(unresolved).toContainText('Leaving does not cancel or undo the original operation.');
@@ -298,7 +298,7 @@ test('N21-PREP-05 browser Back and native reload protect the exact dirty buffer'
  const panel=await create(page);
  await page.getByRole('button',{name:'Overview',exact:true}).click();
  await expect(page).toHaveURL(/\/app\?/);
- await page.getByRole('button',{name:'Drafts',exact:true}).click();
+ await page.getByRole('button',{name:'Outreach preparations',exact:true}).click();
  await expect(page).toHaveURL(/\/app\/outreach/);
  await panel.getByLabel('Preparation company').selectOption(leadBuyer);
  await expect(panel.getByLabel('Preparation body')).toHaveValue(/Thai jasmine rice/);
@@ -443,7 +443,7 @@ test('N21-PREP-08 initial unavailable history blocks new writes until the origin
  // Read failures must prevent new writes, not trap a clean reader on this page.
  await page.getByRole('button',{name:'Overview',exact:true}).click();
  await expect(page).toHaveURL(/\/app\?/);
- await page.getByRole('button',{name:'Drafts',exact:true}).click();
+ await page.getByRole('button',{name:'Outreach preparations',exact:true}).click();
  await restored.getByLabel('Preparation company').selectOption(leadBuyer);
  await expect(restored.getByRole('button',{name:'Save preparation revision',exact:true})).toBeDisabled();
  unavailable=false;
@@ -458,7 +458,7 @@ test('N21-PREP-05 in-document Back Discard is explicit and Forward restores the 
  const panel=await create(page);
  await page.getByRole('button',{name:'Overview',exact:true}).click();
  await expect(page).toHaveURL(/\/app\?/);
- await page.getByRole('button',{name:'Drafts',exact:true}).click();
+ await page.getByRole('button',{name:'Outreach preparations',exact:true}).click();
  await expect(page).toHaveURL(/\/app\/outreach/);
  await panel.getByLabel('Preparation company').selectOption(leadBuyer);
  await expect(panel.getByLabel('Preparation body')).toHaveValue(/Thai jasmine rice/);

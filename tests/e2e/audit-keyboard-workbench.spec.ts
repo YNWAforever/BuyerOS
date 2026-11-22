@@ -16,7 +16,7 @@ async function fixture<T extends {fixture_only:boolean}>(script:string,...args:s
  const value=JSON.parse(stdout.trim().split(/\r?\n/).at(-1)!) as T;expect(value.fixture_only).toBe(true);return value;
 }
 const zh:Record<string,string>={
- 'Buyers':'買家','Buyer results':'買家結果','Search buyers':'搜尋買家','Next page':'下一頁',
+ 'Prospect review':'潛在客戶審閱','Buyer results':'買家結果','Search buyers':'搜尋買家','Next page':'下一頁',
  'Assign buyer owners':'批量分派買家負責人','Assignment reason':'分派原因','Confirm owner assignment':'確認負責人分派','Assign selected buyers':'分派已選買家',
  'Segmented maintenance':'分段批量維護','Maintenance reason':'維護理由','Preview segmented maintenance':'預覽分段批量維護','Frozen manifest':'已凍結維護清單',
  'Confirm exact manifest':'確認精確維護清單','Execute confirmed manifest':'執行已確認維護清單','Bulk job progress':'批量工作進度','Refresh job':'更新工作進度',
@@ -33,7 +33,7 @@ for(const [locale,layout] of [['en','desktop'],['zh-HK','mobile']] as const){
   const seeded=await fixture<Seed>('audit_manifests','seed','101'),input=createJourneyInput('keyboard');
   await signInWorkbench(page,true,'access',undefined,input);
   await input.choose(page.getByRole('combobox',{name:/^(Language|語言)$/,exact:true}),locale);
-  await input.activate(page.getByRole('button',{name:t('Buyers'),exact:true}));
+  await input.activate(page.getByRole('button',{name:t('Prospect review'),exact:true}));
   const buyers=page.getByRole('region',{name:t('Buyer results'),exact:true});
   await input.fill(buyers.getByRole('textbox',{name:t('Search buyers'),exact:true}),'Q08 Manifest Fixture');await page.keyboard.press('Enter');
   const selected=buyers.getByRole('checkbox',{name:/^(Select |選取 )/});await expect(selected).toHaveCount(12);

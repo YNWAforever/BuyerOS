@@ -1,6 +1,7 @@
 import type {LucideIcon} from 'lucide-react';
 import {Activity, ChartNoAxesCombined, FilePenLine, FileText, LayoutDashboard, Mail, MessagesSquare, Search, Settings, Wrench} from 'lucide-react';
-import {discussionForPath} from './conversation-home';
+import {discussionForPath, documentsForPath} from './conversation-home';
+import {destinationLabels as labels} from '../workspace/destination-labels';
 
 type Props = {
   t: (value:string)=>string;
@@ -21,50 +22,49 @@ export function LiveNavigation({t,navigate,pathname,authorized,projectKnown,canE
     <button className="live-nav-item" aria-current={active?'page':undefined} data-active={active} onClick={()=>navigate(path)} disabled={disabled}>
       <Icon size={18} aria-hidden="true"/><span>{t(label)}</span>
     </button>;
+  const offer=item(labels.offer,FilePenLine,projectKnown?'/app/discover/edit':'/app/discover/new',pathname==='/app/discover/edit'||pathname==='/app/discover/new',!authorized || !(projectKnown?canEdit&&projectActive:canCreate));
+  const runs=item(labels.runs,Activity,'/app/runs',runRoute,!projectKnown);
+  const prospects=item(labels.prospects,Search,'/app/discover',pathname==='/app/discover',!projectKnown);
+  const outreach=item(labels.outreach,Mail,'/app/outreach',pathname==='/app/outreach',!projectKnown);
+  const results=item(labels.results,ChartNoAxesCombined,'/app/results',pathname==='/app/results',!projectKnown);
+  const manage=<div className="live-nav-group" role="group" aria-label={t('Manage')}>
+    <div className="nav-label" aria-hidden="true">{t('Manage')}</div>
+    {item(labels.settings,Settings,'/app/settings',pathname==='/app/settings',!authorized)}
+    {item(labels.operations,Wrench,'/app/operations',pathname==='/app/operations',!authorized)}
+  </div>;
   if(conversationHome){
     const discussion=discussionForPath(pathname,true);
     return <nav aria-label={t('Workspace destinations')} className="live-nav live-nav-conversation">
       <div className="live-nav-group" role="group" aria-label={t('Workspace')}>
         <div className="nav-label" aria-hidden="true">{t('Workspace')}</div>
-        {item('GTM overview',LayoutDashboard,'/app/overview',pathname==='/app/overview',!authorized||!projectKnown)}
-        {item('Conversation Studio',MessagesSquare,'/app',!!discussion,!authorized||!projectKnown)}
+        {item(labels.gtmOverview,LayoutDashboard,'/app/overview',pathname==='/app/overview',!authorized||!projectKnown)}
+        {item(labels.studio,MessagesSquare,'/app',!!discussion,!authorized||!projectKnown)}
       </div>
       <div className="live-nav-group" role="group" aria-label={t('Project tools')}>
         <div className="nav-label" aria-hidden="true">{t('Project tools')}</div>
-        {item('Offer & ideal customer profile',FilePenLine,projectKnown?'/app/discover/edit':'/app/discover/new',pathname==='/app/discover/edit'||pathname==='/app/discover/new',!authorized || !(projectKnown?canEdit&&projectActive:canCreate))}
-        {item('Research runs',Activity,'/app/runs',runRoute,!projectKnown)}
-        {item('Prospect review',Search,'/app/discover',pathname==='/app/discover',!projectKnown)}
-        {item('Outreach preparations',Mail,'/app/outreach',pathname==='/app/outreach',!projectKnown)}
-        {item('Documents',FileText,'/app/documents',pathname.startsWith('/app/documents'),!projectKnown)}
-        {item('Results',ChartNoAxesCombined,'/app/results',pathname==='/app/results',!projectKnown)}
+        {offer}
+        {runs}
+        {prospects}
+        {outreach}
+        {item(labels.documents,FileText,'/app/documents',documentsForPath(pathname),!projectKnown)}
+        {results}
       </div>
-      <div className="live-nav-group" role="group" aria-label={t('Manage')}>
-        <div className="nav-label" aria-hidden="true">{t('Manage')}</div>
-        {item('Settings',Settings,'/app/settings',pathname==='/app/settings',!authorized)}
-        {item('Operations',Wrench,'/app/operations',pathname==='/app/operations',!authorized)}
-      </div>
+      {manage}
     </nav>;
   }
-  const projectWork=<>
-    {item('Overview',LayoutDashboard,'/app',pathname==='/app',false)}
+  return <nav aria-label={t('Workspace destinations')} className="live-nav">
+    {item(labels.overview,LayoutDashboard,'/app',pathname==='/app',false)}
     <div className="live-nav-group" role="group" aria-label={t('Discover & review')}>
       <div className="nav-label" aria-hidden="true">{t('Discover & review')}</div>
-      {item('Offer',FilePenLine,projectKnown?'/app/discover/edit':'/app/discover/new',pathname==='/app/discover/edit'||pathname==='/app/discover/new',!authorized || !(projectKnown?canEdit&&projectActive:canCreate))}
-      {item('Research runs',Activity,'/app/runs',runRoute,!projectKnown)}
-      {item('Buyers',Search,'/app/discover',pathname==='/app/discover',!projectKnown)}
+      {offer}
+      {runs}
+      {prospects}
     </div>
     <div className="live-nav-group" role="group" aria-label={t('Follow up')}>
       <div className="nav-label" aria-hidden="true">{t('Follow up')}</div>
-      {item('Drafts',Mail,'/app/outreach',pathname==='/app/outreach',!projectKnown)}
-      {item('Results',ChartNoAxesCombined,'/app/results',pathname==='/app/results',!projectKnown)}
+      {outreach}
+      {results}
     </div>
-    <div className="live-nav-group" role="group" aria-label={t('Manage')}>
-      <div className="nav-label" aria-hidden="true">{t('Manage')}</div>
-      {item('Settings',Settings,'/app/settings',pathname==='/app/settings',!authorized)}
-      {item('Operations',Wrench,'/app/operations',pathname==='/app/operations',!authorized)}
-    </div>
-  </>;
-  return <nav aria-label="BuyerOS sections" className="live-nav">
-    {projectWork}
+    {manage}
   </nav>;
 }

@@ -40,7 +40,7 @@ test('T26 authorized copy and CSV download stay actor-bound and do not deliver',
   expect(await readFile(await draftDownload.path()!,'utf8')).toContain('recipient@fixture.example.test');
   await page.screenshot({path:'test-results/t26-draft-export-en-fixture.png',fullPage:true});
 
-  await page.getByRole('button',{name:'Buyers',exact:true}).click();
+  await page.getByRole('button',{name:'Prospect review',exact:true}).click();
   await expect(page.getByRole('button',{name:'Select this page'})).toBeVisible();
   await page.getByRole('button',{name:'Select this page'}).click();
   const buyerExport=page.getByRole('region',{name:'Authorized export'});

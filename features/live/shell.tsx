@@ -1,28 +1,23 @@
 import type {ReactNode} from 'react';
 import {ChevronRight} from 'lucide-react';
 import {discussionForPath,documentsForPath} from './conversation-home';
+import {destinationLabels as labels} from '../workspace/destination-labels';
 
 /** Route copy for the live page heading. Paths mirror the workspace router in workspace-picker. */
 export function liveRouteMeta(pathname: string, conversationHome=false): {title: string; description: string} {
   const discussion=discussionForPath(pathname,conversationHome);
   if(discussion){const server=discussion.id.startsWith('s/');return {title:discussion.title,description:server?'Saved to this workspace. Results and sources stay linked to this discussion.':'New discussion in this project.'};}
-  if(conversationHome){
-    if(pathname==='/app/overview')return {title:'GTM overview',description:'Review project work, results and usage.'};
-    if(pathname==='/app/discover')return {title:'Prospect review',description:'Review qualifications, evidence and contact records.'};
-    if(pathname==='/app/discover/edit')return {title:'Offer & ideal customer profile',description:'Update the offer and the profile used for research.'};
-    if(pathname==='/app/outreach')return {title:'Outreach preparations',description:'Prepare grounded outreach. Every message stays under human review.'};
-    if(pathname==='/app/runs')return {title:'Research runs',description:'Track research progress, failures and recovery.'};
-  }
+  if (pathname === '/app/overview' && conversationHome) return {title: labels.gtmOverview, description: 'Review project work, results and usage.'};
   if (pathname === '/app/discover/new') return {title: 'New project', description: 'Describe your offer, then approve the buyer profile before research starts.'};
-  if (pathname === '/app/discover/edit') return {title: 'Offer', description: 'Update offer facts and the buyer profile that research will use.'};
-  if (pathname === '/app/discover') return {title: 'Buyers', description: 'Find the right companies. Know why they belong on your list.'};
-  if (pathname === '/app/runs' || pathname.startsWith('/app/discover/')) return {title: 'Research', description: 'Track research progress, failures and recovery.'};
-  if (pathname === '/app/results') return {title: 'Results', description: 'Review outcomes, costs and manual follow-up records.'};
-  if (documentsForPath(pathname)) return {title: 'Documents', description: ''};
-  if (pathname === '/app/outreach') return {title: 'Outreach', description: 'Prepare grounded outreach. Every message stays under human review.'};
-  if (pathname === '/app/settings') return {title: 'Settings', description: 'Members, roles, language, budgets and policy.'};
-  if (pathname === '/app/operations') return {title: 'Operations', description: 'Readiness, jobs, retries and the audit trail.'};
-  return {title: 'Overview', description: 'Your next actions across one connected buyer workspace.'};
+  if (pathname === '/app/discover/edit') return {title: labels.offer, description: 'Update the offer and the profile used for research.'};
+  if (pathname === '/app/discover') return {title: labels.prospects, description: 'Review qualifications, evidence and contact records.'};
+  if (pathname === '/app/runs' || pathname.startsWith('/app/discover/')) return {title: labels.runs, description: 'Track research progress, failures and recovery.'};
+  if (pathname === '/app/results') return {title: labels.results, description: 'Review outcomes, costs and manual follow-up records.'};
+  if (documentsForPath(pathname)) return {title: labels.documents, description: ''};
+  if (pathname === '/app/outreach') return {title: labels.outreach, description: 'Prepare grounded outreach. Every message stays under human review.'};
+  if (pathname === '/app/settings') return {title: labels.settings, description: 'Members, roles, language, budgets and policy.'};
+  if (pathname === '/app/operations') return {title: labels.operations, description: 'Readiness, jobs, retries and the audit trail.'};
+  return {title: labels.overview, description: 'Your next actions across one connected buyer workspace.'};
 }
 
 /** Brand block shared by the signed-in sidebar and the sign-in card. */

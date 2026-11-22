@@ -44,7 +44,7 @@ test('T24 staff prepares an unaddressed draft and recovers immutable edits',asyn
   await expect(page.getByRole('status').filter({hasText:/queued/})).toBeVisible();
   await page.getByRole('combobox',{name:'Language'}).first().selectOption('zh-HK');
   await page.setViewportSize({width:390,height:844});
-  await expect(page.getByRole('heading',{name:'草稿',exact:true,level:1})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'聯絡準備',exact:true,level:1})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.screenshot({path:'test-results/t24-draft-zh-mobile-fixture.png',fullPage:true});
 });

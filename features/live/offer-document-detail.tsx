@@ -45,7 +45,7 @@ function OfferDocumentDetail({id,t,locale,canEdit}:Props&{id:string}){
       <p role="alert">{t('Offer document unavailable.')}</p>
       {recordUuid.test(id)&&<button type="button" onClick={()=>{setDocument(undefined);setAttempt(value=>value+1);}}>{t('Retry')}</button>}
     </>:!document?<p role="status">{t('Loading offer document…')}</p>:<>
-      <h1>{document.filename}</h1>
+      <h2>{document.filename}</h2>
       <p>{t('Revision')} {document.version} · <time dateTime={document.updated_at}>
         {new Intl.DateTimeFormat(locale,{dateStyle:'medium'}).format(new Date(document.updated_at))}</time></p>
       {canEdit&&<LeadLink href={`/app/discover/edit?${offerScope}#offer-documents`}>{t('Open in offer')}</LeadLink>}

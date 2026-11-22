@@ -66,13 +66,13 @@ for (const locale of ['en','zh-HK'] as const) {
     await page.locator('header select').selectOption(locale);
     await expect(page.locator('html')).toHaveAttribute('lang',locale);
     await page.emulateMedia({reducedMotion:'reduce'});
-    const nav=page.getByRole('navigation',{name:'BuyerOS sections'});
+    const nav=page.getByRole('navigation',{name:/^(Workspace destinations|工作區導覽)$/});
     const cdp=await page.context().newCDPSession(page);
     const sections=[
       {name: /^(Overview|總覽)$/,path:'/app'},
-      {name: /^(Buyers|買家)$/,path:'/app/discover'},
+      {name: /^(Prospect review|潛在客戶審閱)$/,path:'/app/discover'},
       {name: /^(Results|結果)$/,path:'/app/results'},
-      {name: /^(Drafts|草稿)$/,path:'/app/outreach'},
+      {name: /^(Outreach preparations|聯絡準備)$/,path:'/app/outreach'},
       {name: /^(Settings|設定)$/,path:'/app/settings'},
       {name: /^(Operations|營運工作台)$/,path:'/app/operations'},
     ];
@@ -202,7 +202,7 @@ test('T29 operations resolves a failed profile lookup without a permanent spinne
       body:JSON.stringify({code:'FIXTURE_OUTAGE',message:'fixture jobs read failed',
         request_id:requestId,retryable:true})});
   });
-  await page.getByRole('navigation',{name:'BuyerOS sections'}).getByRole('button',{name:'Operations'}).click();
+  await page.getByRole('navigation',{name:/^(Workspace destinations|工作區導覽)$/}).getByRole('button',{name:'Operations'}).click();
   const workQueue=page.getByRole('region',{name:'Work queue'});
   await expect(workQueue).toContainText('Profile approval: Unavailable',{timeout:30_000});
   await expect(workQueue).toContainText('Failed jobs: Unavailable',{timeout:30_000});
@@ -221,7 +221,7 @@ test('T29 live operations and results text meets measured AA contrast in both lo
   for(const locale of ['en','zh-HK'] as const){
     await page.locator('header select').selectOption(locale);
     await expect(page.locator('html')).toHaveAttribute('lang',locale);
-    const nav=page.getByRole('navigation',{name:'BuyerOS sections'});
+    const nav=page.getByRole('navigation',{name:/^(Workspace destinations|工作區導覽)$/});
     for(const {name,path} of [{name: /^(Overview|總覽)$/,path:'/app'},{name: /^(Results|結果)$/,path:'/app/results'},{name: /^(Operations|營運工作台)$/,path:'/app/operations'}]){
       await nav.getByRole('button',{name}).click();
       await expect.poll(()=>new URL(page.url()).pathname).toBe(path);
@@ -315,8 +315,8 @@ test('T29 live form controls have a visible three-to-one boundary in both locale
   for(const locale of ['en','zh-HK'] as const){
     await page.locator('header select').selectOption(locale);
     await expect(page.locator('html')).toHaveAttribute('lang',locale);
-    const nav=page.getByRole('navigation',{name:'BuyerOS sections'});
-    for(const {name,path} of [{name: /^(Results|結果)$/,path:'/app/results'},{name: /^(Drafts|草稿)$/,path:'/app/outreach'},
+    const nav=page.getByRole('navigation',{name:/^(Workspace destinations|工作區導覽)$/});
+    for(const {name,path} of [{name: /^(Results|結果)$/,path:'/app/results'},{name: /^(Outreach preparations|聯絡準備)$/,path:'/app/outreach'},
       {name: /^(Settings|設定)$/,path:'/app/settings'},{name: /^(Operations|營運工作台)$/,path:'/app/operations'}]){
       await nav.getByRole('button',{name}).click();
       await expect.poll(()=>new URL(page.url()).pathname).toBe(path);

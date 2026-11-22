@@ -2,6 +2,7 @@
 import {uid} from '@/lib/id';
 import {LiveWorkspace} from './live/workspace-picker';
 import {DemoNavigation} from './workspace/navigation';
+import {destinationLabels as labels,destinationLabelsZh} from './workspace/destination-labels';
 import {DemoBuyerTable} from './workspace/buyer-table';
 import {DemoShellHeader} from './workspace/shell';
 import {DemoSourceDialog,DemoConnectionDialog,DemoActionDialog} from './workspace/modals';
@@ -33,7 +34,7 @@ import {LiveBuyers} from './live/buyers';
 type FilterPreset = {market:string;type:string;fit:string;review:string;contact:string;sourceType:string;recency:string};
 type DemoToolContext = {registerTool?: (definition:unknown, options:{signal:AbortSignal})=>unknown};
 export default function Workspace({mode='demo'}:{mode?:DataMode}){const current=usePathname();return current==='/auth/callback'?null:mode==='live'?<LiveWorkspace/>:<DemoWorkspace mode={mode}/>}
-function DemoWorkspace({mode='demo'}:{mode?:DataMode}){const [s,setS]=useState<Store>(()=>mode==='demo'?seed():emptyStore()),[loaded,L]=useState(false);const path=usePathname()||'/',router=useRouter();const go=(url:string)=>router.push(url);const t=(x:string)=>s.locale==='zh-HK'?(zh[x]||x):x;
+function DemoWorkspace({mode='demo'}:{mode?:DataMode}){const [s,setS]=useState<Store>(()=>mode==='demo'?seed():emptyStore()),[loaded,L]=useState(false);const path=usePathname()||'/',router=useRouter();const go=(url:string)=>router.push(url);const t=(x:string)=>s.locale==='zh-HK'?(destinationLabelsZh[x]??zh[x]??x):x;
 const [sidebarOpen,SidebarOpen]=useState(true);useEffect(()=>{const m=window.matchMedia('(min-width:1024px)');const change=()=>SidebarOpen(m.matches);change();m.addEventListener('change',change);return()=>m.removeEventListener('change',change)},[]);
 const buyerTriggerRef=useRef<HTMLElement|null>(null);
 const stateRef=useRef(s);useEffect(()=>{stateRef.current=s},[s]);useEffect(()=>{if(!demoEffectsEnabled(mode))return;const context=(document as Document & {modelContext?:DemoToolContext}).modelContext;if(!context?.registerTool)return;const lifecycle=new AbortController();Promise.resolve(context.registerTool({name:'list_demo_buyers',title:'List demo buyers',description:'Read fictional buyers and their distinct fit, review and contact states. Never returns real research.',inputSchema:{type:'object',properties:{market:{type:'string',enum:['Germany','Netherlands','Belgium']}},additionalProperties:false},annotations:{readOnlyHint:true,untrustedContentHint:true},execute(input:unknown){const a=input as {market?:string};if(!a||typeof a!=='object'||Object.keys(a).some(k=>k!=='market')||(a.market&&!['Germany','Netherlands','Belgium'].includes(a.market)))throw new Error('INVALID_INPUT');return stateRef.current.companies.filter(c=>!a.market||c.market===a.market).map(c=>({id:c.id,name:c.name,market:c.market,fit:c.fit,review:c.review,contact:c.contact,dataMode:'demo'}))}},{signal:lifecycle.signal})).catch(()=>{});return()=>lifecycle.abort()},[mode]);
@@ -66,7 +67,7 @@ function confirmDemoQuote(){if(!currentQuote)return;if(Date.parse(currentQuote.e
 function saveToDemoList(){setS(x=>({...x,lists:x.lists.map(l=>l.id===listId?{...l,members:Array.from(new Set([...l.members,...actionIds]))}:l)}));closeModal();toast.success('Saved to list. Duplicate memberships are ignored.')}
 function saveDemoList(){if(modal==='create-list'){const id=uid();setS(x=>({...x,lists:[...x.lists,{...base,id,name:listName.trim(),members:[]}]}));LI(id)}else setS(x=>({...x,lists:x.lists.map(l=>l.id===currentList?.id?{...l,name:listName.trim()}:l)}));closeModal()}
 function confirmDemoReason(){if(modal==='reject')reviewed(actionIds,'Rejected',reason);else actionIds.forEach(id=>{const c=s.companies.find(c=>c.id===id)!;update(id,{suppressed:modal==='suppress',contact:modal==='suppress'?'Suppressed':'Not researched',activity:[new Date().toISOString()+' \u00b7 Suppression changed. '+reason,...c.activity]})});closeModal()}
-const navTitle=isWizard?'New buyer search':isOverview?'Overview':isLists?'Buyer Lists':isOutreach?'Drafts':isResults?'Results':isSettings?'Settings':isFull?'Buyer profile':'Buyers';
+const navTitle=isWizard?'New buyer search':isOverview?labels.overview:isLists?labels.lists:isOutreach?labels.outreach:isResults?labels.results:isSettings?labels.settings:isFull?'Buyer profile':labels.prospects;
 const filterFields=<><Pick value={market} onChange={M} items={['All markets','Germany','Netherlands','Belgium']} label={t('All markets')}/><Pick value={type} onChange={T} items={['All buyer types','Distributor','System integrator']} label={t('Buyer type')}/><Pick value={fit} onChange={F} items={['All fit verdicts','Match','Needs review','Not a match']}/><Pick value={review} onChange={R} items={['All reviews','Awaiting review','Accepted','Rejected']}/><Pick value={contact} onChange={C} items={['All contacts','Not researched','Provider-marked valid','Catch-all','Unavailable','Suppressed']}/></>;
 function buyerTable(){return <DemoBuyerTable t={t} isLists={isLists} currentListName={currentList?.name}
   rows={rows} pageRows={pageRows} selected={selected} q={q} filterFields={filterFields}

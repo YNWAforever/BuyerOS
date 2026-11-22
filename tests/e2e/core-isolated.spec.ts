@@ -108,7 +108,7 @@ test('synthetic requirement to research results and persisted unsent draft',asyn
   await reviewer.getByRole('checkbox',{name:/Confirm approval of this exact version v1/}).check();
   await reviewer.getByRole('button',{name:'Approve profile',exact:true}).click();
   await expect(reviewer.getByText('Current approved: v1')).toBeVisible();
-  await reviewer.getByRole('button',{name:'Drafts',exact:true}).click();
+  await reviewer.getByRole('button',{name:'Outreach preparations',exact:true}).click();
   const sender=reviewer.getByRole('region',{name:'Sender identity'});
   await sender.getByLabel('Display name').fill('Fixture Alex');await sender.getByLabel('Organization').fill('T30 Fictional Seller');
   await sender.getByLabel('Business email').fill('alex@example.test');await sender.getByLabel('Reason for change').fill('Synthetic acceptance only');
@@ -139,7 +139,7 @@ test('synthetic requirement to research results and persisted unsent draft',asyn
   const runs=await request.get(runPath,{headers});expect(runs.status()).toBe(200);expect((await runs.json()).data.items).toHaveLength(1);
   const contact=await worker('tests/fixtures/prepare_browser_project.py','contact',project,run);
   console.info('CORE_STAGE existing synthetic contact prepared');
-  await reviewer.getByRole('button',{name:'Buyers',exact:true}).click();
+  await reviewer.getByRole('button',{name:'Prospect review',exact:true}).click();
   await expect(reviewer.getByText('T30 Fictional Industrial Buyer',{exact:true})).toBeVisible();
   await reviewer.getByRole('button',{name:'Details',exact:true}).first().click();
   const review=reviewer.getByRole('dialog',{name:'Buyer details: T30 Fictional Industrial Buyer'});
@@ -149,7 +149,7 @@ test('synthetic requirement to research results and persisted unsent draft',asyn
   await review.getByRole('textbox',{name:'Individual review reason'}).fill('Synthetic cited result reviewed');
   await review.getByRole('button',{name:/^Save review/}).click();
   console.info('CORE_STAGE buyer review submitted');
-  await page.getByRole('button',{name:'Buyers',exact:true}).click();
+  await page.getByRole('button',{name:'Prospect review',exact:true}).click();
   await page.getByRole('button',{name:'Details',exact:true}).first().click();
   const dossier=page.getByRole('dialog',{name:'Buyer details: T30 Fictional Industrial Buyer'});
   await expect(dossier).toContainText('Human review: accepted');

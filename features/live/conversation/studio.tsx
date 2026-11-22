@@ -33,6 +33,7 @@ import {useDataMode} from '@/features/providers/data-mode';
 import {type DecisionChoice,type LocalDecision} from './approval';
 import {ConversationThreadList,type ThreadListItem} from './thread-list';
 import {ProjectHome} from './home';
+import {destinationLabels as labels} from '../../workspace/destination-labels';
 import {applyStoredListPreference,persistThreadPreference,preferenceAllowed,shareControlVisible,sortThreadRows,visibleThreadRows} from './thread-management';
 import {ConversationTranscript} from './transcript';
 import {ConversationComposer,type ComposerAttachment,type ComposerChip} from './composer';
@@ -964,7 +965,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
   const tab:PanelTab=activeTab&&panelTabs.includes(activeTab)?activeTab:panelTabs[0];
   // The context panel is a deliberate drill-down: it never opens on its own.
   const panelOpen=!home&&panelPreference===true;
-  const threadTitle=loaded?.chat.title??prospectReady?.name??(home?t('Home'):t('New discussion'));
+  const threadTitle=loaded?.chat.title??prospectReady?.name??(home?t(labels.studio):t('New discussion'));
   const scopedChips=prospectReady?prospectStarters(prospectReady.name,t,salesAdmissionEnabled?skillIds??new Set():new Set()):[];
   const prospectNotice=prospect?capability==='absent'?t('Prospect discussions are unavailable here. Your draft stays in Studio.'):
     prospectRead?.kind==='changed'?t('This prospect has changed. Open its current record to start from the latest revision.'):

@@ -7,9 +7,9 @@ const fixtureRoot = resolve('test-results/t29-api-actual-zoom');
 const baseURL = 'http://localhost:5173';
 const sections = [
   { name: /^(Overview|總覽)$/, path: '/app' },
-  { name: /^(Buyers|買家)$/, path: '/app/discover' },
+  { name: /^(Prospect review|潛在客戶審閱)$/, path: '/app/discover' },
   { name: /^(Results|結果)$/, path: '/app/results' },
-  { name: /^(Drafts|草稿)$/, path: '/app/outreach' },
+  { name: /^(Outreach preparations|聯絡準備)$/, path: '/app/outreach' },
   { name: /^(Settings|設定)$/, path: '/app/settings' },
   { name: /^(Operations|營運工作台)$/, path: '/app/operations' },
 ];
@@ -68,7 +68,7 @@ for (const locale of ['en', 'zh-HK'] as const) {
         return { tabId: tab.id, zoom: await api.tabs.getZoom(tab.id) };
       }, baseURL);
       expect(zoom).toBe(2);
-      const nav = page.getByRole('navigation', { name: 'BuyerOS sections' });
+      const nav = page.getByRole('navigation', { name: /^(Workspace destinations|工作區導覽)$/ });
       const measurements = [];
       for (const section of sections) {
         await nav.getByRole('button',{name:section.name}).click();

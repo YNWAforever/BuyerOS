@@ -58,7 +58,7 @@ test('B12 unopened 1000-result job reads summary only and never walks result pag
   const seeded=await fixture(1000,'running');
   const calls:string[]=[];page.on('request',r=>{if(new URL(r.url()).pathname.includes(`/jobs/${seeded.job_id}`))calls.push(new URL(r.url()).pathname);});
   await signInWorkbench(page,true,'reviewer',`/app?workspace=${workspace}&project=e1000000-0000-4000-8000-000000000001&bulk_job=${seeded.job_id}`);
-  await page.getByRole('button',{name:'Buyers',exact:true}).click();
+  await page.getByRole('button',{name:'Prospect review',exact:true}).click();
   await expect.poll(()=>calls.length).toBeGreaterThan(0);
   expect(calls[0]).toBe(`/v1/workspaces/${workspace}/jobs/${seeded.job_id}/summary`);
   await expect(page.getByRole('region',{name:'Bulk job progress'})).toContainText('1000 of 1000');
@@ -72,7 +72,7 @@ async function statusFixture(job:string,state:string){
 async function openBulk(page:Parameters<typeof signInWorkbench>[0],job:string){
   await signInWorkbench(page,true,'reviewer',`/app?workspace=${workspace}&project=e1000000-0000-4000-8000-000000000001&bulk_job=${job}`);
   await page.getByRole('combobox',{name:/^(Language|語言)$/}).selectOption('en');
-  await page.getByRole('button',{name:'Buyers',exact:true}).click();
+  await page.getByRole('button',{name:'Prospect review',exact:true}).click();
   return page.getByRole('region',{name:'Bulk job progress'});
 }
 

@@ -50,6 +50,29 @@ test('Stage 0 ON exposes the conversation front door and the project destination
  assert.equal(button(thread,'Conversation Studio').props['aria-current'],'page','a saved thread belongs to Studio');
 });
 
+test('live destination names agree in navigation, headings and breadcrumbs in both locales',async()=>{
+ const {liveZh}=await import('../features/live/locale.ts');
+ const paths=[['/app/discover/edit','Offer & ideal customer profile','產品方案與理想客戶輪廓'],
+  ['/app/discover','Prospect review','潛在客戶審閱'],['/app/runs','Research runs','研究進度'],
+  ['/app/discover/a7000000-0000-4000-8000-000000000001','Research runs','研究進度'],
+  ['/app/outreach','Outreach preparations','聯絡準備'],
+  ['/app/documents/a7000000-0000-4000-8000-000000000001/versions/1','Documents','文件']];
+ for(const conversationHome of [false,true])for(const [pathname,english,chinese] of paths){
+  for(const [label,t] of [[english,x=>x],[chinese,x=>liveZh[x]??x]]){
+   const route={...props,pathname,conversationHome,t};
+   const topbar=LiveTopbar({...route,projectName:'Golden Resources'});
+   const navigation=LiveNavigation(route);
+   const frame=LiveFrame({...route,navigation,scope:null,footer:null,header:topbar,children:null});
+   const headings=nodes(frame).filter(node=>node.type==='h1');
+   assert.deepEqual(headings.map(copy),[label]);
+   assert.ok(nodes(topbar).some(node=>node.type==='b'&&copy(node)===label));
+   if(conversationHome||!pathname.startsWith('/app/documents/')){
+    assert.equal(button(navigation,label).props['aria-current'],'page');
+   }
+  }
+ }
+});
+
 test('Stage 0 account menu keeps identity and diagnostics reachable',async()=>{
  const {AccountMenu}=await import('../features/live/account-menu.tsx');
  const tree=AccountMenu({t:x=>x,email:'owner@example.test',workspaceName:'FIMMICK',roles:['workspace_admin'],authorized:true,locale:'en',onLocale:()=>{},localeSaving:false,localeDisabled:false,
@@ -75,10 +98,11 @@ test('Stage 0 scope switcher has labelled comboboxes and no selector panels',asy
 test('Stage 0 retains project and permission gates in both flag states',()=>{
  for(const conversationHome of [false,true]){
   const tree=LiveNavigation({...props,conversationHome,authorized:false,projectKnown:false,canEdit:false,canCreate:false});
-  const labels=conversationHome?['Offer & ideal customer profile','Prospect review','Research runs','Outreach preparations','Results','Documents','Conversation Studio','GTM overview','Settings','Operations']:['Offer','Research runs','Buyers','Drafts','Results','Settings','Operations'];
+  const labels=['Offer & ideal customer profile','Prospect review','Research runs','Outreach preparations','Results','Settings','Operations'];
+  if(conversationHome)labels.push('Documents','Conversation Studio','GTM overview');
   for(const label of labels)assert.equal(button(tree,label).props.disabled,true,label);
   const paths=[];const create=LiveNavigation({...props,conversationHome,projectKnown:false,navigate:p=>paths.push(p)});
-  button(create,conversationHome?'Offer & ideal customer profile':'Offer').props.onClick();assert.deepEqual(paths,['/app/discover/new']);
+  button(create,'Offer & ideal customer profile').props.onClick();assert.deepEqual(paths,['/app/discover/new']);
  }
 });
 
@@ -97,7 +121,7 @@ test('Stage 0 flag is opt-in and routes retain the Overview rollback',async()=>{
 
 test('Stage 0 ON hides the page heading on conversation routes and keeps one project breadcrumb',()=>{
  assert.equal(liveRouteMeta('/app',false).title,'Overview');
- assert.equal(liveRouteMeta('/app',true).title,'Discussions');
+ assert.equal(liveRouteMeta('/app',true).title,'Conversation Studio');
  assert.equal(liveRouteMeta('/app/overview',true).title,'GTM overview');
  assert.equal(liveRouteMeta('/app/discussions/review-buyers',true).title,'Review buyers');
  const hidden=LiveFrame({t:x=>x,pathname:'/app',conversationHome:true,navigation:null,footer:null,header:null,children:null,hideHeading:true});

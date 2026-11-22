@@ -107,7 +107,9 @@ test('shell search enforces current roles and opens scoped results by keyboard o
   expect((await results(searchApi(note),viewer)).discussion.items).toEqual([]);
 
   await page.goto(`/app/documents?${destination.searchParams.toString()}&document=${firstDoc}`);
-  await expect(page.getByRole('heading',{name:'Fixture product.pptx',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Fixture product.pptx',exact:true,level:2})).toBeVisible();
+  await expect(page.getByRole('heading',{level:1})).toHaveText('Documents');
+  await expect(page.locator('.live-breadcrumb b')).toHaveText('Documents');
   const trigger=page.getByRole('button',{name:'Search project',exact:true});
   let release!:()=>void;
   const held=new Promise<void>(resolve=>{release=resolve;});

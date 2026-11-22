@@ -55,22 +55,22 @@ test('grouped live navigation preserves scoped destinations and viewer offer res
   await setup(page,{workspaces:[fixtureWorkspace('A',['viewer'])]});
   await signIn(page,'/app/discover/synthetic-run?workspace=A&project=P');
   await expect(page.getByRole('combobox',{name:'Project',exact:true})).toHaveValue('P');
-  const nav=page.getByRole('navigation',{name:'BuyerOS sections'});
+  const nav=page.getByRole('navigation',{name:/^(Workspace destinations|工作區導覽)$/});
   const discovery=nav.getByRole('group',{name:'Discover & review',exact:true});
-  await expect(discovery.getByRole('button')).toHaveText(['Offer','Research runs','Buyers']);
-  await expect(discovery.getByRole('button',{name:'Offer',exact:true})).toBeDisabled();
+  await expect(discovery.getByRole('button')).toHaveText(['Offer & ideal customer profile','Research runs','Prospect review']);
+  await expect(discovery.getByRole('button',{name:'Offer & ideal customer profile',exact:true})).toBeDisabled();
   await expect(discovery.getByRole('button',{name:'Research runs',exact:true})).toHaveAttribute('aria-current','page');
-  await expect(nav.getByRole('group',{name:'Follow up',exact:true}).getByRole('button')).toHaveText(['Drafts','Results']);
+  await expect(nav.getByRole('group',{name:'Follow up',exact:true}).getByRole('button')).toHaveText(['Outreach preparations','Results']);
   await expect(nav.getByRole('group',{name:'Manage',exact:true}).getByRole('button')).toHaveText(['Settings','Operations']);
   await expect(nav.getByRole('button',{name:'Buyer Lists',exact:true})).toHaveCount(0);
-  await discovery.getByRole('button',{name:'Buyers',exact:true}).click();
+  await discovery.getByRole('button',{name:'Prospect review',exact:true}).click();
   await expect.poll(()=>new URL(page.url()).pathname).toBe('/app/discover');
   expect(new URL(page.url()).searchParams.get('workspace')).toBe('A');
   expect(new URL(page.url()).searchParams.get('project')).toBe('P');
-  await expect(discovery.getByRole('button',{name:'Buyers',exact:true})).toHaveAttribute('aria-current','page');
+  await expect(discovery.getByRole('button',{name:'Prospect review',exact:true})).toHaveAttribute('aria-current','page');
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('zh-HK');
-  await expect(nav.getByRole('group',{name:'尋找與覆核',exact:true}).getByRole('button')).toHaveText(['產品資料','研究進度','買家']);
-  await expect(nav.getByRole('group',{name:'跟進',exact:true}).getByRole('button')).toHaveText(['草稿','結果']);
+  await expect(nav.getByRole('group',{name:'尋找與覆核',exact:true}).getByRole('button')).toHaveText(['產品方案與理想客戶輪廓','研究進度','潛在客戶審閱']);
+  await expect(nav.getByRole('group',{name:'跟進',exact:true}).getByRole('button')).toHaveText(['聯絡準備','結果']);
   await expect(nav.getByRole('group',{name:'管理',exact:true}).getByRole('button')).toHaveText(['設定','營運工作台']);
 });
 
@@ -128,10 +128,10 @@ test('multiple memberships need explicit choice; viewer cannot edit',async({page
   const calls=await setup(page,{workspaces:[fixtureWorkspace('A',['viewer']),fixtureWorkspace('B')],projects:{A:[fixtureProject('P')],B:[]}});
   await signIn(page);await expect(page.getByRole('combobox',{name:'Workspace'})).toHaveValue('');
   await page.getByRole('combobox',{name:'Workspace'}).selectOption('A');
-  await expect(page.getByRole('button',{name:'Offer'})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Offer & ideal customer profile'})).toBeDisabled();
   expect(calls.some(call=>call.method!=='GET')).toBe(false);
   await page.getByRole('combobox',{name:'Workspace'}).selectOption('B');
-  await expect(page.getByRole('button',{name:'Offer'})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Offer & ideal customer profile'})).toBeEnabled();
 });
 
 test('unknown deep-link workspace is a 404 state with no project read',async({page})=>{

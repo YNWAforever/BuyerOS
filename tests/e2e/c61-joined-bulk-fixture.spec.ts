@@ -28,7 +28,7 @@ registerStaffJourney('celery','keyboard',async({page,request,workspace,project,d
     if(response.request().method()!=='POST'||new URL(response.url()).pathname!==`${new URL(base).pathname}/projects/${project}/buyer-snapshots`)return false;
     const current=new URL(page.url());return current.pathname==='/app/discover'&&current.searchParams.get('workspace')===workspace&&current.searchParams.get('project')===project;
   });
-  await page.getByRole('button',{name:ui('Buyers','買家'),exact:true}).click();
+  await page.getByRole('button',{name:ui('Prospect review','潛在客戶審閱'),exact:true}).click();
   await expect(page).toHaveURL(url=>url.pathname==='/app/discover'&&url.searchParams.get('workspace')===workspace&&url.searchParams.get('project')===project);
   const actualSnapshot=await mountedSnapshot;expect(actualSnapshot.status()).toBe(201);
 

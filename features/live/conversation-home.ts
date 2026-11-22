@@ -1,3 +1,5 @@
+import {destinationLabels as labels} from '../workspace/destination-labels';
+
 /** Public build-time switch. Unset or any value other than `true` keeps the #35 shell. */
 export function conversationHomeEnabled(value: string | undefined): boolean {
   return value === 'true';
@@ -37,7 +39,7 @@ export function documentsForPath(pathname:string):boolean{return /^\/app\/docume
 
 export function discussionForPath(pathname: string, enabled: boolean): DiscussionRoute | undefined {
   if (!enabled) return undefined;
-  if (pathname === '/app') return {id:'home',title:'Discussions'};
+  if (pathname === '/app') return {id:'home',title:labels.studio};
   if (pathname === '/app/discussions/new') return {id:'new',title:'New discussion'};
   const prospect=pathname.match(/^\/app\/discussions\/new\/prospect\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/([1-9][0-9]*)$/);
   if(prospect&&Number.isSafeInteger(Number(prospect[2])))return {id:'new',title:'New discussion',prospect:{id:prospect[1],revision:Number(prospect[2])}};
