@@ -16,7 +16,7 @@ import {DriveConnections} from '../conversation-connections';
 import {GuidedSales} from '../sales-skills/workspace';
 import {ShareThread,WorkspaceBadge} from '../discussion-sharing';
 import {guidedTemplates,type ProspectDiscussion} from '../conversation-home';
-import {prospectStarters,useProspectContext} from './prospect-context';
+import {ProspectOfferPicker,prospectStarters,useProspectContext,useProspectOfferSources} from './prospect-context';
 import {cachedProjectName} from '../scope-cache';
 import {LiveUnavailable} from '../unavailable';
 import {ConversationDrafts,carryDraftToThread} from './draft';
@@ -24,7 +24,7 @@ import {isSavedThreadId,mergeReadback} from './readback';
 import {retryAttempt,messageHasAttempt,type TurnAttempt,type UnresolvedAttempt} from './attempt';
 import {clearUnresolvedAttempt,readUnresolvedAttempt,writeUnresolvedAttempt} from './attempt-store';
 import {sendDisposition,sendNotices,type SendIntent} from './send-policy';
-import {type ChatThread,type ConversationTurn,type ProposalPart,type SelectedSource,type TurnCapability} from './types';import {buildTranscript,collectPanelData,companyFromEntries,latestToolActivity,mergeStreamedEntry,terminalProposals,type EphemeralReply} from './parts';
+import {pinnedOfferDocument,type ChatThread,type ConversationTurn,type ProposalPart,type SelectedSource,type TurnCapability} from './types';import {buildTranscript,collectPanelData,companyFromEntries,latestToolActivity,mergeStreamedEntry,terminalProposals,type EphemeralReply} from './parts';
 import {emptyTurnStream,reduceTurnEvent,streamIsLive,streamStep,type TurnStreamState} from './stream-events';
 import {buildSkillCommands,type CatalogueSkill} from './skill-library';
 import {fetchOutputPreview} from './output-preview';
@@ -137,7 +137,8 @@ function definiteSendRejection(error:unknown):boolean{
 }
 function attemptOf(value:TurnAttempt):TurnAttempt{
   return {threadId:value.threadId,clientMessageId:value.clientMessageId,text:value.text,
-    skillId:value.skillId,language:value.language,expectedVersion:value.expectedVersion,buyerId:value.buyerId,buyerVersion:value.buyerVersion};
+    skillId:value.skillId,language:value.language,expectedVersion:value.expectedVersion,buyerId:value.buyerId,
+    buyerVersion:value.buyerVersion,offerSources:value.offerSources};
 }
 /** Preset skills become chips only when the workspace registry actually offers them. */
 const chipSkills:Record<string,string>={
@@ -174,6 +175,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
   const [reload,setReload]=useState(0);
   const prospectRead=useProspectContext(client,session,prospect,identity,reload);
   const prospectReady=prospectRead?.kind==='ready'?prospectRead:null;
+  const offerSources=useProspectOfferSources(client,session,canViewOffer&&!!prospectReady,`${prospect?.id??''}:${prospect?.revision??''}`);
   const [loaded,setLoaded]=useState<LoadedThread|null>(null);
   const [threadState,setThreadState]=useState<ThreadState>('new');
   const [threadNoticeText,setThreadNoticeText]=useState('');
@@ -339,6 +341,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
       if(error instanceof LiveCancelled||!current())return false;
       const definite=definiteSendRejection(error);
       if(definite){forgetUnresolved();attemptRef.current=null;}
+      if(pending.offerSources&&error instanceof LiveError&&error.code==='CONVERSATION_SOURCE_UNAVAILABLE')offerSources.reviewAgain();
       let retry=attemptOf(pending);
       const stale=error instanceof LiveError&&(error.code==='STALE_REVISION'||error.status===412);
       if(stale&&pending.threadId!==null){
@@ -509,7 +512,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
     acceptThread(chat,updated);
   }
   async function send(text:string,clientMessageId:string,skillId:string|null,intent:SendIntent='send'):Promise<boolean>{
-    if(sendRef.current||prospect&&(!prospectReady||intent==='note'))return false;
+    if(sendRef.current||prospect&&(!prospectReady||intent==='note'||offerSources.needsReview))return false;
     const pending=unresolved;
     if(pending){
       const same=pending.clientMessageId===clientMessageId&&pending.threadId===targetId;
@@ -538,7 +541,8 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
         const prior=attemptRef.current??(pending&&pending.clientMessageId===clientMessageId&&pending.threadId===targetId?pending:null);
         // Retry freezes the unresolved attempt's text/language/skill/version; only a
         // new client message id starts a fresh attempt.
-        attempt=retryAttempt(prior,{threadId:targetId,clientMessageId,text,skillId,language:locale,expectedVersion,buyerId:prospect?.id,buyerVersion:prospect?.revision});
+        attempt=retryAttempt(prior,{threadId:targetId,clientMessageId,text,skillId,language:locale,expectedVersion,
+          buyerId:prospect?.id,buyerVersion:prospect?.revision,offerSources:offerSources.payload});
         attemptRef.current=attempt;
         // Persist before the POST: a reload or closed tab during the in-flight
         // request must keep the same message id, text, language, skill and version.
@@ -557,6 +561,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
       if(error instanceof LiveCancelled||!current())return false;
       const definite=definiteSendRejection(error);
       if(prospect&&error instanceof LiveError&&error.code==='PROSPECT_REVISION_CHANGED')setReload(value=>value+1);
+      if(attempt?.offerSources&&error instanceof LiveError&&error.code==='CONVERSATION_SOURCE_UNAVAILABLE')offerSources.reviewAgain();
       const stale=error instanceof LiveError&&(error.code==='STALE_REVISION'||error.status===412);
       if(stale){
         // Refresh before retry; the attempt keeps its id/text/language/skill while
@@ -588,7 +593,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
       return false;
     }
     const response=await turnsApi.submit({threadId:expectedThreadId,clientMessageId:attempt.clientMessageId,
-      expectedVersion:attempt.expectedVersion,text:attempt.text,skillId:attempt.skillId,language:attempt.language,buyerId:attempt.buyerId,buyerVersion:attempt.buyerVersion});
+      expectedVersion:attempt.expectedVersion,text:attempt.text,skillId:attempt.skillId,language:attempt.language,buyerId:attempt.buyerId,buyerVersion:attempt.buyerVersion,offerSources:attempt.offerSources});
     if(!current())return false;
     if(expectedThreadId===null){
       // Thread-first: the target route must still be the new-conversation route and
@@ -855,8 +860,8 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
   }
   async function toggleSource(source:SelectedSource,selected:boolean){
     if(!loaded||loaded.chat.access==='viewer'||sourcesBusy)return;
-    const sources=selected?[...loaded.chat.sources.filter(row=>row.id!==source.id),{id:source.id,label:source.label}]:
-      loaded.chat.sources.filter(row=>row.id!==source.id);
+    const other=loaded.chat.sources.filter(row=>row.id!==source.id&&pinnedOfferDocument(row.id)?.id!==source.id);
+    const sources=selected?[...other,{id:source.id,label:source.label}]:other;
     if(sources.length>100)return;
     setSourcesBusy(true);
     try{
@@ -878,14 +883,14 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
     finally{if(current())setSourcesBusy(false);}
   }
   async function renameThread(){
-    if(!loaded||!title.trim()||title.length>80)return;
+    if(!loaded||loaded.chat.access!=='owner'||!title.trim()||title.length>80)return;
     try{
       const updated=await api.request<ServerThread>(`/${loaded.chat.id}`,'PATCH',{title:title.trim()},loaded.chat.version);
       if(current())await loadThread(updated,{...loaded.chat,title:title.trim()});
     }catch(error){if(!(error instanceof LiveCancelled)&&current())setThreadNoticeText(threadNotice(error));}
   }
   async function removeThread(){
-    if(!loaded)return;
+    if(!loaded||loaded.chat.access!=='owner')return;
     if(!window.confirm(t('Permanently delete this workspace discussion and its shares?')))return;
     try{
       await api.request(`/${loaded.chat.id}`,'DELETE',undefined,loaded.chat.version);
@@ -992,7 +997,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
     // get an enabled composer while the thread resolves, and a failed load stays inert.
     canWrite={threadId!==null?(loaded!==null&&loaded.chat.access!=='viewer'&&!running):(!loaded||loaded.chat.access!=='viewer')&&!running&&(!prospect||!!prospectReady&&capability!=='absent')} sending={sending}
     projectName={projectName} companyName={prospectReady?.name??companyLabel} chips={home?[]:prospect?scopedChips:chips} editChips={!!prospect} initialText={prefill?.prompt??null} initialSkill={prefill?.skillId??null} commands={commands} capability={capability} capabilityNotice={capabilityNotice} onRetryCapability={()=>void probeCapability()}
-    sendFailed={sendFailed||unresolved!==null} notice={prospectNotice||sendNotice||urlNotice} attachment={attachmentView} onSend={send}
+    sendBlocked={offerSources.needsReview} sendFailed={sendFailed||unresolved!==null} notice={prospectNotice||sendNotice||urlNotice} attachment={attachmentView} onSend={send}
     onRetry={unresolved?()=>{void resolveUnresolvedAttempt(unresolved);}:undefined}/>;
   return <div className="conversation-studio" data-mobile-view={mobileView} data-panel={panelOpen?'open':'closed'} aria-label={home?t('Home'):t('Discussion')} tabIndex={-1}>
     <button type="button" className="conversation-drawer-backdrop" aria-label={t('Close discussions')} tabIndex={mobileView==='threads'?0:-1} onClick={()=>closeMobileView('threads')}/>
@@ -1022,11 +1027,11 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
           </details>}
           {loaded&&<details className="conversation-menu"><summary aria-label={t('Discussion menu')}><Ellipsis size={18} aria-hidden="true"/><span className="conversation-sr">{t('Discussion menu')}</span></summary>
             <div className="conversation-menu-panel">
-              <form onSubmit={event=>{event.preventDefault();void renameThread();}}><label>{t('Discussion title')}<input maxLength={80} value={title} onChange={event=>setTitle(event.target.value)}/></label><button type="submit" disabled={!title.trim()||title.trim()===loaded.chat.title}>{t('Rename discussion')}</button></form>
+              {loaded.chat.access==='owner'&&<form onSubmit={event=>{event.preventDefault();void renameThread();}}><label>{t('Discussion title')}<input maxLength={80} value={title} onChange={event=>setTitle(event.target.value)}/></label><button type="submit" disabled={!title.trim()||title.trim()===loaded.chat.title}>{t('Rename discussion')}</button></form>}
               <button type="button" aria-pressed={pinnedLoaded} disabled={preferenceBusy} onClick={()=>void changePreference('pin')}><Pin size={15} aria-hidden="true"/>{t(pinnedLoaded?'Unpin discussion':'Pin discussion')}</button>
               <button type="button" disabled={preferenceBusy} onClick={()=>void changePreference('archive')}><Archive size={15} aria-hidden="true"/>{t(archivedLoaded?'Restore discussion':'Archive discussion')}</button>
               {shareAvailable&&<ShareThread api={api} thread={loaded.raw} t={t} onChange={updated=>{void loadThread(updated,loaded.chat);}} onError={error=>setThreadNoticeText(threadNotice(error))}/>}
-              <button type="button" onClick={()=>void removeThread()}>{t('Delete discussion')}</button>
+              {loaded.chat.access==='owner'&&<button type="button" onClick={()=>void removeThread()}>{t('Delete discussion')}</button>}
             </div>
           </details>}
           {!home&&<button type="button" ref={panelToggleRef} className="conversation-icon-button" onClick={()=>{panelOpener.current='header';setPanelPreference(!panelOpen);if(!panelOpen)setMobileView('panel');}} aria-label={t(panelOpen?'Hide context panel':'Show context panel')} aria-expanded={panelOpen} aria-controls="conversation-context-panel"><PanelRight size={18} aria-hidden="true"/></button>}
@@ -1040,6 +1045,8 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
             {prospectReady.fitVersion!==null&&<span>{t('Fit assessment')} · {t('Revision')} {prospectReady.fitVersion}</span>}
             {prospectReady.reviewedAt&&Number.isFinite(Date.parse(prospectReady.reviewedAt))&&<time dateTime={prospectReady.reviewedAt}>{new Date(prospectReady.reviewedAt).toLocaleDateString(locale)}</time>}
           </section>}
+          {prospectReady&&canViewOffer&&<ProspectOfferPicker value={offerSources} disabled={sending||unresolved!==null}
+            locale={locale} t={t} navigate={navigate}/>}
           {prospect&&prospectRead?.kind==='changed'&&<button type="button" onClick={()=>navigate(`/app/discover?buyer=${prospect.id}`)}>{t('Open prospect record')}</button>}
           {prospectRead?.kind==='unavailable'&&<button type="button" onClick={()=>setReload(value=>value+1)}>{t('Retry')}</button>}
           {salesAdmissionEnabled&&loaded?.chat.buyerId&&<div className="conversation-prospect-source">

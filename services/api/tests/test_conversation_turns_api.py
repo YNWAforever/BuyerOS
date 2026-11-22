@@ -255,9 +255,10 @@ def test_existing_thread_requires_current_version_and_edit_access(turn_api):
         assert fact_role(conn) == 1
 
 
-def test_inline_approval_is_required_and_then_uses_the_typed_output_path(turn_api):
+@pytest.mark.parametrize('source_id', [DOCUMENT_SOURCE, f'{DOCUMENT_SOURCE}:v1:profile:{PROFILE}'])
+def test_inline_approval_is_required_and_then_uses_the_typed_output_path(turn_api, source_id):
     client, dsn = turn_api
-    thread = grounded_thread(client)
+    thread = create_thread(client, sources=[{'id': source_id, 'label': 'Offer document'}])
     base = thread['version']
     created = turn_on_thread(client, thread).json()['data']
     turn, current_thread = created['turn'], created['thread']
@@ -576,6 +577,52 @@ def test_first_turn_replay_cannot_change_prospect(turn_api):
     assert stale.json()['code'] == 'PROSPECT_REVISION_CHANGED'
     with psycopg.connect(dsn) as conn:
         assert conn.execute('SELECT count(*) FROM conversation_threads').fetchone()[0] == 1
+
+
+def test_first_prospect_turn_validates_exact_offer_selection_and_replays(turn_api):
+    client, dsn = turn_api
+    prospect = _seed_buyer(dsn, name='Selected source prospect')
+    basis = {'profile_id': PROFILE, 'documents': [{'id': DOCUMENT, 'version': 1}]}
+    body = turn_body(buyer_id=prospect, buyer_version=1, offer_sources=basis)
+    for invalid in ({**basis, 'profile_id': str(uuid.uuid4())},
+                    {**basis, 'documents': [{'id': DOCUMENT, 'version': 2}]},
+                    {**basis, 'documents': [{'id': str(uuid.uuid4()), 'version': 1}]}):
+        response = post_turn(client, {**body, 'offer_sources': invalid}, mutation_key='first-offer-source')
+        assert response.status_code == 422, response.text
+        assert response.json()['code'] == 'CONVERSATION_SOURCE_UNAVAILABLE'
+    with psycopg.connect(dsn) as conn:
+        assert conn.execute('SELECT count(*) FROM conversation_threads').fetchone()[0] == 0
+    valid = post_turn(client, body, mutation_key='first-offer-source')
+    assert valid.status_code == 200, valid.text
+    saved = valid.json()['data']
+    assert saved['thread']['sources'] == [{'id': f'{DOCUMENT_SOURCE}:v1:profile:{PROFILE}', 'label': 'Offer document'}]
+    citations = [item['id'] for part in saved['turn']['parts'] if part['kind'] == 'citations' for item in part['items']]
+    assert set(citations) == {DOCUMENT_SOURCE, f'buyer:{prospect}'}
+    with psycopg.connect(dsn) as conn:
+        conn.execute('UPDATE offer_documents SET version=2 WHERE id=%s', (DOCUMENT,))
+    exact = post_turn(client, body, mutation_key='first-offer-source')
+    assert exact.status_code == 200, exact.text
+    assert exact.json()['data']['turn']['id'] == saved['turn']['id']
+    changed = {**basis, 'documents': [{'id': DOCUMENT, 'version': 2}]}
+    mismatch = post_turn(client, {**body, 'offer_sources': changed}, mutation_key='first-offer-source')
+    assert mismatch.status_code == 409, mismatch.text
+    assert mismatch.json()['code'] == 'IDEMPOTENCY_CONFLICT'
+    thread = saved['thread']
+    continued = turn_on_thread(client, thread, expected_thread_version=thread['version'])
+    assert continued.status_code == 200, continued.text
+    data = continued.json()['data']
+    assert data['thread']['sources'] == thread['sources']
+    assert 'SOURCE_UNAVAILABLE' in {notice['code'] for notice in data['turn']['notices']}
+    assert not any(item['id'] == DOCUMENT_SOURCE for part in data['turn']['parts']
+                   if part['kind'] == 'citations' for item in part['items'])
+    approval = decide(client, saved['turn'], version=data['thread']['version'])
+    assert approval.status_code == 200, approval.text
+    assert approval.json()['data']['turn']['status'] == 'failed'
+    with psycopg.connect(dsn) as conn:
+        [locator] = conn.execute("SELECT source_refs->0->>'locator' FROM conversation_turn_proposals "
+                                 "WHERE turn_id=%s", (saved['turn']['id'],)).fetchone()
+        assert locator == f'{DOCUMENT_SOURCE}:v1:profile:{PROFILE}'
+        assert conn.execute('SELECT count(*) FROM sales_outputs').fetchone()[0] == 0
 
 
 def test_buyer_link_rejects_unknown_and_foreign_ids(turn_api):

@@ -837,6 +837,13 @@ test('workspace thread keeps decisions, revoked sources, stale sends and viewer 
   const viewerPanel=await openContext(page);
   await viewerPanel.getByRole('tab',{name:'Sources',exact:true}).click();
   assert.equal(await viewerPanel.getByRole('button',{name:'Remove',exact:true}).count(),0);
+   await page.getByLabel('Discussion menu',{exact:true}).click();
+   await page.getByRole('button',{name:'Archive discussion',exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Rename discussion',exact:true}).count(),0);
+   assert.equal(await page.getByRole('button',{name:'Delete discussion',exact:true}).count(),0);
+   await page.getByRole('searchbox',{name:'Search discussions'}).fill('unmatched terms');
+   await page.getByText('No discussions match your search.',{exact:true}).waitFor();
+   assert.equal(await page.getByText('No discussions in this project yet.',{exact:true}).count(),0);
  }finally{await harness.close();}
 });
 
@@ -940,14 +947,40 @@ test('contextual Studio prefills an editable prospect draft and keeps its retry 
  const base=standardApi({skills:[{id:'sales-followup',languages:['en','zh-HK']}]});
  const start=`/app/discussions/new/prospect/${buyerId}/7`;
  const edited='Ask DeltaGrid which week works for the trial.';
+  const secondDocument='a3000000-0000-4000-8000-000000000002';
+  const secondFact='a4000000-0000-4000-8000-000000000002';
+  const dated='2026-10-06T00:00:00Z';
  const handler=async input=>{
    const {req,url,state}=input;
-   if(url.pathname.endsWith(`/buyers/${buyerId}`))return {json:fixture.envelope({id:buyerId,workspace_id:workspace,
+   const context=fixture.contextResponse(url);
+    if(url.pathname.endsWith('/offer-documents')){
+      const first=context.items[0];
+      const fact={...first.fact_candidates[0],approved:false};
+      const retained={sha256:'a'.repeat(64),retention_until:'2099-01-01T00:00:00Z',updated_at:dated};
+      const items=[{...first,...retained,version:2,fact_candidates:[fact]},
+        {...first,...retained,id:secondDocument,filename:'Trial terms.pdf',version:state.turnCalls>0?5:4,fact_candidates:[{
+          ...fact,id:secondFact,source_document_id:secondDocument,value:'Trial orders accept small quantities.'}]}];
+      return {json:fixture.envelope({...context,items,total:items.length})};
+    }
+    if(url.pathname.endsWith('/icp-versions')){
+      const first=context.items[0],fact=first.offer_facts[0];
+      const items=[{...first,offer_document_ids:[fixture.documentId,secondDocument],offer_facts:[fact,
+        {...fact,id:secondFact,source_document_id:secondDocument,value:'Trial orders accept small quantities.'}]}];
+      return {json:fixture.envelope({...context,items})};
+    }
+    if(url.pathname===prefix)return {json:fixture.envelope(context)};
+    if(url.pathname.endsWith(`/buyers/${buyerId}`))return {json:fixture.envelope({id:buyerId,workspace_id:workspace,
      project_id:project,version:7,name:'DeltaGrid'})};
    if(url.pathname.endsWith('/conversation-turns')&&req.method()==='POST'){
-     if(!state.turnCalls++)return {status:503,json:{error:{code:'CONVERSATION_UNAVAILABLE'}}};
+     const count=state.turnCalls++;
+      if(count===0)return {status:422,json:{code:'CONVERSATION_SOURCE_UNAVAILABLE',message:'selected sources need review'}};
+      if(count===1)return {status:503,json:{error:{code:'CONVERSATION_UNAVAILABLE'}}};
      const value=fixture.buyerConversation();
-     value.thread.messages[0].text=req.postDataJSON().text;
+     const submitted=req.postDataJSON();
+      value.thread.messages[0].text=submitted.text;
+      value.thread.sources=submitted.offer_sources.documents.map(doc=>({
+        id:`document:${doc.id}:v${doc.version}:profile:${submitted.offer_sources.profile_id}`,label:'Offer document',
+      }));
      state.createdThread=value.thread;
      return {json:fixture.envelope(value)};
    }
@@ -955,34 +988,56 @@ test('contextual Studio prefills an editable prospect draft and keeps its retry 
  };
  const harness=await fixtureHarness({route:start,handler});
  try{
-   const {page,posts,errors}=harness;
-   await page.setViewportSize({width:360,height:800});
-   const textbox=page.getByRole('textbox',{name:'Message BuyerOS'});
-   await page.getByRole('region',{name:'Prospect source'}).getByRole('button',{name:/Revision 7/}).waitFor();
-   assert.equal(await textbox.inputValue(),'');
-   await page.getByRole('button',{name:'Prepare a follow-up',exact:true}).click();
-   assert.match(await textbox.inputValue(),/Draft a follow-up for DeltaGrid/);
-   assert.equal(posts.length,0,'a starter performs no write');
-   await textbox.fill(edited);
-   await page.getByRole('button',{name:'Send message',exact:true}).click();
-   await page.getByRole('button',{name:'Retry send',exact:true}).waitFor();
-   await page.reload();
-   await page.getByRole('button',{name:'Retry send',exact:true}).waitFor();
-   assert.equal(await textbox.inputValue(),edited);
-   await page.getByRole('button',{name:'Retry send',exact:true}).click();
-   await page.locator('.conversation-transcript').getByText(edited,{exact:true}).waitFor();
-   const payloads=posts.filter(row=>row.path.endsWith('/conversation-turns'));
-   assert.equal(payloads.length,2);
-   assert.deepEqual(payloads[0].body,payloads[1].body);
-   assert.equal(payloads[0].key,payloads[1].key);
-   assert.equal(payloads[0].body.buyer_id,buyerId);
-   assert.equal(payloads[0].body.buyer_version,7);
-   assert.equal(payloads[0].body.text,edited);
-   assert.equal(payloads[0].body.skill_id,'sales-followup');
-   assert.equal(await page.locator('#fixture-path').textContent(),`/app/discussions/s/${buyerThreadId}`);
-   await page.getByRole('button',{name:'Open outreach preparations',exact:true}).click();
-   await waitForDestination(page,`/app/outreach?buyer=${buyerId}&discussion=${buyerThreadId}&discussion_version=1&workspace=${workspace}&project=${project}`);
-   assert.deepEqual(errors,[]);
+    const {page,posts,errors}=harness;
+    await page.setViewportSize({width:360,height:800});
+    const textbox=page.getByRole('textbox',{name:'Message BuyerOS'});
+    const picker=page.locator('.conversation-prospect-offer');
+    await picker.locator('summary').click();
+    await picker.getByRole('checkbox',{name:'project-evidence.pdf'}).check();
+    await picker.getByRole('checkbox',{name:'Trial terms.pdf'}).check();
+    assert.equal(await picker.getByText('Revision 4',{exact:false}).count(),1);
+    assert.equal(await picker.locator(`time[datetime="${dated}"]`).count(),2);
+    assert.equal(await picker.getByText('Trial orders accept small quantities.',{exact:true}).count(),1);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await picker.locator('summary').click();
+    await page.getByRole('region',{name:'Prospect source'}).getByRole('button',{name:/Revision 7/}).waitFor();
+    assert.equal(await textbox.inputValue(),'');
+    await page.getByRole('button',{name:'Prepare a follow-up',exact:true}).click();
+    assert.match(await textbox.inputValue(),/Draft a follow-up for DeltaGrid/);
+    assert.equal(posts.length,0,'a starter performs no write');
+    await textbox.fill(edited);
+    await page.getByRole('button',{name:'Check prospect fit',exact:true}).click();
+    assert.equal(await textbox.inputValue(),edited);
+    await page.getByRole('button',{name:'Prepare a follow-up',exact:true}).click();
+    await page.getByRole('button',{name:'Send message',exact:true}).click();
+    await picker.getByText('Offer sources changed. Review the latest revisions before sending.').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Send message',exact:true}).isDisabled(),true);
+    assert.equal(await textbox.inputValue(),edited);
+    await picker.getByRole('checkbox',{name:'Trial terms.pdf'}).check();
+    await picker.getByRole('checkbox',{name:'project-evidence.pdf'}).check();
+    await page.getByRole('button',{name:'Send message',exact:true}).click();
+    await page.getByRole('button',{name:'Retry send',exact:true}).waitFor();
+    await page.reload();
+    await page.getByRole('button',{name:'Retry send',exact:true}).waitFor();
+    assert.equal(await textbox.inputValue(),edited);
+    await page.getByRole('button',{name:'Retry send',exact:true}).click();
+    await page.locator('.conversation-transcript').getByText(edited,{exact:true}).waitFor();
+    const payloads=posts.filter(row=>row.path.endsWith('/conversation-turns'));
+    assert.equal(payloads.length,3);
+    assert.deepEqual(payloads[1].body,payloads[2].body);
+    assert.equal(payloads[1].key,payloads[2].key);
+    assert.equal(payloads[0].body.buyer_id,buyerId);
+    assert.equal(payloads[0].body.buyer_version,7);
+    assert.deepEqual(payloads[0].body.offer_sources,{profile_id:fixture.profileId,documents:[
+      {id:fixture.documentId,version:2},{id:secondDocument,version:4},
+    ]});
+    assert.deepEqual(payloads[1].body.offer_sources.documents.map(doc=>doc.version),[2,5]);
+    assert.equal(payloads[0].body.text,edited);
+    assert.equal(payloads[0].body.skill_id,'sales-followup');
+    assert.equal(await page.locator('#fixture-path').textContent(),`/app/discussions/s/${buyerThreadId}`);
+    await page.getByRole('button',{name:'Open outreach preparations',exact:true}).click();
+    await waitForDestination(page,`/app/outreach?buyer=${buyerId}&discussion=${buyerThreadId}&discussion_version=1&workspace=${workspace}&project=${project}`);
+    assert.deepEqual(errors,[]);
  }finally{await harness.close();}
 });
 

@@ -236,12 +236,9 @@ preference row exists; it is read-only in the thread payload (setting it remains
 the existing `PUT …/preferences`). `pinned` stays out of the thread payload; list
 items keep their existing pinned/archived projection and filters, unchanged.
 
-A turn-first request has no selected source yet (Amendment A1 creates the
-thread shell); the created turn is therefore honestly `needs_input` with a
-`SOURCES_REQUIRED` notice. Citations and inline proposals require an explicit
-source selection on an existing thread (or an enrichment proposal, which only
-needs the linked buyer). At most two proposals are emitted per turn so the
-persisted step counter stays within the reviewed ceiling.
+A first turn can supply `buyer_version` for a versioned prospect. The server rejects a changed prospect with `409 PROSPECT_REVISION_CHANGED` before saving the thread. A versioned prospect can include `offer_sources` with `profile_id` and one to eight `{id, version}` entries in `documents`. The server verifies the active approved profile and each selected document revision, and resolves only their approved offer excerpts. An unavailable or changed selection returns `422 CONVERSATION_SOURCE_UNAVAILABLE`. The user can then inspect and reselect the current sources or continue without them.
+
+A successful first turn stores the selected sources, the user message and the thread atomically. Sources use the versioned identifier `document:<uuid>:v<version>:profile:<uuid>` and the existing generic document label. An exact retry uses the stored turn, even if an offer document subsequently changes. Changes to the source selection under the original request ID conflict. Subsequent turns verify retained versioned references before reusing them. Ordinary first turns without offer sources keep their existing source and proposal behavior.
 
 Grounding includes the linked buyer as a citation item
 `{"id": "buyer:<uuid>", "label": "<display name>", "kind": "buyer"}`; only the

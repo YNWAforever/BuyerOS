@@ -6,7 +6,7 @@ from sqlalchemy import select
 from ..db.models import Membership
 from ..db.icp import Project
 from ..api.deps import permission_for_roles
-from ..services.conversation_reply import resolve_sources
+from ..services.conversation_reply import VERSIONED_DOCUMENT, resolve_sources
 from .contracts import ContextSnapshot, Scope, SourceRef
 
 
@@ -23,7 +23,9 @@ def durable_refs(refs):
             raise ValueError('source is not eligible for durable sales context')
         expected = ref.kind + ':' + str(ref.id) if ref.kind in {'document','output','provider_evidence','buyer','profile','run'} else None
         if expected is not None and ref.locator != expected:
-            raise ValueError('noncanonical selected locator')
+            pin = VERSIONED_DOCUMENT.fullmatch(ref.locator) if ref.kind == 'document' else None
+            if pin is None or pin[1] != str(ref.id):
+                raise ValueError('noncanonical selected locator')
         if ref.kind == 'project_fact' and not re.fullmatch(r'fact:profile:[a-f0-9-]{36}:' + str(ref.id), ref.locator):
             raise ValueError('noncanonical selected fact locator')
     return refs
@@ -76,7 +78,7 @@ async def resolve_context(session, scope: Scope, refs: list[SourceRef], *, _seen
     if grounding and len(grounding.sources) != len(native):
         raise ValueError('selected source set changed')
     sources = [];generations={}
-    by_locator={s['citation']['id']:s for s in grounding.sources} if grounding else {}
+    by_locator={ref.locator:source for ref,source in zip(native,grounding.sources)} if grounding else {}
     for ref in refs:
         native_proof=None
         if ref.kind in {'buyer','profile','run'}:

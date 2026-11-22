@@ -20,6 +20,7 @@ type Props={
   threadKey:string;
   drafts:ConversationDrafts;
   canWrite:boolean;
+  sendBlocked?:boolean;
   sending:boolean;
   projectName:string|null;
   companyName:string|null;
@@ -40,7 +41,7 @@ type Props={
   onRetry?:()=>void;
 };
 /** Composer owns its unsent text and the exact-once id for an uncertain retry. */
-export function ConversationComposer({t,locale,threadKey,drafts,canWrite,sending,projectName,companyName,chips,editChips=false,initialText,initialSkill,commands,capability,capabilityNotice,onRetryCapability,sendFailed,notice,attachment,onSend,onRetry}:Props){
+export function ConversationComposer({t,locale,threadKey,drafts,canWrite,sendBlocked=false,sending,projectName,companyName,chips,editChips=false,initialText,initialSkill,commands,capability,capabilityNotice,onRetryCapability,sendFailed,notice,attachment,onSend,onRetry}:Props){
   const [text,setText]=useState(()=>draftTextForPrefill(drafts.read(threadKey),initialText));
   const [pending,setPending]=useState(false);
   const [currentSkill,setCurrentSkill]=useState<string|null>(()=>initialSkill??null);
@@ -82,7 +83,7 @@ export function ConversationComposer({t,locale,threadKey,drafts,canWrite,sending
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[]);
   async function submit(raw:string,skillId:string|null,validateSkill=true,intentOverride?:SendIntent){
-    if(busy||!canWrite||!raw.trim())return;
+    if(busy||!canWrite||sendBlocked||!raw.trim())return;
     // Capture the person's intent from what they clicked, before any pending
     // capability probe can resolve and relabel the surface.
     const intent:SendIntent=intentOverride??(noteMode?'note':'send');
@@ -152,8 +153,8 @@ export function ConversationComposer({t,locale,threadKey,drafts,canWrite,sending
       {attachment.retryable&&<button type="button" onClick={attachment.onRetry}>{t('Retry attachment')}</button>}</p>}
     {capability==='absent'&&!editChips&&<p className="conversation-compose-note">{t('Continuous replies are unavailable here. Your messages are saved as notes.')}</p>}
     {!drafts.available&&<p className="conversation-compose-note">{t('This browser will not keep unsent text after reload.')}</p>}
-    {text.trim()===''&&!slashOpen&&chips.length>0&&<div className={editChips?'conversation-chips conversation-contextual-chips':'conversation-chips'} role="group" aria-label={t('Quick actions')} data-skill-ids={chips.some(chip=>chip.skillId)?'ready':'pending'}>
-      {chips.slice(0,8).map(chip=><button type="button" key={chip.key} disabled={busy||!canWrite} onClick={()=>{if(editChips){change(chip.prompt);setCurrentSkill(chip.skillId);area.current?.focus();}else void submit(chip.prompt,chip.skillId,false,'send');}}><Sparkles size={13} aria-hidden="true"/>{t(chip.label)}</button>)}
+    {(editChips||text.trim()==='')&&!slashOpen&&chips.length>0&&<div className={editChips?'conversation-chips conversation-contextual-chips':'conversation-chips'} role="group" aria-label={t('Quick actions')} data-skill-ids={chips.some(chip=>chip.skillId)?'ready':'pending'}>
+      {chips.slice(0,8).map(chip=><button type="button" key={chip.key} disabled={busy||!canWrite} aria-pressed={editChips&&chip.skillId?currentSkill===chip.skillId:undefined} onClick={()=>{if(editChips){if(!text.trim())change(chip.prompt);setCurrentSkill(chip.skillId);area.current?.focus();}else void submit(chip.prompt,chip.skillId,false,'send');}}><Sparkles size={13} aria-hidden="true"/>{t(chip.label)}</button>)}
     </div>}
     <div className="conversation-compose-box" style={{minWidth:0,maxWidth:'100%',boxSizing:'border-box'}}>
       <div className="conversation-compose-context"><span className="conversation-project">{projectName??t('This project')}</span>{companyName&&<span className="conversation-company" aria-label={t('Linked company')}><Building2 size={12} aria-hidden="true"/>{companyName}</span>}{capability==='absent'&&<span className="pill gray">{t('Notes only')}</span>}</div>
@@ -197,7 +198,7 @@ export function ConversationComposer({t,locale,threadKey,drafts,canWrite,sending
           </span>
         </label>}
         {sendFailed&&!sending&&<button type="button" className="conversation-retry" disabled={busy||!canWrite} onClick={()=>onRetry?onRetry():void submit(text,currentSkill,true,lastIntent.current??undefined)}>{t('Retry send')}</button>}
-        <button type="button" className="live-primary conversation-send" disabled={busy||!canWrite||!text.trim()} aria-label={t(noteMode?'Save as note':busy?'Sending…':'Send message')} onClick={()=>void submit(text,currentSkill)}>
+        <button type="button" className="live-primary conversation-send" disabled={busy||!canWrite||sendBlocked||!text.trim()} aria-label={t(noteMode?'Save as note':busy?'Sending…':'Send message')} onClick={()=>void submit(text,currentSkill)}>
           <ArrowUp size={16} aria-hidden="true"/>{t(noteMode?'Save as note':busy?'Sending…':'Send')}
         </button>
       </div>

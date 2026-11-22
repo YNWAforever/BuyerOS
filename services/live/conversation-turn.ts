@@ -32,9 +32,24 @@ export const turnNotices={
   source:'A cited source is unavailable or is no longer approved.',
 } as const;
 
+export type TurnOfferSources={profile_id:string;documents:{id:string;version:number}[]};
+export const MAX_TURN_OFFER_DOCUMENTS=8;
+export function readTurnOfferSources(value:unknown):TurnOfferSources|null{
+  if(!value||typeof value!=='object')return null;
+  const row=value as Record<string,unknown>;
+  if(!isUuid(row.profile_id)||!Array.isArray(row.documents)||row.documents.length<1||row.documents.length>MAX_TURN_OFFER_DOCUMENTS)return null;
+  const docs:TurnOfferSources['documents']=[],seen=new Set<string>();
+  for(const doc of row.documents){
+    if(!doc||!isUuid(doc.id)||!Number.isSafeInteger(doc.version)||doc.version<1||seen.has(doc.id))return null;
+    seen.add(doc.id);docs.push({id:doc.id,version:doc.version});
+  }
+  return {profile_id:row.profile_id,documents:docs};
+}
+
 export type TurnSubmitInput={
   threadId:string|null;clientMessageId:string;expectedVersion:number|null;
-  text:string;skillId?:string|null;templateId?:string;buyerId?:string;buyerVersion?:number;language:'en'|'zh-HK';signal?:AbortSignal;
+  text:string;skillId?:string|null;templateId?:string;buyerId?:string;buyerVersion?:number;offerSources?:TurnOfferSources;
+  language:'en'|'zh-HK';signal?:AbortSignal;
 };
 export type TurnDecisionInput={
   threadId:string;turnId:string;proposalId:string;decision:TurnDecision;
@@ -275,6 +290,8 @@ export class ConversationTurns{
     if(input.buyerId!==undefined&&!isUuid(input.buyerId))throw new Error(turnNotices.rejected);
     if(input.buyerVersion!==undefined&&(input.threadId!==null||!input.buyerId||!Number.isSafeInteger(input.buyerVersion)||input.buyerVersion<1))
       throw new Error(turnNotices.rejected);
+    const offerSources=readTurnOfferSources(input.offerSources);
+    if(input.offerSources!==undefined&&(!offerSources||input.buyerVersion===undefined))throw new Error(turnNotices.rejected);
     const skillId=input.skillId??null;
     // Amendment A1: a first turn omits thread_id and expected_thread_version; the
     // server creates the thread, title and first user message in one transaction.
@@ -282,10 +299,10 @@ export class ConversationTurns{
     const body:Record<string,unknown>=input.threadId===null
       ?{client_message_id:input.clientMessageId,language:input.language,text:input.text,skill_id:skillId,
         ...(input.templateId?{template_id:input.templateId}:{}),...(input.buyerId?{buyer_id:input.buyerId}:{}),
-        ...(input.buyerVersion===undefined?{}:{buyer_version:input.buyerVersion})}
+        ...(input.buyerVersion===undefined?{}:{buyer_version:input.buyerVersion}),...(offerSources?{offer_sources:offerSources}:{})}
       :{thread_id:input.threadId,client_message_id:input.clientMessageId,expected_thread_version:input.expectedVersion,
         language:input.language,text:input.text,skill_id:skillId};
-    const key=JSON.stringify(['turn',this.identity,input.threadId,input.clientMessageId,input.expectedVersion,input.text,skillId,input.language,input.templateId??null,input.buyerId??null,input.buyerVersion??null]);
+    const key=JSON.stringify(['turn',this.identity,input.threadId,input.clientMessageId,input.expectedVersion,input.text,skillId,input.language,input.templateId??null,input.buyerId??null,input.buyerVersion??null,offerSources]);
     const firstProspectKey=input.threadId===null&&input.buyerId?()=>input.clientMessageId:undefined;
     const raw=await this.intentFor(key,firstProspectKey).run(key,idempotencyKey=>this.send<unknown>('',body,input.expectedVersion,idempotencyKey,input.signal));
     const result=readTurnResult(raw);

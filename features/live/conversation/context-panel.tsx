@@ -8,7 +8,7 @@ import {METRICS_WINDOW_DAYS,formatLatency,formatMetricAmount,hasTurns,
 import type {LiveClient} from '@/services/live/client';
 import type {SessionScope} from '@/services/live/session';
 import {loadDiscussionContext,type ContextSection} from '@/services/live/discussion-context';
-import type {ChatRunReference,CitationItem,ProposalPart,SelectedSource,ThreadAccess,TurnStatus} from './types';
+import {pinnedOfferDocument,type ChatRunReference,type CitationItem,type ProposalPart,type SelectedSource,type ThreadAccess,type TurnStatus} from './types';
 import {approvalNoticeKey,decisionGate,followUpNoticeKey,proposalUiState,type DecisionChoice,type LocalDecision} from './approval';
 import type {OutputLinkPart} from './types';
 import type {PanelProposal} from './parts';
@@ -82,7 +82,7 @@ function SourcePicker({t,client,session,threadId,canViewOffer,selected,onToggleS
       <h4>{t(section.title)}</h4>
       {section.notice&&<p className="conversation-panel-note">{t(section.notice)}</p>}
       {section.items.map(item=><label key={item.id} className="conversation-source-option">
-        <input type="checkbox" disabled={busy} checked={selected.some(source=>source.id===item.id)} onChange={event=>onToggleSource({id:item.id,label:item.label},event.target.checked)}/>
+        <input type="checkbox" disabled={busy} checked={selected.some(source=>(pinnedOfferDocument(source.id)?.id??source.id)===item.id)} onChange={event=>onToggleSource({id:item.id,label:item.label},event.target.checked)}/>
         <span>{item.title!==item.label&&!item.id.startsWith('results:')?item.title:t(item.label)}</span>
         {(item.id.startsWith('document:')||item.id.startsWith('fact:'))&&item.status?<span className="pill gray">{t(item.status.replaceAll('_',' '))}</span>:null}
       </label>)}
@@ -111,7 +111,7 @@ function SourcesTab({t,citations,selectedSources,canEdit,onToggleSource,sourcesB
   return <div className="conversation-sources">
     {citations.length>0&&<><h4>{t('Cited sources')}</h4><ul className="conversation-citations" aria-label={t('Cited sources')}>{citations.map(item=><li key={item.id}>{item.href?<button type="button" onClick={()=>navigate(item.href!)}><Link2 size={13} aria-hidden="true"/>{t(item.label)}</button>:<span className="pill gray">{t(item.label)}</span>}</li>)}</ul></>}
     <h4>{t('Selected sources')} ({selectedSources.length})</h4>
-    {selectedSources.length?<ul className="conversation-selected-sources">{selectedSources.map(source=><li key={source.id}><span>{t(source.label)}</span>{canEdit&&<button type="button" disabled={sourcesBusy} onClick={()=>onToggleSource(source,false)}>{t('Remove')}</button>}</li>)}</ul>:<p className="conversation-panel-empty">{t('No sources selected.')}</p>}
+    {selectedSources.length?<ul className="conversation-selected-sources">{selectedSources.map(source=><li key={source.id}><span>{t(source.label)}{pinnedOfferDocument(source.id)&&` · ${t('Revision')} ${pinnedOfferDocument(source.id)?.version}`}</span>{canEdit&&<button type="button" disabled={sourcesBusy} onClick={()=>onToggleSource(source,false)}>{t('Remove')}</button>}</li>)}</ul>:<p className="conversation-panel-empty">{t('No sources selected.')}</p>}
     {canEdit&&selectedSources.some(source=>source.id.startsWith('drive:'))&&<button type="button" disabled={sourcesBusy} onClick={onRemoveDrive}>{t('Remove unavailable Google Drive selections')}</button>}
     <SourcePicker t={t} client={client} session={session} threadId={threadId} canViewOffer={canViewOffer} selected={selectedSources} onToggleSource={onToggleSource} busy={sourcesBusy} navigate={navigate} contextRevision={contextRevision}/>
     <details className="conversation-panel-details"><summary>{t('Google Drive')}</summary>{drive}</details>

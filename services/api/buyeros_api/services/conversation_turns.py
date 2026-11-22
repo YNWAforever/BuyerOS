@@ -239,7 +239,7 @@ def _execution_refs(grounding) -> list[dict]:
         try:
             if prefix == 'document':
                 ref = SourceRef(id=uuid.UUID(rest), version=revision, kind='document',
-                    locator=source_id, retention_class='durable')
+                    locator=grounding.document_pins.get(source_id, source_id), retention_class='durable')
             elif prefix == 'fact':
                 # fact:profile:<profile>:<fact>
                 fact_id = rest.rsplit(':', 1)[-1]
@@ -461,8 +461,9 @@ def thread_title(text: str) -> str:
 
 
 def _turn_body(payload: TurnRequest) -> dict:
-    # Old receipts were computed before the optional prospect revision existed.
-    return payload.model_dump(mode='json', exclude={'buyer_version'} if payload.buyer_version is None else None)
+    # Keep request hashes compatible with receipts from before these optional fields.
+    return payload.model_dump(mode='json', exclude={field for field in ('buyer_version', 'offer_sources')
+        if getattr(payload, field) is None})
 
 
 def request_fingerprint(scope: Scope, payload: TurnRequest, thread_id) -> str:
@@ -473,7 +474,8 @@ def request_fingerprint(scope: Scope, payload: TurnRequest, thread_id) -> str:
         'expected_thread_version': payload.expected_thread_version,
         'language': payload.language, 'text': payload.text,
         'skill_id': payload.skill_id, 'template_id': payload.template_id,
-        **({'buyer_version': payload.buyer_version} if payload.buyer_version is not None else {})})
+        **({'buyer_version': payload.buyer_version} if payload.buyer_version is not None else {}),
+        **({'offer_sources': payload.offer_sources.model_dump(mode='json')} if payload.offer_sources else {})})
 
 
 def _check_version(actual, expected):
@@ -548,14 +550,14 @@ async def _message_count(session, thread) -> int:
             ConversationThreadMessage.thread_id == thread.id))).scalar_one()
 
 
-async def _grounding(session, scope: Scope, thread, buyer=None):
+async def _grounding(session, scope: Scope, thread, buyer=None, *, initial=None):
     raw = [source.get('id') for source in (thread.sources or [])
         if isinstance(source, dict) and isinstance(source.get('id'), str)]
     resolvable = [value for value in raw if value.split(':', 1)[0] in
         {'document', 'fact', 'drive'}][:MAX_GROUNDING_SOURCES]
     notices = []
-    grounding = Grounding([], [])
-    if resolvable:
+    grounding = initial or Grounding([], [])
+    if resolvable and initial is None:
         try:
             grounding = await resolve_sources(session, workspace_id=scope.workspace_id,
                 project_id=scope.project_id, source_ids=resolvable, readonly=True)
@@ -825,6 +827,8 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
     model_available = False
     if payload.buyer_version is not None and (payload.thread_id is not None or payload.buyer_id is None):
         raise ApiError(422, 'INVALID_REQUEST', 'prospect revision requires a new linked discussion')
+    if payload.offer_sources is not None and payload.buyer_version is None:
+        raise ApiError(422, 'INVALID_REQUEST', 'initial offer sources require a versioned prospect')
     if payload.thread_id is not None:
         thread, role = await load(session, scope.workspace_id, scope.project_id,
             payload.thread_id, scope.actor_id, edit=True, lock=False)
@@ -902,6 +906,14 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
         return await _replay(session, scope, row, payload)
     if thread is not None:
         _check_version(thread.version, payload.expected_thread_version)
+    initial_sources = []
+    initial_grounding = None
+    if payload.offer_sources:
+        initial_sources = [{'id': f'document:{doc.id}:v{doc.version}:profile:{payload.offer_sources.profile_id}',
+                            'label': 'Offer document'}
+                           for doc in payload.offer_sources.documents]
+        initial_grounding = await resolve_sources(session, workspace_id=scope.workspace_id,
+            project_id=scope.project_id, source_ids=[source['id'] for source in initial_sources])
     if payload.buyer_version is not None:
         from ..db.buyers import ProjectBuyer
         version = await session.scalar(select(ProjectBuyer.version).where(
@@ -922,7 +934,7 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
                     project_id=scope.project_id, owner_user_id=scope.actor_id,
                     buyer_id=payload.buyer_id,
                     template_id=payload.template_id or 'custom',
-                    title=thread_title(payload.text), sources=[], runs=[], version=1)
+                    title=thread_title(payload.text), sources=initial_sources, runs=[], version=1)
                 session.add(thread)
                 await session.flush()
                 saved_fp = request_fingerprint(scope, payload, thread.id)
@@ -947,7 +959,7 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
                 # lock. Refresh the selected-project row so current offer revision
                 # and document state is what the final grounding sees.
                 await session.refresh(project)
-                grounding, grounding_notices = await _grounding(session, scope, thread, buyer)
+                grounding, grounding_notices = await _grounding(session, scope, thread, buyer, initial=initial_grounding)
                 skill = skill_for(thread, payload)
                 drive_ids = await _drive_sources(session, scope, thread)
                 if (answer_override is not None

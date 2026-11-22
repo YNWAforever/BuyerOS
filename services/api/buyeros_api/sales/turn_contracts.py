@@ -128,6 +128,23 @@ class TurnNotice(Contract):
     recovery: Recovery | None = None
 
 
+class TurnOfferDocument(Contract):
+    id: UUID
+    version: Annotated[StrictInt, Field(ge=1, le=9007199254740991)]
+
+
+class TurnOfferSources(Contract):
+    profile_id: UUID
+    documents: Annotated[tuple[TurnOfferDocument, ...], Field(min_length=1, max_length=8)]
+
+    @field_validator('documents')
+    @classmethod
+    def unique_documents(cls, documents):
+        if len({document.id for document in documents}) != len(documents):
+            raise ValueError('duplicate offer document')
+        return documents
+
+
 class TurnRequest(Contract):
     # ``thread_id`` is optional: a turn-first request creates the thread and the
     # first user message in the same transaction (Amendment A1).
@@ -141,6 +158,7 @@ class TurnRequest(Contract):
     # Only honoured when this request creates the thread (Amendment A1 path).
     buyer_id: UUID | None = None
     buyer_version: Annotated[StrictInt, Field(ge=1, le=9007199254740991)] | None = None
+    offer_sources: TurnOfferSources | None = None
 
     @field_validator("text")
     @classmethod

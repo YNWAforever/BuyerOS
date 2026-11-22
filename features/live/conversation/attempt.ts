@@ -8,6 +8,7 @@
  * new attempt.
  */
 import type {ChatThread} from './types';
+import {readTurnOfferSources,type TurnOfferSources} from '../../../services/live/conversation-turn';
 
 export type TurnAttempt={
   threadId:string|null;
@@ -18,6 +19,7 @@ export type TurnAttempt={
   expectedVersion:number|null;
   buyerId?:string;
   buyerVersion?:number;
+  offerSources?:TurnOfferSources;
 };
 export type UnresolvedAttempt=TurnAttempt&{savedAt:number;routeKey:string};
 export function retryAttempt(previous:TurnAttempt|null,next:TurnAttempt):TurnAttempt{
@@ -51,5 +53,8 @@ export function readAttempt(value:unknown,expectedRouteKey?:string):UnresolvedAt
   const buyerId=prospect?.[1],buyerVersion=prospect?Number(prospect[2]):undefined;
   if(row.buyerId!==buyerId||row.buyerVersion!==buyerVersion||
     (buyerId&&(!uuid.test(buyerId)||!Number.isSafeInteger(buyerVersion)||threadId!==null)))return null;
-  return {threadId,clientMessageId,text,skillId,language,expectedVersion,savedAt,routeKey,...(buyerId?{buyerId,buyerVersion}:{})};
+  const offerSources=readTurnOfferSources(row.offerSources);
+  if(row.offerSources!==undefined&&(!buyerId||!offerSources))return null;
+  return {threadId,clientMessageId,text,skillId,language,expectedVersion,savedAt,routeKey,
+    ...(buyerId?{buyerId,buyerVersion}:{}),...(offerSources?{offerSources}:{})};
 }

@@ -336,6 +336,12 @@
 }
 .conversation-prospect-source{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:12px 14px;color:var(--buyeros-muted);font-size:12px}
 .conversation-prospect-source button{max-width:100%;white-space:normal;text-align:left}
+.conversation-prospect-offer{margin:0 14px 12px;padding:10px 12px;border:1px solid var(--buyeros-border);border-radius:8px;min-width:0}
+.conversation-prospect-offer summary{cursor:pointer;font-weight:600;min-height:30px;align-content:center}
+.conversation-prospect-offer fieldset{display:grid;gap:12px;border:0;min-width:0;padding:0;max-height: min(48vh,420px);overflow:auto}
+.conversation-prospect-document{border-top:1px solid var(--buyeros-border);padding:8px 4px;overflow-wrap:anywhere}
+.conversation-prospect-document label{display:flex;align-items:center;gap:8px;min-height:30px;font-weight:600}
+.conversation-prospect-document p,.conversation-prospect-document ul{margin:3px 0 7px}
 @media(max-width:360px){.conversation-compose-actions small{display:none}.conversation-chips:not(.conversation-contextual-chips){display:none}}
 /* The studio is also mounted standalone by the browser gate, outside the app
    shell, so its controls carry their own visible keyboard indicator. */
