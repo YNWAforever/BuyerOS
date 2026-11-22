@@ -37,6 +37,8 @@ import {liveZh} from './locale';
 import {cachedProjects, cachedWorkspaces, clearScopeCache, rememberProjects, rememberWorkspaces} from './scope-cache';
 
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
+const clearedProjectRecords={profile:null,buyer:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
+  discussion:null,discussion_version:null,preparation:null,revision:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
 function updateUrl(router: ReturnType<typeof useRouter>, changes: Record<string, string | null>) {
   const url = new URL(window.location.href);
@@ -265,11 +267,11 @@ export function LiveWorkspace() {
   function mayLeaveOffer(){return !document.querySelector('[data-live-unsaved="true"]:not([data-baseline-revision])') || window.confirm(t('Discard unsaved changes?'));}
   function chooseWorkspace(id:string) {
     if (workspaces.kind !== 'ready' || !workspaces.items.some(item => item.id === id)) return;
-    void session.transition(async()=>{if(!mayLeaveOffer())return;allowAutoSelection.current=true;setAccessError('');setSelectionError('');setProjects({kind:'loading'});session.next({workspace:id,project:null});updateUrl(router,{workspace:id,project:null,profile:null,buyer:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null});}).catch(()=>{});
+    void session.transition(async()=>{if(!mayLeaveOffer())return;allowAutoSelection.current=true;setAccessError('');setSelectionError('');setProjects({kind:'loading'});session.next({workspace:id,project:null});updateUrl(router,{workspace:id,project:null,...clearedProjectRecords});}).catch(()=>{});
   }
   function chooseProject(id:string) {
     if (projects.kind !== 'ready' || !projects.items.some(item => item.id === id)) return;
-    void session.transition(async()=>{if(!mayLeaveOffer())return;setSelectionError('');session.next({project:id});updateUrl(router,{project:id,profile:null,buyer:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null});}).catch(()=>{});
+    void session.transition(async()=>{if(!mayLeaveOffer())return;setSelectionError('');session.next({project:id});updateUrl(router,{project:id,...clearedProjectRecords});}).catch(()=>{});
   }
   function saved(info:{projectId:string;icpVersionId:string}) {
     updateUrl(router,{workspace,project:info.projectId,profile:info.icpVersionId});

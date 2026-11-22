@@ -301,7 +301,11 @@ function PreparationEditor({buyerId,locale,canEdit,canReview,origin,discussionId
 
 function preparationText(locale:LeadLocale,value:string){return locale==='zh-HK'?(liveZh[value]??leadText(locale,value)):value;}
 function DiscussionOriginLink({origin,locale}:{origin:LeadPreparationOrigin;locale:LeadLocale}){
-  return <p><LeadLink href={`/app/discussions/s/${origin.discussion_id}`}>{preparationText(locale,'Open originating discussion')}</LeadLink>
+  const {session}=useWorkspaceSession();
+  const {workspace,project}=session.current();
+  if(!workspace||!project)return null;
+  const scope=new URLSearchParams({workspace,project});
+  return <p><LeadLink href={`/app/discussions/s/${origin.discussion_id}?${scope}`}>{preparationText(locale,'Open originating discussion')}</LeadLink>
     {' '}{preparationText(locale,'Discussion revision')} {origin.discussion_version}</p>;
 }
 function PreparationLinks({preparation,locale}:{preparation:LeadPreparation;locale:LeadLocale}){
