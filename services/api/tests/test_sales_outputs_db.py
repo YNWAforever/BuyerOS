@@ -1,4 +1,4 @@
-﻿"""Task6 canonical outputs: real owned PostgreSQL and deterministic section validation."""
+"""Task6 canonical outputs: real owned PostgreSQL and deterministic section validation."""
 import importlib
 import uuid
 import pytest
@@ -103,6 +103,10 @@ def test_postgres_output_regeneration_keeps_old_revision(outputs_pg):
     response=c.client.get(root+'/'+str(old.id),params={'revision':old.revision},headers=headers())
     assert response.status_code==200,response.text
     assert response.json()['data']['content']==old.content.model_dump(mode='json')
+    assert response.json()['data']['saved_at']==old.model_dump(mode='json')['saved_at']
+    assert old.saved_at is not None and new.saved_at >= old.saved_at
+    latest=c.client.get(root,params={'offset':0,'limit':1},headers=headers()).json()['data']
+    assert latest['items'][0]['saved_at']==new.model_dump(mode='json')['saved_at']
     assert response.headers['cache-control']=='no-store'
     assert c.client.get(c.path,headers=headers()).json()['data']['state']=='completed'
     with psycopg.connect(c.dsn) as db:

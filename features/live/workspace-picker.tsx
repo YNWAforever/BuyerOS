@@ -40,7 +40,7 @@ import {cachedProjects, cachedWorkspaces, clearScopeCache, rememberProjects, rem
 
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
 const clearedProjectRecords={profile:null,buyer:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
-  discussion:null,discussion_version:null,preparation:null,revision:null,document:null,review:null,research_profile:null};
+  discussion:null,discussion_version:null,preparation:null,revision:null,document:null,export:null,list_id:null,review:null,research_profile:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
 function updateUrl(router: ReturnType<typeof useRouter>, changes: Record<string, string | null>) {
   const url = new URL(window.location.href);
@@ -271,13 +271,24 @@ export function LiveWorkspace() {
     return () => own.abort();
   }, [client,session,workspace,project,projectKnown,requestedProfile,reviewHandoff,overviewRoute]);
   function mayLeaveOffer(){return !document.querySelector('[data-live-unsaved="true"]:not([data-baseline-revision])') || window.confirm(t('Discard unsaved changes?'));}
+  function switchScope(nextWorkspace:string|null,nextProject:string|null){
+    const leaveReport=documentsForPath(pathname)&&pathname!=='/app/documents';
+    const params=new URLSearchParams();
+    if(nextWorkspace)params.set('workspace',nextWorkspace);
+    if(nextProject)params.set('project',nextProject);
+    const library=`/app/documents?${params}`;
+    if(leaveReport)beginNavigation(library);
+    session.next({workspace:nextWorkspace,project:nextProject});
+    updateUrl(router,{workspace:nextWorkspace,project:nextProject,...clearedProjectRecords});
+    if(leaveReport)router.replace(library);
+  }
   function chooseWorkspace(id:string) {
     if (workspaces.kind !== 'ready' || !workspaces.items.some(item => item.id === id)) return;
-    void session.transition(async()=>{if(!mayLeaveOffer())return;allowAutoSelection.current=true;setAccessError('');setSelectionError('');setProjects({kind:'loading'});session.next({workspace:id,project:null});updateUrl(router,{workspace:id,project:null,...clearedProjectRecords});}).catch(()=>{});
+    void session.transition(async()=>{if(!mayLeaveOffer())return;allowAutoSelection.current=true;setAccessError('');setSelectionError('');setProjects({kind:'loading'});switchScope(id,null);}).catch(()=>{});
   }
   function chooseProject(id:string) {
     if (projects.kind !== 'ready' || !projects.items.some(item => item.id === id)) return;
-    void session.transition(async()=>{if(!mayLeaveOffer())return;setSelectionError('');session.next({project:id});updateUrl(router,{project:id,...clearedProjectRecords});}).catch(()=>{});
+    void session.transition(async()=>{if(!mayLeaveOffer())return;setSelectionError('');switchScope(workspace,id);}).catch(()=>{});
   }
   function saved(info:{projectId:string;icpVersionId:string}) {
     updateUrl(router,{workspace,project:info.projectId,profile:info.icpVersionId});
@@ -375,11 +386,10 @@ export function LiveWorkspace() {
     {authorized && capabilityBlocked && shell==='unavailable' && <section className="panel" role="alert"><h2>{salesCapabilityText(locale,'unavailable')}</h2><p>{t(capability.reason)}</p><button disabled={capability.refreshing} onClick={()=>capability.retry()}>{salesCapabilityText(locale,'retry')}</button></section>}
     {localeError && <section className="panel" role="alert">{localizeError(localeError)}</section>}
     {authorized && projectKnown && discussion && <LiveConversation enabled={conversationHome} salesAdmissionEnabled={shell==='conversation'} session={session} client={client} pathname={pathname} locale={locale} t={t} navigate={navigate} canViewOffer={canEdit&&projectActive} canViewResults={true}/>}
-    {authorized&&projectKnown&&documentsForPath(pathname)&&(
-       conversationHome&&pathname==='/app/documents'?<OfferDocumentDetailRoute {...{locale,t}} canEdit={canEdit&&projectActive}>
-         <SalesDocuments admissionEnabled key={snapshot.identity+pathname} {...{session,client,t,navigate,pathname}}/>
-       </OfferDocumentDetailRoute>:<SalesDocuments admissionEnabled={conversationHome} key={snapshot.identity+pathname} {...{session,client,t,navigate,pathname}}/>
-     )}
+     {authorized&&projectKnown&&documentsForPath(pathname)&&
+       <OfferDocumentDetailRoute {...{locale,t}} enabled={conversationHome&&pathname==='/app/documents'} canEdit={canEdit&&projectActive}>
+         <SalesDocuments admissionEnabled={conversationHome} key={snapshot.identity+pathname} {...{session,client,t,navigate,pathname,locale}}/>
+       </OfferDocumentDetailRoute>}
     {authorized&&projectKnown&&reviewHandoff&&<LiveProfilePanel key={`${snapshot.identity}:review:${requestedProfile??''}`}
        handoff profileId={requestedProfile} canApprove={canApprove&&projectActive} canHandOff={canEdit&&projectActive} t={t} onNavigate={navigate}/>}
      {authorized && projectKnown && overviewRoute && !reviewHandoff && <>

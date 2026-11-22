@@ -359,7 +359,7 @@ for(const language of ['en','zh-HK'])test(`fix1 owned capability recovery ${lang
   await expect(page.locator('.sales-output')).toBeVisible();
   await gotoPage(page,`/app/discover/${cfg.run}?${base}`);
   await page.locator('summary').filter({hasText:language==='en'?'Linked outputs':'相關成果'}).click();
-  await page.getByRole('button',{name:cfg.outputKind.replaceAll('_',' ')+' · 1',exact:true}).click();
+  await page.locator(`button[data-output-id="${cfg.output}"]`).click();
   await expect(page.locator('.sales-output')).toBeVisible();
   await expect(page).toHaveURL(new RegExp('/app/documents/'+cfg.output+'/versions/1'));
   await expect(page.getByRole('button',{name:language==='en'?'New discussion with this output':'以此成果開始新討論',exact:true})).toHaveCount(0);

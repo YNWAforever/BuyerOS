@@ -4,7 +4,7 @@ import type {SessionScope} from './session';
 export class SalesOutputs extends SalesTransport {
   permissions(id:string){return this.request<S['OutputPermissions']>(`/sales-outputs/${id}/permissions`);}
   get(id:string,revision?:number){return this.request<S['OutputVersion']>(`/sales-outputs/${encodeURIComponent(id)}${revision===undefined?'':`/versions/${revision}`}`);}
-  list(native?:S['NativeRef'],offset=0){return this.request<S['OutputCollectionResponse']['data']>(`/sales-outputs?offset=${offset}&limit=50${native?`&native_surface=${native.surface}&native_id=${encodeURIComponent(native.id)}`:''}`);}
+  list(native?:S['NativeRef'],offset=0,limit=50){return this.request<S['OutputCollectionResponse']['data']>(`/sales-outputs?offset=${offset}&limit=${limit}${native?`&native_surface=${native.surface}&native_id=${encodeURIComponent(native.id)}`:''}`);}
   versions(id:string){return this.request<S['OutputPage']>(`/sales-outputs/${id}/versions`);}
   review(task:string){return this.request<S['OutputReview']>(`/sales-tasks/${task}/output-review`);}
   save(input:S['OutputSave']){return this.request<S['OutputVersion']>('/sales-outputs','POST',input,input.expected_task_revision);}

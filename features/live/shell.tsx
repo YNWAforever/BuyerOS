@@ -1,6 +1,6 @@
 import type {ReactNode} from 'react';
 import {ChevronRight} from 'lucide-react';
-import {discussionForPath} from './conversation-home';
+import {discussionForPath,documentsForPath} from './conversation-home';
 
 /** Route copy for the live page heading. Paths mirror the workspace router in workspace-picker. */
 export function liveRouteMeta(pathname: string, conversationHome=false): {title: string; description: string} {
@@ -18,6 +18,7 @@ export function liveRouteMeta(pathname: string, conversationHome=false): {title:
   if (pathname === '/app/discover') return {title: 'Buyers', description: 'Find the right companies. Know why they belong on your list.'};
   if (pathname === '/app/runs' || pathname.startsWith('/app/discover/')) return {title: 'Research', description: 'Track research progress, failures and recovery.'};
   if (pathname === '/app/results') return {title: 'Results', description: 'Review outcomes, costs and manual follow-up records.'};
+  if (documentsForPath(pathname)) return {title: 'Documents', description: ''};
   if (pathname === '/app/outreach') return {title: 'Outreach', description: 'Prepare grounded outreach. Every message stays under human review.'};
   if (pathname === '/app/settings') return {title: 'Settings', description: 'Members, roles, language, budgets and policy.'};
   if (pathname === '/app/operations') return {title: 'Operations', description: 'Readiness, jobs, retries and the audit trail.'};
@@ -61,7 +62,7 @@ export function LiveFrame({t, pathname, navigation, scope, footer, header, child
       {header}
       <div className="content">
         {!hideHeading && <div className="page-heading live-page-heading">
-          <div><h1>{t(meta.title)}</h1><p>{t(meta.description)}</p></div>
+          <div><h1>{t(meta.title)}</h1>{meta.description&&<p>{t(meta.description)}</p>}</div>
         </div>}
         {children}
       </div>

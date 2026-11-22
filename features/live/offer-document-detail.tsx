@@ -10,10 +10,10 @@ import {LeadLink} from './lead-workflow/link';
 
 type Document=components['schemas']['OfferDocument'];
 type Props={t:(value:string)=>string;locale:'en'|'zh-HK';canEdit:boolean};
-export function OfferDocumentDetailRoute({children,...props}:Props&{children:ReactNode}){
+export function OfferDocumentDetailRoute({children,enabled,...props}:Props&{children:ReactNode;enabled:boolean}){
   const id=useSearchParams().get('document');
   const {identity}=useSessionSnapshot();
-  if(!id)return children;
+  if(!enabled||!id)return children;
   return <OfferDocumentDetail key={`${identity}:${id}`} {...props} id={id}/>;
 }
 
