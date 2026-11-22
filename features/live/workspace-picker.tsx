@@ -339,7 +339,9 @@ export function LiveWorkspace() {
     {diagnostic.result==='failed'&&<label>{t('Diagnostic details')}<textarea aria-label={t('Diagnostic details')} readOnly rows={7} value={diagnostic.text}/></label>}
   </>:null;
   // Conversation routes own their heading and context: no page heading, no scope panels.
-  const hideHeading=conversationHome&&Boolean(discussion);
+  const firstProjectEntry=authorized&&!project&&!selectionError&&projects.kind==='ready'&&!projects.items.length&&
+    (pathname==='/app'||pathname==='/app/overview'&&!reviewHandoff);
+  const hideHeading=firstProjectEntry||conversationHome&&Boolean(discussion);
   const signOut=()=>void session.transition(async()=>{if(!mayLeaveOffer())return;clearScopeCache();session.setToken(undefined);await auth.signOut();}).catch(()=>{});
   // The retained shell keeps its original scope panels, account footer and top-bar
   // controls; only the conversation shell moves them into the compact sidebar.
@@ -354,7 +356,7 @@ export function LiveWorkspace() {
     {(workspaces.kind==='error'||workspaces.kind==='ready'&&!workspaces.items.length)&&<><p>{t('Contact your workspace administrator.')}</p><button onClick={()=>void copyDiagnostics()}>{t('Copy diagnostics')}</button></>}
     {diagnosticPanel}
   </section>
-  {authorized&&<section className="panel" aria-label={t('Project selection')}><h2>{t('Projects')}</h2>
+  {authorized&&!firstProjectEntry&&<section className="panel" aria-label={t('Project selection')}><h2>{t('Projects')}</h2>
     {projects.kind==='loading'&&<p role="status">{t('Loading projects…')}</p>}
     {projects.kind==='error'&&<><p role="alert">{localizeError(projects.message)}</p><button onClick={()=>{setProjects({kind:'loading'});setProjectRefresh(value=>value+1);}}>{t('Retry loading projects')}</button></>}
     {projects.kind==='ready'&&(projects.items.length?<label className="live-scope-select">{t('Project')} <select aria-label={t('Project')} value={project||''} onChange={event=>chooseProject(event.target.value)}><option value="">{t('Choose project')}</option>{projects.items.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>:<p>{t('No projects yet.')}</p>)}
@@ -380,9 +382,14 @@ export function LiveWorkspace() {
        search={shell==='conversation'&&authorized&&projectKnown&&workspace&&project?<ProjectSearch key={snapshot.identity}
          {...{client,session,workspace,project,locale,t,navigate}} projectName={projectName??t('This project')}/>:undefined}
        languagePicker={conversationHome?undefined:languagePicker} signOut={conversationHome?undefined:<button onClick={signOut}>{t('Sign out')}</button>}/>}>
-    {conversationHome?noAccess:legacyScope}
+    {firstProjectEntry&&<section className="panel" aria-labelledby="first-project-heading">
+       <h1 id="first-project-heading">{t(canCreate?'Create your first project':'No projects available')}</h1>
+       <p>{t(canCreate?'Define your offer and the buyers you want to reach.':'Ask a workspace administrator for access to a project.')}</p>
+       {canCreate&&<button type="button" className="live-primary" onClick={()=>navigate('/app/discover/new')}>{t('New project')}</button>}
+     </section>}
+     {conversationHome?noAccess:legacyScope}
     {!conversationHome&&selectionError&&<section className="panel" role="alert">{t(selectionError)}</section>}
-    {authorized && capabilityBlocked && shell==='checking' && <section className="panel" role="status" aria-live="polite"><p>{salesCapabilityText(locale,'checking')}</p></section>}
+    {authorized && projectKnown && capabilityBlocked && shell==='checking' && <section className="panel" role="status" aria-live="polite"><p>{salesCapabilityText(locale,'checking')}</p></section>}
     {authorized && capabilityBlocked && shell==='unavailable' && <section className="panel" role="alert"><h2>{salesCapabilityText(locale,'unavailable')}</h2><p>{t(capability.reason)}</p><button disabled={capability.refreshing} onClick={()=>capability.retry()}>{salesCapabilityText(locale,'retry')}</button></section>}
     {localeError && <section className="panel" role="alert">{localizeError(localeError)}</section>}
     {authorized && projectKnown && discussion && <LiveConversation enabled={conversationHome} salesAdmissionEnabled={shell==='conversation'} session={session} client={client} pathname={pathname} locale={locale} t={t} navigate={navigate} canViewOffer={canEdit&&projectActive} canViewResults={true}/>}

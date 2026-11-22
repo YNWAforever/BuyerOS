@@ -73,19 +73,20 @@ for(const conversationHome of [false,true])test(`conversation navigation fits de
  }finally{await browser.close();}
 });
 
-// Project home is the SME front door: one question, one composer, six task cards,
-// recent work, and no repeated workspace/project selector panels.
-test('project home is a task-first dashboard with one heading and no selector panels',async()=>{
+test('project home prioritizes pending work and keeps the existing composer and starters',async()=>{
  const harness=await fixtureHarness({route:'/app'});
  try{
   const {page,posts}=harness;
   await page.getByRole('textbox',{name:'Message BuyerOS'}).waitFor();
   assert.equal(await page.getByRole('heading',{level:1}).count(),1,'exactly one h1');
-  assert.equal(await page.getByRole('heading',{name:'What do you want to get done?',exact:true}).count(),1);
+  assert.equal(await page.getByRole('heading',{name:'Ask BuyerOS',exact:true}).count(),1);
   assert.equal(await page.getByRole('heading',{name:'Start with a task',exact:true}).count(),1);
   assert.equal(await page.locator('.conversation-home-card').count(),6,'all six guided outcomes are visible');
   assert.equal(await page.locator('.live-scope-grid').count(),0,'no selector panels on the home route');
   assert.match(await page.locator('.conversation-home-recent').innerText(),/Research buyer/,'continue rows link saved threads');
+   assert.deepEqual(await page.locator('.conversation-home h2').allTextContents(),[
+    'Needs attention','Continue where you left off','Ask BuyerOS','Start with a task',
+   ]);
   assert.match(await page.locator('.conversation-home-kicker').innerText(),/Fixture project/i);
   await page.screenshot({path:shots+'/home-desktop.png',fullPage:true});
   // A card prefills the reviewed prompt; it never sends on its own.

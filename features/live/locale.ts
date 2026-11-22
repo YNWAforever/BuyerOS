@@ -652,6 +652,10 @@ export const liveZh: Record<string,string> = {
   'Loading workspaces…':'載入工作區中…','Loading projects…':'載入專案中…','Retry loading workspaces':'重試載入工作區','Retry loading projects':'重試載入專案',
 
   'No projects yet.':'尚未有專案。','Choose workspace':'選擇工作區','Choose project':'選擇專案',
+   'Create your first project':'建立第一個專案',
+   'Define your offer and the buyers you want to reach.':'定義你的產品或服務，以及你想接觸的買家。',
+   'No projects available':'沒有可用專案',
+   'Ask a workspace administrator for access to a project.':'請聯絡工作區管理員以取得專案存取權。',
   'Sign in':'登入',
   'Profile history':'輪廓歷史','Current approved':'目前已批准','Pending review':'待審批',
   'Approve profile':'批准輪廓','Profile details':'輪廓詳情','Offer facts':'產品事實',

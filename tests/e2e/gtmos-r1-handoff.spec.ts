@@ -1,7 +1,9 @@
-import {expect,test,type APIRequestContext,type Page} from '@playwright/test';
+import {expect as playwrightExpect,test,type APIRequestContext,type Page} from '@playwright/test';
 import {apiBase,entry,leadBuyer,leadProject,resetLead,signInLead} from './fixtures/lead-workflow';
 import {project as secondProject} from './fixtures/workbench-auth';
 
+// Preparation writes settle through apply, readback and acknowledgement on the local database.
+const expect=playwrightExpect.configure({timeout:15_000});
 const operator={Authorization:'Bearer fixture-access'};
 const reviewer={Authorization:'Bearer fixture-reviewer'};
 const viewer={Authorization:'Bearer fixture-viewer'};
@@ -97,11 +99,17 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
     await panel.getByRole('textbox',{name:'Preparation subject',exact:true}).fill('Alternative purchasing follow-up');
     await panel.getByRole('textbox',{name:'Preparation body',exact:true}).fill('Could we discuss an alternative quantity?');
     await panel.getByRole('checkbox',{name:'Thai jasmine rice',exact:true}).check();
+    const alternativeApply=page.waitForResponse(response=>response.request().method()==='POST'&&/\/lead-intents\/[^/]+\/apply$/.test(response.url()));
     await panel.getByRole('button',{name:'Save to outreach preparations',exact:true}).click();
-    await expect(panel.getByRole('combobox',{name:'Saved preparation'}).locator('option:checked')).toHaveText(/Alternative purchasing follow-up/);
-    const otherId=await panel.getByRole('combobox',{name:'Saved preparation'}).inputValue();
+    const alternativeSaved=await alternativeApply;
+    expect(alternativeSaved.status()).toBe(200);
+    const {resource_id:otherId}=(await alternativeSaved.json()).data;
+    expect(otherId).toBeTruthy();
     expect(otherId).not.toBe(resourceId);
-    await panel.getByRole('combobox',{name:'Saved preparation'}).selectOption(resourceId);
+    const savedPreparation=panel.getByRole('combobox',{name:'Saved preparation'});
+    await expect(savedPreparation).toHaveValue(otherId);
+    await expect(savedPreparation.locator('option:checked')).toHaveText(/Alternative purchasing follow-up/);
+    await savedPreparation.selectOption(resourceId);
     await expect(panel.getByRole('textbox',{name:'Preparation body',exact:true})).toHaveValue(body);
     await panel.getByRole('textbox',{name:'Content review reason',exact:true}).fill('Request review of this specific trial follow-up.');
     await panel.getByRole('button',{name:'Request content review',exact:true}).click();
