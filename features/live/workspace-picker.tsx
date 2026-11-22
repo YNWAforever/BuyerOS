@@ -405,7 +405,7 @@ export function LiveWorkspace() {
       <PilotBudgetPanel key={`pilot-summary-${snapshot.identity}`} locale={locale} isAdmin={canArchive} summary/>
       <LeadProgressPanel key={`lead-overview-${snapshot.identity}`} mode="overview" locale={locale} onNavigate={navigate}/>
       <LiveProfilePanel key={`${workspace}-${project}`} canApprove={canApprove&&projectActive} t={t}/>
-      <LiveUsage key={`usage-${workspace}-${project}`} locale={locale} t={t}/>
+      <LiveUsage key={`usage-${snapshot.identity}`} t={t}/>
       {canArchive && <details className="live-project-management" key={`management-${workspace}-${project}`}>
         <summary>{t('Project management')}</summary>
         <LiveProjectManager key={`manager-${workspace}-${project}`} projectId={project!} t={t} onArchived={()=>{session.next({project:null});updateUrl(router,{project:null,profile:null});setProjects({kind:'loading'});setProjectRefresh(value=>value+1);}}/>

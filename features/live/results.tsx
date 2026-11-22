@@ -12,11 +12,11 @@ function utcDate(value:string){return `${value}T00:00:00.000Z`;}
 function localInput(value:string){const date=new Date(value);return new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);}
 function localeDate(value:string,locale:'en'|'zh-HK'){return new Date(value).toLocaleString(locale==='zh-HK'?'zh-HK':'en-US');}
 
-export function LiveUsage({t,locale}:{t:(value:string)=>string;locale:'en'|'zh-HK'}){
-  const {client,session}=useWorkspaceSession(),scope=useSessionSnapshot().scope;
-  const month=utcMonth();
-  const [from,setFrom]=useState(month.from.slice(0,10)),[to,setTo]=useState(month.to.slice(0,10));
-  const [applied,setApplied]=useState({from:month.from,to:month.to}),[refresh,setRefresh]=useState(0);
+export function LiveUsage({t}:{t:(value:string)=>string}){
+  const {client,session}=useWorkspaceSession(),{scope,identity}=useSessionSnapshot();
+  const [applied,setApplied]=useState(()=>utcMonth()),[refresh,setRefresh]=useState(0);
+  const [from,setFrom]=useState(applied.from.slice(0,10)),[to,setTo]=useState(applied.to.slice(0,10));
+  const periodChanged=utcDate(from)!==applied.from||utcDate(to)!==applied.to;
   const [usage,setUsage]=useState<Usage|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
   useEffect(()=>{
     if(!scope.workspace||!scope.project)return;
@@ -25,24 +25,41 @@ export function LiveUsage({t,locale}:{t:(value:string)=>string;locale:'en'|'zh-H
       .catch(cause=>{if(active&&!(cause instanceof LiveCancelled))setError(describeLiveError(cause));})
       .finally(()=>{if(active)setLoading(false);});
     return()=>{active=false;};
-  },[client,session,scope.workspace,scope.project,applied,refresh]);
-  function apply(){if(!from||!to||from>=to){setError(t('Choose an increasing UTC date range.'));return;}setUsage(null);setLoading(true);setError('');setApplied({from:utcDate(from),to:utcDate(to)});setRefresh(v=>v+1);}
+  },[client,session,identity,scope.workspace,scope.project,applied,refresh]);
+  function apply(){
+    if(!from||!to||from>=to){setError('Choose an increasing UTC date range.');return;}
+    setUsage(null);setLoading(true);setError('');setApplied({from:utcDate(from),to:utcDate(to)});
+  }
   return <section className="panel" aria-label={t('Usage')}><h2>{t('Usage')}</h2>
-    <p>{t('UTC half-open period; changing language does not change these dates.')}</p>
     <div className="inline live-usage-controls"><label>{t('From UTC')} <input type="date" aria-label={t('From UTC')} value={from} onChange={e=>setFrom(e.target.value)}/></label>
       <label>{t('To UTC')} <input type="date" aria-label={t('To UTC')} value={to} onChange={e=>setTo(e.target.value)}/></label>
       <button type="button" onClick={apply}>{t('Apply period')}</button><button type="button" onClick={()=>{setUsage(null);setLoading(true);setError('');setRefresh(v=>v+1);}}>{t('Refresh usage')}</button></div>
-    {loading&&<p role="status">{t('Loading usage…')}</p>}{error&&<p role="alert">{error}</p>}
-    {usage&&<><p>{t('As of')}: {localeDate(usage.as_of,locale)}</p><details><summary>{t('Technical details')}</summary><p>{t('Project')}: <code>{usage.project_id}</code></p></details>
-      <div className="grid two-col"><div className="activity"><b>{t('Settled metered cost')}</b><p>{money(usage.total_settled)}</p></div>
-        <div className="activity"><b>{t('Active holds')}</b><p>{money(usage.total_reserved)}</p></div>
-        <div className="activity"><b>{t('Remaining approved budget')}</b><p>{money(usage.remaining)}</p></div>
-        <div className="activity"><b>{t('New accepted companies')}</b><p>{usage.accepted_company_count}</p></div>
-        <div className="activity"><b>{t('Contactable accepted companies')}</b><p>{usage.eligible_contactable_company_count}</p></div>
-        <div className="activity"><b>{t('Blended cost per accepted company')}</b><p>{money(usage.cost_per_accepted_company)}</p></div>
-        <div className="activity"><b>{t('Blended cost per contactable company')}</b><p>{money(usage.cost_per_contactable_accepted_company)}</p></div></div>
-      <p className="muted">{t('Actual recorded cost includes failed and partial work and signed refunds. Holds are separate. A zero denominator is shown as an em dash.')}</p>
-      <details><summary>{t('Cost categories')}</summary>{usage.categories.map(row=><p key={row.category}>{t(row.category)}: {money(row.settled)} · {t('Held cost')}: {money(row.reserved)}</p>)}</details>
+    {periodChanged&&<p role="status">{t('Apply the edited dates to change the report period.')}</p>}
+    {loading&&<p role="status">{t('Loading usage…')}</p>}{error&&<p role="alert">{t(error)}</p>}
+    {usage&&<>
+      <section aria-label={t('Usage for the applied period')}>
+        <h3>{t('Usage for the applied period')}</h3>
+        <p>{t('{from} to {to} UTC, excluding the end date.').replace('{from}',new Date(usage.from).toISOString().slice(0,10)).replace('{to}',new Date(usage.to).toISOString().slice(0,10))}</p>
+        <div className="grid two-col">
+          <div className="activity"><b>{t('Settled metered cost')}</b><p>{money(usage.total_settled)}</p></div>
+          <div className="activity"><b>{t('New accepted companies')}</b><p>{usage.accepted_company_count}</p></div>
+          <div className="activity"><b>{t('Contactable accepted companies')}</b><p>{usage.eligible_contactable_company_count}</p></div>
+          <div className="activity"><b>{t('Blended cost per accepted company')}</b><p>{money(usage.cost_per_accepted_company)}</p></div>
+          <div className="activity"><b>{t('Blended cost per contactable company')}</b><p>{money(usage.cost_per_contactable_accepted_company)}</p></div>
+        </div>
+        <details><summary>{t('How these metrics are calculated')}</summary><p>{t(usage.denominator_definition)}</p></details>
+        <details><summary>{t('Settled cost by category')}</summary>{usage.categories.map(row=><p key={row.category}>{t(row.category)}: {money(row.settled)}</p>)}</details>
+      </section>
+      <section aria-label={t('Current budget and holds')}>
+        <h3>{t('Current budget and holds')}</h3>
+        <p>{t('As of')} <time dateTime={usage.as_of}>{new Date(usage.as_of).toISOString().slice(0,16).replace('T',' ')} UTC</time></p>
+        <div className="grid two-col">
+          <div className="activity"><b>{t('Active holds')}</b><p>{money(usage.total_reserved)}</p></div>
+          <div className="activity"><b>{t('Remaining approved budget for the current billing period')}</b><p>{money(usage.remaining)}</p></div>
+        </div>
+        <details><summary>{t('Active holds by category')}</summary>{usage.categories.map(row=><p key={row.category}>{t(row.category)}: {money(row.reserved)}</p>)}</details>
+      </section>
+      <details><summary>{t('Technical details')}</summary><p>{t('Project')}: <code>{usage.project_id}</code></p></details>
     </>}
   </section>;
 }
@@ -119,7 +136,7 @@ export function LiveResults({locale,canReview,canEdit,canQuote,canAssign,canImpo
   return <>
     <LiveBuyerResults {...{contextualStudio,locale,canReview,canEdit,canQuote,canAssign,canImport,ownMembershipId}}
       onManualOutcome={canRecord?openBuyer:undefined} manualOutcomeBusy={busy}/>
-    <LiveUsage locale={locale} t={t}/>
+    <LiveUsage t={t}/>
     <section className="panel" aria-label={t('Manual outcomes')}><h2>{t('Manual outcomes')}</h2>
     <p>{t('These stages are entered by staff. They do not verify mailbox activity or send a message.')}</p>
     {canRecord&&<div><p>{correcting?t('Correcting an earlier event'):buyer?t('Selected buyer')+': '+buyer.name:t('Select a buyer in Results to record an outcome.')}</p>
