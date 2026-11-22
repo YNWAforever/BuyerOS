@@ -17613,6 +17613,14 @@ components:
         context_hash:
           type: string
           title: Context Hash
+        owner_names:
+          type: object
+          propertyNames:
+            format: uuid
+          additionalProperties:
+            type: string
+          title: Owner Names
+          description: Eligible assignee display names for the listed rows and selected owner, available to authorized directory readers.
       additionalProperties: false
       type: object
       required:

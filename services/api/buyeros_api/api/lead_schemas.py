@@ -380,6 +380,7 @@ class LeadProgressPage(LeadStrict):
     metrics: LeadMetrics
     as_of: AwareDatetime
     context_hash: str
+    owner_names: dict[UUID, str] = Field(default_factory=dict)
 
 
 class LeadProductFactRef(LeadStrict):

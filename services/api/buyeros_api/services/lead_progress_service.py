@@ -6,6 +6,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..api.deps import permission_for_roles
 from ..api.errors import ApiError
 from ..api.lead_schemas import (
     LeadScope, LeadFilters, LeadCaseView, LeadMetrics, LeadProgressPage, LeadObservationRecord,
@@ -15,7 +16,9 @@ from ..db.icp import canonical_hash
 from ..db.lead_workflow import (
     LeadCaseState, LeadObservation, LeadReview, LeadReviewEvidence, LeadPrivatePayload,
 )
+from ..db.models import Membership, User
 from ..db.runs import Person, ContactPoint
+from .membership_directory import eligible_owner_predicate, member_display_name
 from .lead_evidence_service import require_permission, observation_data, personal_policy
 from .lead_review_service import review_data
 from .lead_quality import evaluate_lead_quality, reviewed_subjects
@@ -167,5 +170,15 @@ async def get_lead_progress(
     totals = metrics(selected)
     context = canonical_hash([{"buyer_id": str(row.buyer_id), "version": row.version,
                                 "quality": row.quality.model_dump(mode="json")} for row in selected])
-    return LeadProgressPage(items=selected[offset:offset+limit], offset=offset, limit=limit,
-        total=len(selected), metrics=totals, as_of=now, context_hash=context).model_dump(mode="json")
+    page = selected[offset:offset+limit]
+    owner_names = {}
+    if permission_for_roles(scope.roles, "assignBuyerOwners"):
+        owner_ids = {row.owner_user_id for row in page if row.owner_user_id is not None}
+        if filters.owner_user_id is not None:
+            owner_ids.add(filters.owner_user_id)
+        if owner_ids:
+            owners = await session.execute(select(User.id, User.display_name).join(Membership, Membership.user_id == User.id)
+                .where(eligible_owner_predicate(scope.workspace_id), User.id.in_(owner_ids)))
+            owner_names = {user_id: member_display_name(name, user_id) for user_id, name in owners}
+    return LeadProgressPage(items=page, offset=offset, limit=limit, total=len(selected), metrics=totals,
+        as_of=now, context_hash=context, owner_names=owner_names).model_dump(mode="json")

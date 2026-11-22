@@ -23,6 +23,9 @@ export function LeadProgressPanel({mode,locale,canEdit=false,canAssign=false,onN
   const criterion=params.get('lead_qualifies')??'',stage=params.get('lead_stage')??'';
   const owner=params.get('lead_owner')??'',due=params.get('lead_due')??'';
   const directory=useOwnerDirectory(ownMembershipId,mode==='queue'&&canAssign);
+  const mine=owner==='mine';
+  const ownUserId=mine?directory.ownUserId:null;
+  const lookingUpSelf=mine&&!ownUserId&&directory.loading;
   const queryKey=JSON.stringify([criterion,stage,owner,due]);
   const [projection,setProjection]=useState<{query:string;offset:number;value:LeadProgressPage}|null>(null);
   const [error,setError]=useState(''),[loading,setLoading]=useState(false);
@@ -41,13 +44,13 @@ export function LeadProgressPanel({mode,locale,canEdit=false,canAssign=false,onN
     const filters:LeadFilters={
       ...(criteria.includes(criterion as typeof criteria[number])?{qualifies_for:criterion as typeof criteria[number]}:{}),
       ...(stages.includes(stage as typeof stages[number])?{stage:stage as typeof stages[number]}:{}),
-      ...(owner==='unassigned'?{owner_unassigned:true}:owner==='mine'?(directory.ownUserId?{owner_user_id:directory.ownUserId}:{}):owner?{owner_user_id:owner}:{}),...(due?{due_before:due}:{}),
+      ...(owner==='unassigned'?{owner_unassigned:true}:mine?(ownUserId?{owner_user_id:ownUserId}:{}):owner?{owner_user_id:owner}:{}),...(due?{due_before:due}:{}),
     };
     try{
       if(signal.aborted)return;
-      if(owner==='mine'&&!directory.ownUserId){
+      if(mine&&!ownUserId){
         setProjection(null);setLoading(false);
-        setError(directory.loading?'':'Your current member identity is unavailable.');return;
+        setError(lookingUpSelf?'':'Your current member identity is unavailable.');return;
       }
       setLoading(true);setError('');
       const value=await loadLeadProgress(client,session,filters,signal,offset,20);
@@ -55,7 +58,7 @@ export function LeadProgressPanel({mode,locale,canEdit=false,canAssign=false,onN
     }catch(cause){
       if(current()&&!(cause instanceof LiveCancelled)){setProjection(null);setError(describeLiveError(cause));}
     }finally{if(current())setLoading(false);}
-  },[client,session,criterion,stage,owner,due,offset,queryKey,directory.ownUserId,directory.loading]);
+  },[client,session,criterion,stage,owner,due,offset,queryKey,mine,ownUserId,lookingUpSelf]);
   useEffect(()=>{
     const own=new AbortController();
     void Promise.resolve().then(()=>refresh(own.signal));
@@ -64,11 +67,25 @@ export function LeadProgressPanel({mode,locale,canEdit=false,canAssign=false,onN
   function url(path:string,extra:Record<string,string>={}){
     const scope=session.current();return `${path}?${new URLSearchParams({workspace:scope.workspace!,project:scope.project!,...extra})}`;
   }
-  function filter(value:Record<string,string>){
+  function queueUrl(changes:Record<string,string>){
+    const filters={lead_qualifies:criterion,lead_stage:stage,lead_owner:owner,lead_due:due,...changes};
+    return url('/app/operations',Object.fromEntries(Object.entries(filters).filter(([,value])=>value)));
+  }
+  function metricUrl(key:typeof criteria[number]){
+    // Each successive criterion requires the prior proof. Keep the intersection
+    // with the active criterion because the server's count already applied it.
+    const stricter=criteria[Math.max(criteria.indexOf(criterion as typeof key),criteria.indexOf(key))];
+    return queueUrl({lead_qualifies:stricter});
+  }
+  function navigateQueue(path:string){
     setOffset(0);setSelected('');
-    const next=url('/app/operations',{...(criterion?{lead_qualifies:criterion}:{}),...(stage?{lead_stage:stage}:{}),
-      ...(owner?{lead_owner:owner}:{}),...(due?{lead_due:due}:{}),...value});
-    if(onNavigate)onNavigate(next);
+    onNavigate?.(path);
+  }
+  function filter(changes:Record<string,string>){navigateQueue(queueUrl(changes));}
+  function ownerName(id:string){
+    if(!canAssign)return t('Unavailable member');
+    const name=page?.owner_names?page.owner_names[id]:directory.name(id);
+    return name&&name!==id?name:t('Unavailable member');
   }
   return <section className="panel" aria-label={t('Lead workflow')}>
     <h2>{t('Lead workflow')}</h2>
@@ -85,7 +102,7 @@ export function LeadProgressPanel({mode,locale,canEdit=false,canAssign=false,onN
         {directory.error&&<p role="alert">{directory.error} <button onClick={directory.retry}>{t('Retry members')}</button></p>}
         <label>{t('Owner')}<select aria-label={t('Owner')} value={owner} onChange={e=>filter({lead_owner:e.target.value})}>
           <option value="">{t('All owners')}</option><option value="mine" disabled={!directory.ownUserId}>{t('Mine')}</option><option value="unassigned">{t('Unassigned')}</option>
-          {owner&&!['mine','unassigned'].includes(owner)&&!directory.items.some(row=>row.user_id===owner)&&<option value={owner}>{directory.name(owner)||t('Unavailable member')}</option>}
+          {owner&&!['mine','unassigned'].includes(owner)&&!directory.items.some(row=>row.user_id===owner)&&<option value={owner}>{ownerName(owner)}</option>}
           {directory.items.map(member=><option key={member.membership_id} value={member.user_id}>{member.display_name===member.user_id?t('Unavailable member'):member.display_name} · {member.membership_id.slice(-6)}</option>)}
         </select></label>
         {directory.offset+directory.items.length<directory.total&&<button disabled={directory.loading} onClick={directory.more}>{t('More members')}</button>}
@@ -93,14 +110,14 @@ export function LeadProgressPanel({mode,locale,canEdit=false,canAssign=false,onN
         <LeadLink onNavigate={onNavigate} href={url('/app/operations')}>{t('Clear lead filters')}</LeadLink>
       </>}
     {page&&!error&&<>
-      <div className="grid two-col">{metrics.map(([key,metric,label,target])=><LeadLink key={key} onNavigate={onNavigate} href={url('/app/operations',{lead_qualifies:key})}>{t(label)}: {page.metrics[metric]} / {target}</LeadLink>)}</div>
+      <div className="grid two-col">{metrics.map(([key,metric,label,target])=><LeadLink key={key} onNavigate={onNavigate?navigateQueue:undefined} href={metricUrl(key)}>{t(label)}: {page.metrics[metric]} / {target}</LeadLink>)}</div>
       <p>{t('As of')}: <time dateTime={page.as_of}>{leadTime(page.as_of,locale)}</time></p>
       {mode==='queue'&&<>
         <p>{t('Matching companies')}: {page.total}</p>
         {page.items.length===0&&<p>{t('No matching companies.')}</p>}
         {page.items.map(row=><article className="activity lead-queue-item" key={row.buyer_id} data-lead-buyer={row.buyer_id}>
           <h3>{row.company_name}</h3><p>{t(row.stage)}</p><p>{row.next_action||t('Next action not recorded.')}</p>
-          <p>{t('Follow-up date')}: {row.due_on??t('Unknown')} · {t('Owner')}: {row.owner_user_id?(directory.name(row.owner_user_id)||t('Unavailable member')):t('Unassigned')}</p>
+          <p>{t('Follow-up date')}: {row.due_on??t('Unknown')} · {t('Owner')}: {row.owner_user_id?ownerName(row.owner_user_id):t('Unassigned')}</p>
           {row.quality.blockers.map(value=><p key={value}>{t(value)}</p>)}
           <div className="inline"><button onClick={()=>setSelected(value=>value===row.buyer_id?'':row.buyer_id)}>{t('Review company evidence')}</button>
             <LeadLink onNavigate={onNavigate} href={url('/app/outreach',{buyer:row.buyer_id})}>{t('Prepare contact content')}</LeadLink>

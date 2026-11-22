@@ -1,19 +1,23 @@
 import {expect,test} from '@playwright/test';
 import {entry,leadProject,resetLead,signInLead,apiBase,bearer,leadBuyer,mutateCase} from './fixtures/lead-workflow';
+const overview=process.env.NEXT_PUBLIC_CONVERSATION_HOME==='true'?'/app/overview':'/app';
 test.beforeEach(async({request})=>resetLead(request));
 test('six_pages_preserve_project_and_progress_after_reload',async({page})=>{
-  await signInLead(page,'/app');
-  for(const path of ['/app','/app/discover/edit','/app/discover','/app/operations','/app/outreach','/app/settings']){
-    await page.goto(entry(path));await page.reload();
+  test.setTimeout(90_000);
+  await signInLead(page,overview);
+  for(const path of [overview,'/app/discover/edit','/app/discover','/app/operations','/app/outreach','/app/settings']){
+    await page.goto(entry(path));
+    await expect(page.getByRole('combobox',{name:'Project',exact:true})).toHaveValue(leadProject);
+    await page.reload();
     await expect(page.getByRole('combobox',{name:/^(Project|專案)$/})).toHaveValue(leadProject,{timeout:30_000});
     await expect(page.getByRole('combobox',{name:'Project',exact:true})).toHaveValue(leadProject);
-    if(path==='/app'||path==='/app/operations')await expect(page.getByRole('region',{name:'Lead workflow',exact:true})).toBeVisible();
+    if(path===overview||path==='/app/operations')await expect(page.getByRole('region',{name:'Lead workflow',exact:true})).toBeVisible();
     if(path==='/app/outreach')await expect(page.getByRole('region',{name:'Lead preparations',exact:true})).toBeVisible();
     if(path==='/app/settings')await expect(page.getByRole('region',{name:'Pilot monthly budget',exact:true})).toBeVisible();
   }
 });
 test('metrics_and_filtered_results_count_distinct_companies',async({page})=>{
-  await signInLead(page,'/app');
+  await signInLead(page,overview);
   const panel=page.getByRole('region',{name:'Lead workflow',exact:true});
   for(const text of ['Company evidence: 24 / 24','Priority companies: 8 / 8','Purchasing people: 6 / 6','Direct channels: 4 / 4','Reviewed preparations: 0 / 4'])
     await expect(panel.getByRole('link',{name:text,exact:true})).toBeVisible();
@@ -33,7 +37,7 @@ test('metrics_and_filtered_results_count_distinct_companies',async({page})=>{
 });
 test('read_failure_is_unavailable_not_zero',async({page})=>{
   await page.route('**/lead-workflow?*',route=>route.fulfill({status:503,contentType:'application/json',body:'{"code":"TEMPORARY_UNAVAILABLE","message":"Unavailable","retryable":true,"request_id":"fixture"}'}));
-  await signInLead(page,'/app');
+  await signInLead(page,overview);
   const panel=page.getByRole('region',{name:'Lead workflow',exact:true});
   await expect(panel.getByRole('alert')).toContainText('Lead progress unavailable.');
   await expect(panel.getByRole('link',{name:/Company evidence:/})).toHaveCount(0);

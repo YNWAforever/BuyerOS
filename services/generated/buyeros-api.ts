@@ -4988,6 +4988,13 @@ export interface components {
             as_of: string;
             /** Context Hash */
             context_hash: string;
+            /**
+             * Owner Names
+             * @description Eligible assignee display names for the listed rows and selected owner, available to authorized directory readers.
+             */
+            owner_names?: {
+                [key: string]: string;
+            };
         };
         /** LeadQuality */
         LeadQuality: {

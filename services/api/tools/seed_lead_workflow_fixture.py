@@ -172,6 +172,20 @@ def apply_lead_fixture_scenario(dsn, scenario):
                 db.execute("UPDATE project_buyers SET owner_user_id=%s,version=version+1 "
                            "WHERE id=%s AND workspace_id=%s AND project_id=%s",
                            (actor,buyer,WORKSPACE,PROJECT))
+        elif scenario == "paged_owners":
+            owner_id = "e3700000-0000-4000-8000-000000000017"
+            for number in range(1, 18):
+                user = f"e3700000-0000-4000-8000-{number:012d}"
+                membership = f"e3800000-0000-4000-8000-{number:012d}"
+                name = "Fixture Morgan Chan" if user == owner_id else f"Fixture Queue Colleague {number:02d}"
+                db.execute("INSERT INTO users(id,issuer,subject,display_name) VALUES (%s,'urn:buyeros:e2e',%s,%s) "
+                           "ON CONFLICT(id) DO UPDATE SET display_name=EXCLUDED.display_name",
+                           (user, f"queue-colleague-{number}", name))
+                db.execute("INSERT INTO memberships(id,workspace_id,user_id,roles,active) "
+                           "VALUES (%s,%s,%s,ARRAY['operator'],true) ON CONFLICT(id) DO UPDATE SET active=true",
+                           (membership, WORKSPACE, user))
+            db.execute("UPDATE project_buyers SET owner_user_id=%s,version=version+1 "
+                       "WHERE id=%s AND workspace_id=%s AND project_id=%s", (owner_id, BUYERS[1], WORKSPACE, PROJECT))
         elif scenario == "product_caveat":
             content = db.execute("SELECT content FROM icp_versions WHERE id=%s", (ICP,)).fetchone()[0]
             content["offer_facts"] = []
