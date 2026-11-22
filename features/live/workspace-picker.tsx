@@ -284,7 +284,7 @@ export function LiveWorkspace() {
     const target=new URL(path,window.location.origin);applyConversationNavigationScope(target,params,conversationHome);
     void session.transition(async()=>{if(mayLeaveOffer()){
       if(navigateLocalDiscussion(pathname,target,conversationHome,window.history))return;
-      beginNavigation(target.pathname+target.search);router.push(target.pathname+target.search);
+      beginNavigation(target.pathname+target.search);router.push(target.pathname+target.search+target.hash);
     }}).catch(()=>{});
   }
   const signInFrame=(body:React.ReactNode)=><main ref={signInMain} tabIndex={-1} className="main-shell live-workspace live-signin">

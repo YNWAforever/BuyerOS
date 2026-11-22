@@ -389,6 +389,11 @@ class LeadProductFactRef(LeadStrict):
     offer_revision: StrictInt = Field(ge=1)
 
 
+class LeadPreparationOrigin(LeadStrict):
+    discussion_id: UUID
+    discussion_version: StrictInt = Field(ge=1, le=9007199254740991)
+
+
 class LeadPreparationInput(LeadStrict):
     person_id: UUID | None = None
     contact_id: UUID | None = None
@@ -400,6 +405,7 @@ class LeadPreparationInput(LeadStrict):
     lead_review_id: UUID | None = None
     company_source_check_ids: list[UUID] = Field(default_factory=list, max_length=10)
     previous_revision_id: UUID | None = None
+    origin_discussion: LeadPreparationOrigin | None = None
 
     @model_validator(mode="after")
     def unique_references(self):

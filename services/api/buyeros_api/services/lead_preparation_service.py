@@ -13,7 +13,7 @@ from ..db.icp import Project, IcpVersion, canonical_hash
 from ..db.ingestion import OfferDocument
 from ..db.lead_workflow import (
     LeadPreparation, LeadPreparationRevision, LeadPreparationEvidence, LeadPreparationContentReview,
-    LeadActionIntent,
+    LeadActionIntent, LeadPrivatePayload,
 )
 from ..db.policy import PolicyDecision
 from ..db.runs import Person, ContactPoint
@@ -214,9 +214,33 @@ async def preparation_context(session, scope, data, now, *, case_view=None, subj
             "deadline": deadline, "blockers": blockers, "documents": documents, "case": case}
 
 
-async def validate_preparation_input(session, scope, data, now, *, action="preparation.create"):
+async def _origin_thread(session, scope, identity, *, lock=False):
+    from .conversation_access import load
+    thread, _ = await load(session, scope.workspace_id, scope.project_id, identity, scope.actor_id, lock=lock)
+    if thread.buyer_id != scope.buyer_id:
+        raise ApiError(404, "NOT_FOUND", "discussion not found for this prospect")
+    return thread
+
+
+async def visible_preparation_content(session, scope, content):
+    if content is not None and content.origin_discussion is not None:
+        try:
+            await _origin_thread(session, scope, content.origin_discussion.discussion_id)
+        except ApiError as error:
+            if error.status_code != 404:
+                raise
+            return content.model_copy(update={"origin_discussion": None})
+    return content
+
+
+async def validate_preparation_input(session, scope, data, now, *, action="preparation.create", lock_origin=False):
     require_permission(scope, "editDraft")
     await assert_active_project(session, scope)
+    if action == "preparation.create" and data.origin_discussion is not None:
+        origin = data.origin_discussion
+        thread = await _origin_thread(session, scope, origin.discussion_id, lock=lock_origin)
+        if thread.version != origin.discussion_version:
+            raise ApiError(412, "STALE_REVISION", "reopen the latest discussion before saving a preparation")
     return await preparation_context(session, scope, data, now, action=action)
 
 
@@ -232,7 +256,7 @@ def _template(data, context):
 
 
 async def _append_revision(session, scope, row, data, context):
-    body = data.model_dump(mode="json")
+    body = data.model_dump(mode="json", exclude={"origin_discussion"} if data.origin_discussion is None else None)
     stored = {"input": body, "facts": context["facts"], "source_references": context["source_references"],
               "offer_document_ids": [item["id"] for item in context["documents"]]}
     payload = await save_private_payload(session, scope, stored, context["deadline"], data.person_id, data.contact_id)
@@ -250,8 +274,11 @@ async def _append_revision(session, scope, row, data, context):
     return revision
 
 
-async def create_preparation(session: AsyncSession, *, scope: LeadScope, data: LeadPreparationInput, now: datetime):
-    context = await validate_preparation_input(session, scope, data, now)
+async def create_preparation(session: AsyncSession, *, scope: LeadScope, data: LeadPreparationInput, now: datetime,
+                             expected_context_hash=None):
+    context = await validate_preparation_input(session, scope, data, now, lock_origin=True)
+    if expected_context_hash is not None and expected_context_hash != context["hash"]:
+        raise ApiError(412, "STALE_REVISION", "preparation sources changed before saving")
     data = _template(data, context)
     row = LeadPreparation(id=uuid4(), workspace_id=scope.workspace_id, project_id=scope.project_id,
         buyer_id=scope.buyer_id, company_id=scope.company_id, state="editing", version=1, current_revision=1)
@@ -261,6 +288,14 @@ async def create_preparation(session: AsyncSession, *, scope: LeadScope, data: L
     append_audit(session, workspace_id=scope.workspace_id, actor_id=scope.actor_id,
                  action="lead.preparation.created", entity_type="lead_preparation", entity_id=row.id)
     return await get_preparation(session, scope=scope, preparation_id=row.id, now=now)
+
+
+async def preserve_preparation_origin(session, scope, previous, data, now):
+    _, stored = await retained_payload(session, scope, previous.payload_id, now)
+    origin = LeadPreparationInput.model_validate(stored["input"]).origin_discussion if stored else None
+    if data.origin_discussion is not None and data.origin_discussion != origin:
+        raise ApiError(409, "INVALID_STATE", "the originating discussion cannot be changed")
+    return data.model_copy(update={"origin_discussion": origin})
 
 
 async def revise_preparation(
@@ -274,6 +309,7 @@ async def revise_preparation(
     previous = await _revision(session, scope, row)
     if data.previous_revision_id and data.previous_revision_id != previous.id:
         raise ApiError(412, "STALE_REVISION", "preparation revision changed")
+    data = await preserve_preparation_origin(session, scope, previous, data, now)
     context = await validate_preparation_input(session, scope, data, now, action="preparation.revise")
     row.current_revision += 1
     row.version += 1
@@ -336,7 +372,8 @@ async def get_preparation(
         id=row.id, workspace_id=row.workspace_id, project_id=row.project_id, buyer_id=row.buyer_id,
         company_id=row.company_id, version=row.version, revision_id=revision.id, revision_number=revision.revision_number,
         state=state, stored_state=row.state, context_hash=revision.context_hash, content_hash=revision.content_hash,
-        content=content, facts=facts, source_references=sources, blockers=list(dict.fromkeys(blockers)),
+        content=await visible_preparation_content(session, scope, content), facts=facts,
+        source_references=sources, blockers=list(dict.fromkeys(blockers)),
         context_current=current, redacted=stored is None, reviewed_by_user_id=proof.recorded_by_user_id if proof else None,
         reviewed_at=proof.created_at if proof else None, created_at=row.created_at,
         review_reason=review_reason, state_reason=state_reason,
@@ -390,10 +427,25 @@ async def archive_preparation(session, *, scope, preparation_id, expected_versio
         expected_version=expected_version, reason=reason, now=now, archive=True)
 
 
-async def list_preparations(session, *, scope, offset, limit, now):
+async def list_preparations(session, *, scope, offset, limit, now, discussion_id=None):
     require_permission(scope, "listDrafts")
     conditions = (LeadPreparation.workspace_id == scope.workspace_id,
                   LeadPreparation.project_id == scope.project_id, LeadPreparation.buyer_id == scope.buyer_id)
+    if discussion_id is not None:
+        await _origin_thread(session, scope, discussion_id)
+        origin = LeadPrivatePayload.contents["input"]["origin_discussion"]["discussion_id"].astext
+        current_origin = select(LeadPreparationRevision.id).join(LeadPrivatePayload, (
+            (LeadPrivatePayload.workspace_id == LeadPreparationRevision.workspace_id)
+            & (LeadPrivatePayload.project_id == LeadPreparationRevision.project_id)
+            & (LeadPrivatePayload.id == LeadPreparationRevision.payload_id)
+        )).where(
+            LeadPreparationRevision.workspace_id == scope.workspace_id,
+            LeadPreparationRevision.project_id == scope.project_id,
+            LeadPreparationRevision.preparation_id == LeadPreparation.id,
+            LeadPreparationRevision.revision_number == LeadPreparation.current_revision,
+            LeadPrivatePayload.retention_expires_at > now, origin == str(discussion_id),
+        )
+        conditions += (current_origin.exists(),)
     total = await session.scalar(select(func.count()).select_from(LeadPreparation).where(*conditions))
     ids = (await session.scalars(select(LeadPreparation.id).where(*conditions)
         .order_by(LeadPreparation.created_at.desc(), LeadPreparation.id).offset(offset).limit(limit))).all()
@@ -414,7 +466,7 @@ async def has_current_reviewed_preparation(session, scope, case_view, now, *, su
     return False
 
 
-async def list_preparation_revisions(session, *, scope, preparation_id, offset, limit, now):
+async def list_preparation_revisions(session, *, scope, preparation_id, offset, limit, now, revision_id=None):
     require_permission(scope, "getDraft")
     root, scope = await _row(session, scope, preparation_id)
     conditions = (
@@ -422,20 +474,26 @@ async def list_preparation_revisions(session, *, scope, preparation_id, offset, 
         LeadPreparationRevision.project_id == scope.project_id,
         LeadPreparationRevision.preparation_id == root.id,
     )
+    if revision_id is not None:
+        conditions += (LeadPreparationRevision.id == revision_id,)
     total = await session.scalar(select(func.count()).select_from(LeadPreparationRevision).where(*conditions))
     rows = (await session.scalars(select(LeadPreparationRevision).where(*conditions)
         .order_by(LeadPreparationRevision.revision_number.desc()).offset(offset).limit(limit))).all()
     items = []
     for row in rows:
         _, stored = await retained_payload(session, scope, row.payload_id, now)
+        content = None
         if stored:
+            candidate = LeadPreparationInput.model_validate(stored["input"])
             try:
-                await preparation_context(session, scope, LeadPreparationInput.model_validate(stored["input"]), now)
+                await preparation_context(session, scope, candidate, now)
             except ApiError:
-                stored = None
+                pass
+            else:
+                content = await visible_preparation_content(session, scope, candidate)
         items.append({"id": str(row.id), "preparation_id": str(root.id),
                       "revision_number": row.revision_number, "content_hash": row.content_hash,
                       "context_hash": row.context_hash, "created_at": row.created_at,
-                      "content": stored["input"] if stored else None,
-                      "historical": True, "redacted": stored is None})
+                      "content": content.model_dump(mode="json", exclude_unset=True) if content else None,
+                      "historical": True, "redacted": content is None})
     return {"items": items, "offset": offset, "limit": limit, "total": total}

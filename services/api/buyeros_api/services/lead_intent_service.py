@@ -123,7 +123,7 @@ async def _view(session, scope, row, now):
     allowed = content is not None
     if allowed and row.action.startswith("preparation."):
         from ..api.lead_schemas import LeadPreparationInput
-        from .lead_preparation_service import preparation_context, _row, _revision
+        from .lead_preparation_service import preparation_context, visible_preparation_content, _row, _revision
         try:
             cited = body
             if row.action not in {"preparation.create", "preparation.revise"}:
@@ -133,7 +133,10 @@ async def _view(session, scope, row, now):
                 if not retained:
                     raise ApiError(403, "POLICY_BLOCKED", "retained preparation required")
                 cited = retained["input"]
-            await preparation_context(session, scope, LeadPreparationInput.model_validate(cited), now)
+            candidate = LeadPreparationInput.model_validate(cited)
+            await preparation_context(session, scope, candidate, now)
+            if row.state == "prepared" and row.action == "preparation.create" and candidate.origin_discussion is not None:
+                allowed = (await visible_preparation_content(session, scope, candidate)).origin_discussion is not None
         except ApiError:
             allowed = False
     elif allowed and personal_action(row.action):
@@ -169,6 +172,8 @@ async def prepare_intent(
     # A source-free blanket gate cannot represent the approved manual scope.
     deadline = now + timedelta(days=LOCAL_CONFIGURATION_INTENT_DAYS)
     body = data.model_dump(mode="json")
+    if data.action in {"preparation.create", "preparation.revise"} and data.payload.origin_discussion is None:
+        body["payload"].pop("origin_discussion", None)
     fingerprint = canonical_hash({"scope": [str(scope.workspace_id), str(scope.project_id),
                                           str(scope.buyer_id), str(scope.company_id)], "body": body})
     outcome = await begin_idempotency(session, workspace_id=scope.workspace_id, actor_id=scope.actor_id,
@@ -187,6 +192,7 @@ async def prepare_intent(
     if row is None:
         person_id, contact_id = None, None
         offer_document_ids = []
+        preparation_context_hash = None
         if data.action == "observation.append":
             deadline = await validate_observation(session, scope, data.payload, now)
             person_id = data.payload.person.person_id if data.payload.person else None
@@ -196,10 +202,15 @@ async def prepare_intent(
             deadline, _ = await validate_lead_review(session, scope, data.payload, now)
             person_id, contact_id = data.payload.person_id, data.payload.contact_id
         elif data.action in {"preparation.create", "preparation.revise"}:
-            from .lead_preparation_service import validate_preparation_input, _row
+            from .lead_preparation_service import validate_preparation_input, preserve_preparation_origin, _row, _revision
+            payload = data.payload
             if data.target_id is not None:
-                await _row(session, scope, data.target_id)
-            context = await validate_preparation_input(session, scope, data.payload, now, action=data.action)
+                preparation, _ = await _row(session, scope, data.target_id)
+                previous = await _revision(session, scope, preparation)
+                payload = await preserve_preparation_origin(session, scope, previous, payload, now)
+            context = await validate_preparation_input(session, scope, payload, now, action=data.action)
+            if data.action == "preparation.create" and payload.origin_discussion is not None:
+                preparation_context_hash = context["hash"]
             deadline = context["deadline"]
             offer_document_ids = [item["id"] for item in context["documents"]]
             person_id, contact_id = data.payload.person_id, data.payload.contact_id
@@ -222,10 +233,10 @@ async def prepare_intent(
                 offer_document_ids = [str(source.document_id) for source in data.payload.source_refs if source.document_id]
         try:
             async with session.begin_nested():
-                private = await save_private_payload(session, scope, {
-                    "payload": body["payload"], "offer_document_ids": offer_document_ids,
-                },
-                                                      deadline, person_id, contact_id)
+                private_data = {"payload": body["payload"], "offer_document_ids": offer_document_ids}
+                if preparation_context_hash is not None:
+                    private_data["preparation_context_hash"] = preparation_context_hash
+                private = await save_private_payload(session, scope, private_data, deadline, person_id, contact_id)
                 row = LeadActionIntent(id=uuid.uuid4(), workspace_id=scope.workspace_id,
                     project_id=scope.project_id, buyer_id=scope.buyer_id, actor_id=scope.actor_id,
                     action=data.action, target_id=data.target_id, expected_version=data.expected_version,
@@ -309,7 +320,8 @@ async def apply_intent(
         )
         if row.action == "preparation.create":
             result = await create_preparation(session, scope=scope,
-                data=LeadPreparationInput.model_validate(content["payload"]), now=now)
+                data=LeadPreparationInput.model_validate(content["payload"]), now=now,
+                expected_context_hash=content.get("preparation_context_hash"))
         elif row.action == "preparation.revise":
             result = await revise_preparation(session, scope=scope, preparation_id=row.target_id,
                 data=LeadPreparationInput.model_validate(content["payload"]), expected_version=row.expected_version, now=now)

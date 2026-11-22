@@ -5157,6 +5157,11 @@ export interface components {
              */
             data_mode: "live";
         };
+        LeadPreparationOrigin: {
+            /** Format: uuid */
+            discussion_id: string;
+            discussion_version: number;
+        };
         /** LeadPreparationInput */
         LeadPreparationInput: {
             /** Person Id */
@@ -5189,6 +5194,7 @@ export interface components {
             company_source_check_ids?: string[];
             /** Previous Revision Id */
             previous_revision_id?: string | null;
+            origin_discussion?: components["schemas"]["LeadPreparationOrigin"] | null;
         };
         /** LeadPreparationIntent */
         LeadPreparationIntent: {
@@ -10539,6 +10545,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                discussion_id?: string;
             };
             header?: never;
             path: {
@@ -10608,6 +10615,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                revision_id?: string;
             };
             header?: never;
             path: {

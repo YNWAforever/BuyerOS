@@ -11,7 +11,7 @@ async function signIn(page:Page,initialPath=`/app/discover?workspace=${workspace
 }
 
 test('a prospect deep link opens its exact dossier outside the current list page',async({page})=>{
-  const prospect='e2000000-0000-4000-8000-000000000024';
+  const prospect='e2000000-0000-4000-8000-000000000018';
   await signIn(page,`/app/discover?workspace=${workspace}&project=${project}&size=8&buyer=${prospect}`);
   const dossier=page.getByRole('dialog',{name:'Buyer details: Buyer Fixture 24'});
   await expect(dossier).toBeVisible();

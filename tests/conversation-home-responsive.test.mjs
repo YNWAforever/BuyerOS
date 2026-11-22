@@ -981,7 +981,7 @@ test('contextual Studio prefills an editable prospect draft and keeps its retry 
    assert.equal(payloads[0].body.skill_id,'sales-followup');
    assert.equal(await page.locator('#fixture-path').textContent(),`/app/discussions/s/${buyerThreadId}`);
    await page.getByRole('button',{name:'Open outreach preparations',exact:true}).click();
-   await waitForDestination(page,`/app/outreach?buyer=${buyerId}&workspace=${workspace}&project=${project}`);
+   await waitForDestination(page,`/app/outreach?buyer=${buyerId}&discussion=${buyerThreadId}&discussion_version=1&workspace=${workspace}&project=${project}`);
    assert.deepEqual(errors,[]);
  }finally{await harness.close();}
 });

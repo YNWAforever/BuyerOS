@@ -119,6 +119,64 @@ def review_preparation(api, case, view, *, role="workspace_admin"):
     return apply(api, case, stage.json()["data"], role=role)
 
 
+def test_discussion_handoff_preserves_origin_and_opens_exact_revision(lead_api, lead_case):
+    payload = ready_preparation(lead_api, lead_case)
+    buyer, discussion, other_discussion = lead_case['buyer_id'], str(uuid.uuid4()), str(uuid.uuid4())
+    with psycopg.connect(lead_case['dsn']) as db:
+        for thread in (discussion, other_discussion):
+            db.execute("INSERT INTO conversation_threads(id,workspace_id,project_id,buyer_id,owner_user_id,"
+                       "template_id,title,version,sources,runs) VALUES (%s,%s,%s,%s,%s,%s,%s,5,'[]','[]')",
+                       (thread, WORKSPACE, PROJECT, buyer, ACTORS['operator'], 'check-company', 'Fixture discussion'))
+    stale = {**payload, 'origin_discussion': {'discussion_id': discussion, 'discussion_version': 4}}
+    assert prepare(lead_api, lead_case, 'preparation.create', stale).status_code == 412
+    stale_origin = {'discussion_id': other_discussion, 'discussion_version': 5}
+    staged = prepare(lead_api, lead_case, 'preparation.create', {**payload, 'origin_discussion': stale_origin})
+    assert staged.status_code == 201, staged.text
+    with psycopg.connect(lead_case['dsn']) as db:
+        db.execute('UPDATE conversation_threads SET version=6 WHERE id=%s', (other_discussion,))
+    assert apply(lead_api, lead_case, staged.json()['data']).status_code == 412
+    origin = {'discussion_id': discussion, 'discussion_version': 5}
+    unlinked, _ = create_preparation(lead_api, lead_case, payload)
+    view, intent = create_preparation(lead_api, lead_case, {**payload, 'origin_discussion': origin})
+    assert view['content']['origin_discussion'] == origin
+    assert apply(lead_api, lead_case, intent).json()['data']['resource_id'] == view['id']
+    listing = f"{lead_case['base']}/buyers/{buyer}/lead-preparations"
+    filtered = lead_api.get(listing, params={'discussion_id': discussion}, headers=headers())
+    assert [item['id'] for item in filtered.json()['data']['items']] == [view['id']]
+    assert lead_api.get(listing, params={'discussion_id': discussion}, headers=headers('workspace_admin')).status_code == 404
+    resource = f"{lead_case['base']}/lead-preparations/{view['id']}"
+    reviewer_view = lead_api.get(resource, headers=headers('workspace_admin')).json()['data']
+    assert reviewer_view['content']['origin_discussion'] is None
+    assert review_preparation(lead_api, lead_case, reviewer_view).status_code == 200
+    with psycopg.connect(lead_case['dsn']) as db:
+        db.execute('INSERT INTO conversation_thread_shares(id,workspace_id,project_id,thread_id,owner_user_id,'
+                   "grantee_user_id,granted_by,role) VALUES (%s,%s,%s,%s,%s,%s,%s,'viewer')",
+                   (uuid.uuid4(), WORKSPACE, PROJECT, discussion, ACTORS['operator'], ACTORS['viewer'], ACTORS['operator']))
+    viewer_headers = headers('viewer')
+    shared = lead_api.get(listing, params={'discussion_id': discussion}, headers=viewer_headers)
+    assert shared.status_code == 200, shared.text
+    assert shared.json()['data']['items'][0]['content']['origin_discussion'] == origin
+    assert prepare(lead_api, lead_case, 'preparation.create', {**payload, 'origin_discussion': origin},
+                   role='viewer').status_code == 403
+    reviewed = lead_api.get(resource, headers=headers()).json()['data']
+    assert reviewed['state'] == 'reviewed' and reviewed['revision_id'] == view['revision_id']
+    changed_origin = {**payload, 'origin_discussion': {**origin, 'discussion_id': other_discussion}}
+    assert prepare(lead_api, lead_case, 'preparation.revise', changed_origin, target_id=reviewed['id'],
+                   version=reviewed['version']).status_code == 409
+    legacy_edit = prepare(lead_api, lead_case, 'preparation.revise', {**payload, 'body': 'A newer body'},
+                          target_id=reviewed['id'], version=reviewed['version'])
+    assert legacy_edit.status_code == 201, legacy_edit.text
+    assert apply(lead_api, lead_case, legacy_edit.json()['data']).status_code == 200
+    assert lead_api.get(resource, headers=headers()).json()['data']['content']['origin_discussion'] == origin
+    historical = lead_api.get(f'{resource}/revisions', params={'revision_id': view['revision_id']}, headers=headers())
+    assert historical.status_code == 200, historical.text
+    [revision] = historical.json()['data']['items']
+    assert revision['id'] == view['revision_id'] and revision['content']['body'] == payload['body']
+    wrong = lead_api.get(f"{lead_case['base']}/lead-preparations/{unlinked['id']}/revisions",
+                         params={'revision_id': view['revision_id']}, headers=headers())
+    assert wrong.json()['data']['items'] == []
+
+
 def test_preparation_public_channel_is_not_formal_recipient(lead_api, lead_case):
     payload = ready_preparation(lead_api, lead_case)
     view, intent = create_preparation(lead_api, lead_case, payload)

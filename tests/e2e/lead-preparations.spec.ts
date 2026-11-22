@@ -70,6 +70,20 @@ test('public_channel_preparation_is_reviewable_but_unsendable',async({page,reque
   const stored=(await (await request.get(`${apiBase}/buyers/${leadBuyer}/lead-preparations`,{headers:bearer})).json()).data.items[0];
   expect(stored.state).toBe('reviewed');expect(stored.content.contact_id).toBeTruthy();
 });
+test('a preparation revision link keeps the saved text after a later edit',async({page})=>{
+   const panel=await create(page);
+   const original=await panel.getByLabel('Preparation body').inputValue();
+   const exact=await panel.getByRole('link',{name:'Open this preparation revision'}).getAttribute('href');
+   expect(exact).toMatch(/preparation=[a-f0-9-]+&revision=[a-f0-9-]+/);
+   await panel.getByLabel('Preparation body').fill('New preparation content for the seasonal range.');
+   await acknowledgedAction(page,panel,'Save preparation revision','preparation.revise');
+   await page.goto(exact!);
+   await expect(panel.getByRole('heading',{name:'Preparation revision 1'})).toBeVisible();
+   await expect(panel.getByText(original,{exact:true})).toBeVisible();
+   await panel.getByRole('link',{name:'Open current preparation',exact:true}).click();
+   await expect(panel.getByLabel('Preparation body')).toHaveValue('New preparation content for the seasonal range.');
+});
+
 test('material_change_or_expiry_invalidates_content_review',async({page,request})=>{
   const panel=await create(page);
   await panel.getByLabel('Content review reason').fill('Checked exact current references.');

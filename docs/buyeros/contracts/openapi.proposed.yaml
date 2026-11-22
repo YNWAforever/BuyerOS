@@ -10152,6 +10152,12 @@ paths:
           minimum: 1
           default: 20
           title: Limit
+      - name: discussion_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: Successful Response
@@ -10289,6 +10295,12 @@ paths:
           minimum: 1
           default: 20
           title: Limit
+      - name: revision_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: Successful Response
@@ -17905,6 +17917,20 @@ components:
       - request_id
       - data_mode
       title: LeadEnvelope[LeadPreparationView]
+    LeadPreparationOrigin:
+      properties:
+        discussion_id:
+          type: string
+          format: uuid
+        discussion_version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+      additionalProperties: false
+      type: object
+      required:
+      - discussion_id
+      - discussion_version
     LeadPreparationInput:
       properties:
         person_id:
@@ -17968,6 +17994,10 @@ components:
             format: uuid
           - type: 'null'
           title: Previous Revision Id
+        origin_discussion:
+          anyOf:
+          - $ref: '#/components/schemas/LeadPreparationOrigin'
+          - type: 'null'
       additionalProperties: false
       type: object
       title: LeadPreparationInput

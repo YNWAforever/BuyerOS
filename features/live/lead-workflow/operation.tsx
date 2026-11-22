@@ -3,11 +3,11 @@ import {useEffect,useRef,useState} from 'react';
 import {useWorkspaceSession,useSessionSnapshot} from '@/features/providers/workspace-session';
 import {LiveCancelled,LiveError,describeLiveError} from '@/services/live/client';
 import {prepareLeadIntent,applyLeadIntent,recoverLeadIntents,getLeadIntent,acknowledgeLeadIntent,cancelLeadIntent,
-  type LeadIntentInput,type LeadIntentView} from '@/services/live/lead-intents';
+  type LeadIntentInput,type LeadIntentReceipt,type LeadIntentView} from '@/services/live/lead-intents';
 import {leadText,type LeadLocale} from './copy';
 
 export function useLeadOperation(
-  buyerId:string|null,actions:readonly string[],readback:()=>Promise<void>,locale:LeadLocale,
+  buyerId:string|null,actions:readonly string[],readback:(receipt:LeadIntentReceipt)=>Promise<void>,locale:LeadLocale,
 ){
   const {client,session}=useWorkspaceSession(),snapshot=useSessionSnapshot();
   const [pending,setPending]=useState<LeadIntentView[]>([]),[busy,setBusy]=useState(false);
@@ -44,7 +44,7 @@ export function useLeadOperation(
       const receipt=await applyLeadIntent(client,session,staged);
       applied=true;staged={...staged,state:'applied',receipt,payload:null};
       if(!alive.current||!session.isCurrent(identity))return false;
-      await readback();
+      await readback(receipt);
       await acknowledgeLeadIntent(client,session,staged.id);
       if(alive.current&&session.isCurrent(identity)){
         const acknowledgedId=staged.id;
@@ -91,7 +91,9 @@ export function useLeadOperation(
     try{
       const current=await getLeadIntent(client,session,row.id);
       if(current.state==='applied'||resume){
-        await applyLeadIntent(client,session,current);await readback();
+        const receipt=await applyLeadIntent(client,session,current);
+        if(!alive.current||!session.isCurrent(identity))return;
+        await readback(receipt);
         await acknowledgeLeadIntent(client,session,current.id);
         if(alive.current&&session.isCurrent(identity)){setUnknown(false);setMessage(t('Lead evidence saved.'));}
       }else if(alive.current&&session.isCurrent(identity))setMessage(t('Unsubmitted original operation.'));
@@ -104,7 +106,10 @@ export function useLeadOperation(
     const identity=session.identity();setBusy(true);
     try{
       const value=await cancelLeadIntent(client,session,row.id);
-      if(value.state==='applied'){await readback();await acknowledgeLeadIntent(client,session,value.id);}
+      if(value.state==='applied'&&value.receipt){
+        if(!alive.current||!session.isCurrent(identity))return;
+        await readback(value.receipt);await acknowledgeLeadIntent(client,session,value.id);
+      }
       if(alive.current&&session.isCurrent(identity)){setUnknown(false);setError('');await refreshPending();}
     }catch(cause){if(alive.current&&session.isCurrent(identity)&&!(cause instanceof LiveCancelled))setError(t(describeLiveError(cause)));}
     finally{if(alive.current&&session.isCurrent(identity))setBusy(false);}

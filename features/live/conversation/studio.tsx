@@ -10,6 +10,7 @@ import {scopedThreadApi,threadNotice,threadNotices,type ServerThread} from '@/se
 import {chatThread,scopedTurns,turnNotice,turnNotices} from '@/services/live/conversation-turn';
 import {askBuyerOS,replyNotices} from '@/services/live/conversation-reply';
 import {citationPath} from '@/services/live/discussion-citations';
+import {preparationPath} from '@/services/live/lead-preparations';
 import {salesTasks} from '@/services/live/sales-tasks';
 import {DriveConnections} from '../conversation-connections';
 import {GuidedSales} from '../sales-skills/workspace';
@@ -1042,7 +1043,9 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
           {prospect&&prospectRead?.kind==='changed'&&<button type="button" onClick={()=>navigate(`/app/discover?buyer=${prospect.id}`)}>{t('Open prospect record')}</button>}
           {prospectRead?.kind==='unavailable'&&<button type="button" onClick={()=>setReload(value=>value+1)}>{t('Retry')}</button>}
           {salesAdmissionEnabled&&loaded?.chat.buyerId&&<div className="conversation-prospect-source">
-            <button type="button" onClick={()=>navigate(`/app/outreach?buyer=${encodeURIComponent(loaded.chat.buyerId!)}`)}>{t('Open outreach preparations')}</button>
+            <button type="button" onClick={()=>navigate(preparationPath(loaded.chat.buyerId!,{
+              discussion:loaded.chat.id,discussion_version:String(loaded.chat.version),
+            }))}>{t('Open outreach preparations')}</button>
           </div>}
           {threadNoticeText&&threadState==='ready'&&<p className="conversation-inline-notice" role="status">{t(threadNoticeText)}</p>}
           {threadState==='missing'
