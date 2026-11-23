@@ -70,7 +70,8 @@ async def execute_provider_claimed(engine, execution, *, adapter=None, checkpoin
                                      adapter=chosen, environment=environment, research_engine=research_engine)
             elif event_type == 'contact.lookup':
                 from .handlers.contact_submit import execute_contact_lookup
-                if payload.get('workspace_id') != str(envelope.workspace_id):
+                if (payload.get('workspace_id') != str(envelope.workspace_id) or
+                        intent_key != f"contact.lookup:{payload.get('job_id')}"):
                     state = 'invalid_intent'
                 else:
                     from ..providers.live_contact import LiveContactAdapter

@@ -11,6 +11,7 @@ from sqlalchemy import select
 from buyeros_api.db.contact import EnrichmentJob, ProviderOperation
 from buyeros_api.db.outbox import AsyncJob, OutboxEvent
 from ..provider_context import execution_session as tenant_session
+from ..contact_access import reconcile_key, stop_revoked_contact
 from buyeros_api.services.contact_result_service import apply_verified_result
 from buyeros_api.services.policy_service import policy_workspace_lock
 
@@ -38,7 +39,7 @@ async def _finish_request(session, outbox: OutboxEvent, *, applied: bool) -> Non
 async def execute_contact_reconcile(engine, workspace_id: uuid.UUID, job_id: uuid.UUID,
                                     operation_id: uuid.UUID, outbox_intent_key: str,
                                     generation: int, adapter, *, environment: str = "production") -> str:
-    async with tenant_session(engine, workspace_id) as session:
+    async with tenant_session(engine, workspace_id, lock_unit=True) as session:
         job = (await session.execute(select(EnrichmentJob).where(
             EnrichmentJob.workspace_id == workspace_id, EnrichmentJob.id == job_id,
         ).with_for_update())).scalar_one_or_none()
@@ -54,6 +55,21 @@ async def execute_contact_reconcile(engine, workspace_id: uuid.UUID, job_id: uui
             return "missing"
         if outbox.state != "dispatched" or outbox.fencing_generation != generation:
             return "stale"
+        expected_key = reconcile_key(operation_id)
+        request = (outbox.payload or {}).get('async_job_id')
+        if request:
+            expected_key += f':manual:{request}'
+        if (outbox.event_type != 'contact.reconcile' or outbox.intent_key != expected_key or
+                outbox.payload.get('workspace_id') != str(workspace_id) or
+                outbox.payload.get('job_id') != str(job_id) or outbox.payload.get('operation_id') != str(operation_id)):
+            return 'invalid_intent'
+        from ...providers.live_contact import LiveContactAdapter
+        if type(adapter) is LiveContactAdapter and operation.status in {'submitting', 'accepted', 'pending', 'unknown'}:
+            original_ref = str(uuid.uuid5(workspace_id, operation.intent_key))
+            if (adapter.receipts.workspace_id != workspace_id or operation.account_reference != adapter.account_reference
+                    or operation.provider_name != adapter.capability.provider or operation.provider_ref not in {None, original_ref}):
+                return 'blocked'
+        await stop_revoked_contact(session, workspace_id, job_id, outbox, getattr(adapter, 'receipts', None))
         if operation.status in {"succeeded", "not_found", "failed", "cancelled"}:
             outbox.state = "done"
             await _finish_request(session, outbox, applied=False)
@@ -70,7 +86,7 @@ async def execute_contact_reconcile(engine, workspace_id: uuid.UUID, job_id: uui
         result = await asyncio.wait_for(adapter.status(provider_ref), timeout=45)
     except Exception:
         return "unknown"
-    async with tenant_session(engine, workspace_id) as session:
+    async with tenant_session(engine, workspace_id, lock_unit=True) as session:
         await policy_workspace_lock(session, workspace_id)
         await session.execute(select(EnrichmentJob.id).where(
             EnrichmentJob.workspace_id == workspace_id, EnrichmentJob.id == job_id,

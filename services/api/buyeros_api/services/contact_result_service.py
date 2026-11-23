@@ -13,6 +13,7 @@ from ..providers.base import Money
 from .policy_service import evaluate_current_policy, policy_workspace_lock
 from .provider_op import reconcile_transition, transition
 from .settlement import settle_operation
+from .project_access import lock_unit_access
 
 TERMINAL = frozenset({"succeeded", "not_found", "failed", "cancelled"})
 
@@ -44,6 +45,7 @@ async def apply_verified_result(session, *, workspace_id: uuid.UUID, operation_i
         raise ApiError(422, "INVALID_REQUEST", "verified event identity and digest required")
     if state not in {"accepted", "pending", "unknown", "succeeded", "not_found", "failed"}:
         raise ApiError(422, "INVALID_REQUEST", "unsupported provider state")
+    await lock_unit_access(session, workspace_id)
     await policy_workspace_lock(session, workspace_id)
     candidate = (await session.execute(select(ProviderOperation).where(
         ProviderOperation.workspace_id == workspace_id, ProviderOperation.id == operation_id,
@@ -127,7 +129,9 @@ async def apply_verified_result(session, *, workspace_id: uuid.UUID, operation_i
     # Exposure requires separately verified provenance and an encryption owner.
     basis = next((row for row in (quote.selection or {}).get("resolved", [])
                   if row.get("buyer_id") == str(operation.buyer_id)), None)
-    if basis and basis.get("company_id"):
+    from ..execution.provider_context import execution_project_access_allowed
+    if (basis and basis.get("company_id") and await execution_project_access_allowed(
+            session, workspace_id, quote.project_id, quote.actor_id)):
         from .provider_policy_context import company_context
         binding = (quote.selection or {}).get("provider_policy_binding") or {}
         use = await company_context(session, project_id=quote.project_id, company_id=basis["company_id"],

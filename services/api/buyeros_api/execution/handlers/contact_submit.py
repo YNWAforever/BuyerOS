@@ -11,7 +11,7 @@ from decimal import Decimal
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 from buyeros_api.db.budget import BudgetReservation
 from buyeros_api.db.buyers import ProjectBuyer
@@ -21,7 +21,8 @@ from buyeros_api.db.models import Membership
 from buyeros_api.api.deps import permission_for_roles
 from buyeros_api.db.outbox import OutboxEvent
 from ..provider_context import execution_session as tenant_session
-from buyeros_api.providers.base import ProviderAdapter, ProviderIntent, activation_blockers
+from ..contact_access import record_contact_reference, stop_revoked_contact
+from buyeros_api.providers.base import ProviderAdapter, ProviderIntent, SubmissionCancelled, activation_blockers
 from buyeros_api.services.policy_service import evaluate_current_policy, policy_workspace_lock
 from buyeros_api.services.quote_service import quote_hash
 from buyeros_api.services.settlement import release_unsubmitted_operation
@@ -35,13 +36,9 @@ class Preparation:
     intent: ProviderIntent | None = None
 
 
-def reconcile_key(operation_id: uuid.UUID) -> str:
-    return f"contact.reconcile:{operation_id}"
-
-
 async def _prepare(engine, workspace_id, job_id, generation, adapter: ProviderAdapter,
                    environment: str) -> Preparation:
-    async with tenant_session(engine, workspace_id) as session:
+    async with tenant_session(engine, workspace_id, lock_unit=True) as session:
         # Suppression writers use this same transaction-scoped gate. Cancellation
         # and all worker transitions lock the job before any child/outbox row.
         await policy_workspace_lock(session, workspace_id)
@@ -58,6 +55,17 @@ async def _prepare(engine, workspace_id, job_id, generation, adapter: ProviderAd
         from ..provider_context import active_execution
         context = active_execution.get()
         bounded = context is not None and hasattr(context, 'finish')
+        operations = (await session.execute(select(ProviderOperation).where(
+            ProviderOperation.workspace_id == workspace_id, ProviderOperation.job_id == job_id,
+        ).order_by(ProviderOperation.id).with_for_update())).scalars().all()
+        outbox = (await session.execute(select(OutboxEvent).where(
+            OutboxEvent.workspace_id == workspace_id,
+            OutboxEvent.intent_key == f"contact.lookup:{job_id}",
+        ).with_for_update())).scalar_one_or_none()
+        if outbox is None or outbox.state != "dispatched" or outbox.fencing_generation != generation:
+            return Preparation("stale")
+        if await stop_revoked_contact(session, workspace_id, job_id, outbox, getattr(adapter, 'receipts', None)):
+            return Preparation('actor_changed')
         if quote.actor_id is None:
             if bounded or environment != 'test':
                 return Preparation('actor_changed')
@@ -68,15 +76,6 @@ async def _prepare(engine, workspace_id, job_id, generation, adapter: ProviderAd
             ))).scalar_one_or_none()
             if member is None or not permission_for_roles(member.roles, 'confirmLookup'):
                 return Preparation('actor_changed')
-        operations = (await session.execute(select(ProviderOperation).where(
-            ProviderOperation.workspace_id == workspace_id, ProviderOperation.job_id == job_id,
-        ).order_by(ProviderOperation.id).with_for_update())).scalars().all()
-        outbox = (await session.execute(select(OutboxEvent).where(
-            OutboxEvent.workspace_id == workspace_id,
-            OutboxEvent.intent_key == f"contact.lookup:{job_id}",
-        ).with_for_update())).scalar_one_or_none()
-        if outbox is None or outbox.state != "dispatched" or outbox.fencing_generation != generation:
-            return Preparation("stale")
         if not operations:
             return Preparation("blocked")
         reservation = (await session.execute(select(BudgetReservation).where(
@@ -184,8 +183,8 @@ async def _prepare(engine, workspace_id, job_id, generation, adapter: ProviderAd
         return Preparation("submit", next_op.id, intent)
 
 
-async def _finalize(engine, workspace_id, job_id, operation_id, generation, result) -> str:
-    async with tenant_session(engine, workspace_id) as session:
+async def _finalize(engine, workspace_id, job_id, operation_id, generation, result, *, store=None) -> str:
+    async with tenant_session(engine, workspace_id, lock_unit=True) as session:
         job = (await session.execute(select(EnrichmentJob).where(
             EnrichmentJob.workspace_id == workspace_id, EnrichmentJob.id == job_id,
         ).with_for_update())).scalar_one()
@@ -203,20 +202,12 @@ async def _finalize(engine, workspace_id, job_id, operation_id, generation, resu
         # Even an explicit reject is not proof of no charge for an unverified
         # vendor. Keep the hold until status/callback evidence closes it.
         operation.status = "accepted" if result.state == "accepted" else "unknown"
-        operation.provider_ref = result.provider_ref
         if result.provider_ref:
-            await session.flush()
-            await session.execute(text("SELECT register_provider_callback_route(:workspace, :operation)"),
-                                  {"workspace": workspace_id, "operation": operation.id})
+            await record_contact_reference(session, operation, result.provider_ref)
         job.state = "pending" if operation.status == "accepted" else "unknown"
         job.version += 1
-        if result.provider_ref:
-            session.add(OutboxEvent(
-                workspace_id=workspace_id, intent_key=reconcile_key(operation_id),
-                event_type="contact.reconcile",
-                payload={"workspace_id": str(workspace_id), "job_id": str(job_id),
-                         "operation_id": str(operation_id)}, state="ready",
-            ))
+        if await stop_revoked_contact(session, workspace_id, job_id, outbox, store):
+            return operation.status
         from ..provider_context import finish_contact_unit
         await finish_contact_unit(session, job_id, operation.status)
         return operation.status
@@ -236,6 +227,8 @@ async def execute_contact_lookup(engine, workspace_id: uuid.UUID, job_id: uuid.U
             return prepared.action
         try:
             result = await asyncio.wait_for(adapter.submit(prepared.intent), timeout=45)
+        except SubmissionCancelled:
+            return 'actor_changed'
         except Exception:
             # A timeout, reset or process crash has indeterminate acceptance.
             # Committed submitting is recovered as unknown by the next worker.
@@ -244,11 +237,11 @@ async def execute_contact_lookup(engine, workspace_id: uuid.UUID, job_id: uuid.U
             if max_operations == 1:
                 from buyeros_api.providers.base import SubmissionResult
                 return await _finalize(engine, workspace_id, job_id, prepared.operation_id,
-                                       generation, SubmissionResult("unknown", None))
+                                       generation, SubmissionResult("unknown", None), store=getattr(adapter, "receipts", None))
             observed.append("unknown")
             # Re-enter prepare to mark the committed submitting intent unknown.
             continue
         observed.append(await _finalize(engine, workspace_id, job_id,
-                                        prepared.operation_id, generation, result))
+                                        prepared.operation_id, generation, result, store=getattr(adapter, "receipts", None)))
         if max_operations == 1:
             return observed[-1]
