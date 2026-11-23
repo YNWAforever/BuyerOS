@@ -65,7 +65,8 @@ async def execute_provider_claimed(engine, execution, *, adapter=None, checkpoin
             elif event_type in {'run.discover', 'research.reconcile'}:
                 from .discovery_runner import execute_discovery, execute_discovery_reconcile
                 runner = execute_discovery if event_type == 'run.discover' else execute_discovery_reconcile
-                state = await runner(engine, envelope.workspace_id, intent_key, envelope.generation, adapter=chosen, environment=environment)
+                state = await runner(engine, envelope.workspace_id, intent_key, envelope.generation,
+                                     adapter=chosen, environment=environment, research_engine=research_engine)
             elif event_type == 'contact.lookup':
                 from .handlers.contact_submit import execute_contact_lookup
                 if payload.get('workspace_id') != str(envelope.workspace_id):

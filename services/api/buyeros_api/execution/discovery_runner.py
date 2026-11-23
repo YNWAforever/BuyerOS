@@ -29,7 +29,7 @@ from buyeros_api.services.evidence_service import persist_candidate_evidence
 from buyeros_api.services.outbox_service import build_intent
 from buyeros_api.services.policy_service import evaluate_current_policy
 from buyeros_api.services.run_usage import UsageExceeded, advance_usage
-from buyeros_api.services.settlement import settle_operation
+from buyeros_api.services.settlement import release_unsubmitted_operation, settle_operation
 from buyeros_api.services.canonicalize import normalize_source_url
 
 from .leases import fence_ok
@@ -53,8 +53,22 @@ class PreparedQuery:
     limit: int = 0
 
 
-async def _prepare(engine, workspace_id, outbox_intent, generation, adapter) -> PreparedQuery:
-    async with tenant_session(engine, workspace_id) as session:
+async def _has_unit_access(research_engine, run, actor_id):
+    from ..db.session import tenant_session as api_session
+    from ..services.project_access import project_access_allowed, unit_access_enabled
+
+    if not unit_access_enabled(run.workspace_id):
+        return True
+    if research_engine is None:
+        return False
+    # The worker holds the shared review lock through its own commit. Only the
+    # API role can read reviewed grants. Both engines belong to the same host database.
+    async with api_session(research_engine, run.workspace_id, read_only=True) as session:
+        return await project_access_allowed(session, run.workspace_id, run.project_id, actor_id)
+
+
+async def _prepare(engine, workspace_id, outbox_intent, generation, adapter, research_engine) -> PreparedQuery:
+    async with tenant_session(engine, workspace_id, lock_unit=True) as session:
         event = (await session.execute(select(OutboxEvent).where(
             OutboxEvent.workspace_id == workspace_id,
             OutboxEvent.intent_key == outbox_intent,
@@ -85,8 +99,7 @@ async def _prepare(engine, workspace_id, outbox_intent, generation, adapter) -> 
         queries = plan.get("queries") if plan.get("schema") == "query-plan.v1" else None
         if (capability.get("provider") != "fixture" or
                 capability.get("price_version") != adapter.price_version or
-                not isinstance(queries, list) or query_index >= len(queries) or
-                query_index != (run.usage_counters or {}).get("queries", 0)):
+                not isinstance(queries, list) or query_index >= len(queries)):
             return PreparedQuery("invalid_plan")
         query = queries[query_index]
         if (not isinstance(query, dict) or
@@ -95,6 +108,17 @@ async def _prepare(engine, workspace_id, outbox_intent, generation, adapter) -> 
                 query.get("language") not in capability.get("languages", []) or
                 not {"market", "language"}.issubset(set(capability.get("verified_filters", []))) or
                 query.get("filters") != {"market": query.get("market"), "language": query.get("language")}):
+            return PreparedQuery("invalid_plan")
+        intent_key = f"research:{run_id}:{query['id']}"
+        existing = (await session.execute(select(ProviderOperation).where(
+            ProviderOperation.workspace_id == workspace_id,
+            ProviderOperation.intent_key == intent_key,
+        ))).scalar_one_or_none()
+        if existing is not None and existing.status in {"submitting", "unknown"}:
+            # A crash after committing 'submitting' has unknown acceptance. Never
+            # resubmit without an authoritative status check.
+            return PreparedQuery("unknown", run.id, existing.id, query, intent_key)
+        if existing is not None or query_index != (run.usage_counters or {}).get("queries", 0):
             return PreparedQuery("invalid_plan")
         project = (await session.execute(select(Project).where(
             Project.workspace_id == workspace_id, Project.id == run.project_id,
@@ -116,7 +140,8 @@ async def _prepare(engine, workspace_id, outbox_intent, generation, adapter) -> 
             Membership.workspace_id == workspace_id, Membership.user_id == actor_id,
             Membership.active.is_(True),
         ))).scalar_one_or_none()
-        if member is None or not permission_for_roles(member.roles, "startRun"):
+        if (member is None or not permission_for_roles(member.roles, "startRun") or
+                not await _has_unit_access(research_engine, run, actor_id)):
             return PreparedQuery("actor_revoked")
         from ..services.research_policy_context import research_use, adapter_binding
         use = research_use(run.project_id, "research.search", binding=adapter_binding(adapter))
@@ -131,15 +156,6 @@ async def _prepare(engine, workspace_id, outbox_intent, generation, adapter) -> 
                 round_number < 1 or round_number > run.limits["query_rounds"] or
                 round_number < current_round or round_number > current_round + 1):
             return PreparedQuery("invalid_plan")
-        intent_key = f"research:{run_id}:{query['id']}"
-        existing = (await session.execute(select(ProviderOperation).where(
-            ProviderOperation.workspace_id == workspace_id,
-            ProviderOperation.intent_key == intent_key,
-        ))).scalar_one_or_none()
-        if existing is not None:
-            # A crash after committing 'submitting' has unknown acceptance. Never
-            # resubmit without an authoritative status check.
-            return PreparedQuery("unknown", run.id, existing.id, query, intent_key)
         operation_id = uuid.uuid5(uuid.NAMESPACE_URL, intent_key)
         bound = adapter.quoted_upper_bound
         if not isinstance(bound, Decimal) or bound <= 0 or bound > run.max_cost:
@@ -204,18 +220,36 @@ async def _halt_before_dispatch(engine, workspace_id, outbox_intent, generation,
     return status
 
 
-async def _mark_dispatch(engine, workspace_id, prepared, outbox_intent, generation) -> bool:
-    async with tenant_session(engine, workspace_id) as session:
+async def _mark_dispatch(engine, workspace_id, prepared, outbox_intent, generation, research_engine) -> str:
+    async with tenant_session(engine, workspace_id, lock_unit=True) as session:
         event = (await session.execute(select(OutboxEvent).where(
             OutboxEvent.workspace_id == workspace_id, OutboxEvent.intent_key == outbox_intent,
         ).with_for_update())).scalar_one_or_none()
         if event is None or event.state != "dispatched" or not fence_ok(generation, event.fencing_generation):
-            return False
+            return "stale"
         run = (await session.execute(select(SearchRun).where(
             SearchRun.workspace_id == workspace_id, SearchRun.id == prepared.run_id,
         ).with_for_update())).scalar_one()
+        if not await _has_unit_access(research_engine, run, uuid.UUID(run.execution_snapshot['actor_id'])):
+            # Only the invocation holding the fresh submit permit reaches this point.
+            # A resumed or uncertain operation is handled by status lookup instead.
+            operation = await session.scalar(select(ProviderOperation).where(
+                ProviderOperation.workspace_id == workspace_id, ProviderOperation.id == prepared.operation_id,
+                ProviderOperation.intent_key == prepared.intent_key).with_for_update())
+            if operation is None or operation.status != 'submitting':
+                return 'stale'
+            await release_unsubmitted_operation(session, operation.id)
+            operation.status = 'cancelled'
+            advance_usage(run, {'in_flight': -1}, at=datetime.now(timezone.utc))
+            run.status = run.stage = 'failed'
+            run.terminal_reason = 'actor_revoked'
+            run.version += 1
+            await emit_run_event(session, run.id, 'run.failed', payload={'reason': run.terminal_reason})
+            event.state = 'done'
+            event.lease_owner = event.lease_expires_at = None
+            return 'actor_changed'
         advance_usage(run, {"in_flight": 0}, at=datetime.now(timezone.utc), external=True)
-        return True
+        return 'submit'
 
 
 async def _mark_unknown(engine, workspace_id, prepared, outbox_intent, generation, reason) -> str:
@@ -261,7 +295,7 @@ async def _mark_unknown(engine, workspace_id, prepared, outbox_intent, generatio
 
 
 async def _finalize(engine, workspace_id, prepared, outbox_intent, generation,
-                    batch: DiscoveryBatch, adapter) -> str:
+                    batch: DiscoveryBatch, adapter, research_engine) -> str:
     if (not isinstance(batch, DiscoveryBatch) or not isinstance(batch.hits, list) or
             not isinstance(batch.charge, Decimal) or batch.charge < 0 or
             batch.charge > adapter.quoted_upper_bound or
@@ -269,7 +303,7 @@ async def _finalize(engine, workspace_id, prepared, outbox_intent, generation,
             len(batch.hits) > prepared.limit):
         return await _mark_unknown(engine, workspace_id, prepared, outbox_intent,
                                    generation, "invalid_provider_result")
-    async with tenant_session(engine, workspace_id) as session:
+    async with tenant_session(engine, workspace_id, lock_unit=True) as session:
         event = (await session.execute(select(OutboxEvent).where(
             OutboxEvent.workspace_id == workspace_id, OutboxEvent.intent_key == outbox_intent,
         ).with_for_update())).scalar_one_or_none()
@@ -341,7 +375,7 @@ async def _finalize(engine, workspace_id, prepared, outbox_intent, generation,
                 icp.content_hash != run.execution_snapshot.get("icp_content_hash") or
                 project.offer_revision != run.execution_snapshot.get("offer_revision") or
                 member is None or not permission_for_roles(member.roles, "startRun") or
-                not policy["allowed"]):
+                not policy["allowed"] or not await _has_unit_access(research_engine, run, actor_id)):
             await settle_operation(session, operation.id, batch.charge, batch.billing_event_id)
             operation.status = "settled"
             run.status = "partial"
@@ -436,14 +470,14 @@ async def _finalize(engine, workspace_id, prepared, outbox_intent, generation,
 
 async def execute_discovery(engine, workspace_id: uuid.UUID, outbox_intent: str,
                             generation: int, *, adapter=None,
-                            environment: str = "production") -> str:
+                            environment: str = "production", research_engine=None) -> str:
     """Execute one query with no DB transaction held across the adapter await."""
     if (environment != "test" or adapter is None or
             getattr(adapter, "test_only", False) is not True or
             getattr(adapter, "provider", None) != "fixture"):
         return "provider_unavailable"
     try:
-        prepared = await _prepare(engine, workspace_id, outbox_intent, generation, adapter)
+        prepared = await _prepare(engine, workspace_id, outbox_intent, generation, adapter, research_engine)
     except ApiError as exc:
         if exc.code == "BUDGET_LIMIT":
             return await _halt_before_dispatch(engine, workspace_id, outbox_intent,
@@ -463,8 +497,9 @@ async def execute_discovery(engine, workspace_id: uuid.UUID, outbox_intent: str,
             reason=prepared.action)
     if prepared.action != "submit":
         return prepared.action
-    if not await _mark_dispatch(engine, workspace_id, prepared, outbox_intent, generation):
-        return "stale"
+    dispatch = await _mark_dispatch(engine, workspace_id, prepared, outbox_intent, generation, research_engine)
+    if dispatch != 'submit':
+        return dispatch
     try:
         batch = await asyncio.wait_for(adapter.search(
             prepared.query["query"], market=prepared.query["market"],
@@ -477,7 +512,7 @@ async def execute_discovery(engine, workspace_id: uuid.UUID, outbox_intent: str,
                                    generation, "provider_acceptance_unknown")
     try:
         return await _finalize(engine, workspace_id, prepared, outbox_intent,
-                               generation, batch, adapter)
+                               generation, batch, adapter, research_engine)
     except Exception:
         # Finalization rolled back: acceptance/cost are uncertain, so retain the
         # full hold and make the run visibly partial for reconciliation.
@@ -487,7 +522,7 @@ async def execute_discovery(engine, workspace_id: uuid.UUID, outbox_intent: str,
 
 async def execute_discovery_reconcile(engine, workspace_id: uuid.UUID,
                                       reconcile_intent: str, generation: int, *,
-                                      adapter=None, environment: str = "production") -> str:
+                                      adapter=None, environment: str = "production", research_engine=None) -> str:
     """Status lookup for the original intent only; never calls search again."""
     if (environment != "test" or adapter is None or
             getattr(adapter, "test_only", False) is not True or
@@ -549,7 +584,7 @@ async def execute_discovery_reconcile(engine, workspace_id: uuid.UUID,
         return "manual_review" if event.attempts >= 3 else "pending"
     try:
         return await _finalize(engine, workspace_id, prepared, reconcile_intent,
-                               generation, batch, adapter)
+                               generation, batch, adapter, research_engine)
     except Exception:
         # An ambiguous finalize never releases the original reservation.
         return await _mark_unknown(engine, workspace_id, prepared, reconcile_intent,

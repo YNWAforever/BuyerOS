@@ -28,9 +28,12 @@ def execution_scope(execution):
 
 
 @asynccontextmanager
-async def execution_session(engine, workspace_id):
+async def execution_session(engine, workspace_id, *, lock_unit=False):
     execution = active_execution.get()
     async with tenant_session(engine, workspace_id) as session:
+        if lock_unit:
+            from ..services.project_access import lock_unit_access
+            await lock_unit_access(session, workspace_id)
         if execution is not None:
             # Contact cancellation locks policy/job before the outbox. Take the
             # same order here before the common control/outbox fence.
