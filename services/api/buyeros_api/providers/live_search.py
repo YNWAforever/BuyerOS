@@ -9,7 +9,7 @@ from dataclasses import dataclass,asdict
 from datetime import datetime,timezone
 from typing import Protocol
 import httpx
-from .base import LIVE_SEARCH_PROVIDERS,Money,ProviderCapability,ProviderIntent,SubmissionResult,StatusResult
+from .base import LIVE_SEARCH_PROVIDERS,Money,ProviderCapability,ProviderIntent,SubmissionCancelled,SubmissionResult,StatusResult
 from .search import SearchResult
 from ..services.safe_fetch import _safe_https_url,fetch_permitted_document
 
@@ -92,9 +92,6 @@ def source_candidate(item:dict,*,expected_company:dict|None=None)->dict:
     # attach a parent/subsidiary or fabricate a registry identity from a title.
     content={'url':checked[0],'title':title,'snippet':snippet}
     return {'source_url':checked[0],'title':title,'excerpt':snippet,'company_ref':None,'registry_id':None,'entity_status':'needs_review','entity_reason':'legal_entity_proof_required','retrieved_at':datetime.now(timezone.utc).isoformat(),'content_hash':hashlib.sha256(canonical_json(content)).hexdigest(),'content_kind':'search_result_metadata','page_retrieved':False}
-
-class SearchSubmissionCancelled(Exception):
-    """The receipt port closed the fenced event before any supplier call."""
 
 
 class LiveSearchAdapter:
@@ -306,7 +303,7 @@ class PostgresSearchReceipts:
                 return decoded,True
             await stop_unsubmitted_search(session, event, run, operation)
         # The worker transaction has committed the cancellation and released the hold.
-        raise SearchSubmissionCancelled()
+        raise SubmissionCancelled()
 
     async def finish(self,ref:str,*,state:str,sources:list|None=None,digest:str|None=None)->None:
         from sqlalchemy import text

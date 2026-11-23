@@ -5,7 +5,9 @@ from .model import ModelRoute
 from .base import LIVE_MODEL_PROVIDERS,ProviderIntent
 from .registry import ProviderRegistration
 from ..db.session import tenant_session
-from ..execution.provider_context import execution_session
+from ..execution.provider_context import FitUnitAccessDenied, active_execution, execution_project_access_allowed, execution_session
+from ..services.project_access import lock_unit_access, unit_access_enabled
+from .base import SubmissionCancelled
 from sqlalchemy import select,text
 
 class PostgresModelReceipts:
@@ -34,6 +36,12 @@ class PostgresModelReceipts:
         response=row['response']
         if row['state']=='received' and (not isinstance(response,dict) or len(canonical_json(response))>MAX_RESPONSE_BYTES or hashlib.sha256(canonical_json(response)).hexdigest()!=row['response_hash']):raise ValueError('model response receipt changed')
         return {'ref':str(row['id']),'request':request,'state':row['state'],'response':response,'digest':row['response_hash']}
+
+    async def _fit_access_allowed(self, session, request):
+        if request.basis.get('schema') == 'conversation-basis.v1':
+            return True
+        return await execution_project_access_allowed(session, self.workspace_id,
+            uuid.UUID(request.basis['project_id']), uuid.UUID(request.basis['actor_id']))
 
     async def _authorize(self,session,request,operation_id,outbox_id,*,statuses):
         from ..db.contact import ProviderOperation
@@ -110,6 +118,9 @@ class PostgresModelReceipts:
         if (await session.execute(text("SELECT current_setting('app.workspace_id',true)"))).scalar_one()!=str(self.workspace_id):
             raise ValueError('current model tenant scope required')
         if not isinstance(request,ModelRequest):raise ValueError('frozen model request required')
+        await lock_unit_access(session, self.workspace_id)
+        if not await self._fit_access_allowed(session, request):
+            raise FitUnitAccessDenied()
         ref=uuid.uuid5(self.workspace_id,request.key)
         await self._schema(session)
         row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$model$service$,r.id,r.request) AS dependency_expired FROM model_receipts r WHERE intent_key=:key'),{'key':request.key})).mappings().one_or_none()
@@ -127,26 +138,39 @@ class PostgresModelReceipts:
 
     async def claim(self,intent):
         if intent.service!='model':raise ValueError('model intent required')
-        async with execution_session(self.engine,self.workspace_id) as session:
-            await self._schema(session)
-            row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$model$service$,r.id,r.request) AS dependency_expired FROM model_receipts r WHERE intent_key=:key'),{'key':intent.key})).mappings().one_or_none();saved=self._decode(row)
-            if saved is None:raise ValueError('durable model receipt unavailable')
-            if saved['state'] in {'redacted','expired'}:return saved,False
-            request=saved['request']
-            if request.basis.get('schema')!='conversation-basis.v1':
-                row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$model$service$,r.id,r.request) AS dependency_expired FROM model_receipts r WHERE intent_key=:key FOR UPDATE'),{'key':intent.key})).mappings().one()
-                saved=self._decode(row)
-            if (request.market,request.language,request.role)!=(intent.market,intent.language,intent.role):raise ValueError('frozen model scope changed')
-            if saved['state']!='prepared':return saved,False
-            conversation=request.basis.get('schema')=='conversation-basis.v1'
-            event=await self._authorize(session,request,row['operation_id'],row['outbox_id'],statuses={'reserved','submitting','accepted','unknown'} if conversation else {'submitting'})
-            if (event.fencing_generation,event.runtime_backend,event.runtime_epoch)!=(row['generation'],row['runtime_backend'],row['runtime_epoch']):raise ValueError('stale model receipt')
-            if conversation:
-                claimed=(await session.execute(text("SELECT public.buyeros_transition_conversation_receipt(:id,'submitting',NULL,NULL)"),{'id':row['id']})).scalar_one()
-                if not claimed:return saved,False
+        async with execution_session(self.engine, self.workspace_id, lock_unit=True) as session:
+            execution = active_execution.get()
+            if (unit_access_enabled(self.workspace_id) and execution is not None and intent.key.startswith('run-model:')
+                    and execution.row.intent_key == intent.key):
+                from ..execution.live_run_model import stop_revoked_model
+                if not await stop_revoked_model(session, execution, self):
+                    return await self._claim_in_session(session, intent)
             else:
-                await session.execute(text("UPDATE model_receipts SET state='submitting',updated_at=now() WHERE id=:id AND state='prepared'"),{'id':row['id']})
-            saved['state']='submitting'
+                return await self._claim_in_session(session, intent)
+        raise SubmissionCancelled()
+
+    async def _claim_in_session(self, session, intent):
+        await self._schema(session)
+        row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$model$service$,r.id,r.request) AS dependency_expired FROM model_receipts r WHERE intent_key=:key'),{'key':intent.key})).mappings().one_or_none();saved=self._decode(row)
+        if saved is None:raise ValueError('durable model receipt unavailable')
+        if saved['state'] in {'redacted','expired'}:return saved,False
+        request=saved['request']
+        if request.basis.get('schema')!='conversation-basis.v1':
+            row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$model$service$,r.id,r.request) AS dependency_expired FROM model_receipts r WHERE intent_key=:key FOR UPDATE'),{'key':intent.key})).mappings().one()
+            saved=self._decode(row)
+        if (request.market,request.language,request.role)!=(intent.market,intent.language,intent.role):raise ValueError('frozen model scope changed')
+        if not await self._fit_access_allowed(session, request):
+            raise FitUnitAccessDenied()
+        if saved['state']!='prepared':return saved,False
+        conversation=request.basis.get('schema')=='conversation-basis.v1'
+        event=await self._authorize(session,request,row['operation_id'],row['outbox_id'],statuses={'reserved','submitting','accepted','unknown'} if conversation else {'submitting'})
+        if (event.fencing_generation,event.runtime_backend,event.runtime_epoch)!=(row['generation'],row['runtime_backend'],row['runtime_epoch']):raise ValueError('stale model receipt')
+        if conversation:
+            claimed=(await session.execute(text("SELECT public.buyeros_transition_conversation_receipt(:id,'submitting',NULL,NULL)"),{'id':row['id']})).scalar_one()
+            if not claimed:return saved,False
+        else:
+            await session.execute(text("UPDATE model_receipts SET state='submitting',updated_at=now() WHERE id=:id AND state='prepared'"),{'id':row['id']})
+        saved['state']='submitting'
         return saved,True
 
     async def finish(self,ref,*,state,response=None,digest=None):
@@ -165,12 +189,20 @@ class PostgresModelReceipts:
                 AND e.runtime_backend=r.runtime_backend AND e.runtime_epoch=r.runtime_epoch AND c.backend=r.runtime_backend AND c.epoch=r.runtime_epoch)"""),
                 {'id':uuid.UUID(ref),'state':state,'response':canonical_json(response).decode() if response is not None else None,'digest':digest})
 
-    async def get(self,ref):
+    async def get(self,ref,*,review_session=None):
         try:receipt_id=uuid.UUID(ref)
         except (ValueError,TypeError,AttributeError):return None
+        # Publication already holds the grant lock on its write connection.
+        # Queueing another shared lock behind a waiting reviewer would deadlock.
+        if review_session is not None:
+            await lock_unit_access(review_session, self.workspace_id)
         async with tenant_session(self.engine,self.workspace_id,read_only=True) as session:
+            if review_session is None:
+                await lock_unit_access(session, self.workspace_id)
             row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$model$service$,r.id,r.request) AS dependency_expired FROM model_receipts r WHERE id=:id'),{'id':receipt_id})).mappings().one_or_none()
             saved=self._decode(row)
+            if saved and saved.get('request') and not await self._fit_access_allowed(session, saved['request']):
+                return {key: saved[key] for key in ('ref', 'state', 'digest')}
             if saved is not None and saved['state']=='received':
                 from ..services.receipt_retention import require_current_receipt_read
                 request=saved['request']

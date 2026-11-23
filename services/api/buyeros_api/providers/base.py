@@ -17,6 +17,10 @@ LIVE_SEARCH_PROVIDERS: frozenset[str] = frozenset({"brave-search", "exa-search"}
 LIVE_MODEL_PROVIDERS: frozenset[str] = frozenset({"openai-responses", "opencode-go"})
 
 
+class SubmissionCancelled(Exception):
+    """The original unsubmitted operation was cancelled before the provider call."""
+
+
 def _selected_from_environment() -> frozenset[str]:
     """A vendor is selected only when its server-only credential is deployed.
 

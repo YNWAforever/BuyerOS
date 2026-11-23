@@ -27,6 +27,26 @@ def execution_scope(execution):
         active_execution.reset(token)
 
 
+class FitUnitAccessDenied(ValueError):
+    def __init__(self):
+        super().__init__('actor_revoked')
+
+
+async def execution_project_access_allowed(session, workspace_id, project_id, actor_id):
+    """Use the local API connection for grant reads under the caller's review lock."""
+    from ..services.project_access import project_access_allowed, unit_access_enabled, worker_project_access_allowed
+    if not unit_access_enabled(workspace_id):
+        return True
+    execution = active_execution.get()
+    if execution is not None:
+        reader = getattr(execution, 'research_engine', None)
+        if reader is None:
+            raise ValueError('project grant reader unavailable')
+        if session.bind is not reader:
+            return await worker_project_access_allowed(reader, workspace_id, project_id, actor_id)
+    return await project_access_allowed(session, workspace_id, project_id, actor_id)
+
+
 @asynccontextmanager
 async def execution_session(engine, workspace_id, *, lock_unit=False):
     execution = active_execution.get()

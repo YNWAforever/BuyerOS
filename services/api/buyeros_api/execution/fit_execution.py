@@ -10,14 +10,14 @@ from buyeros_api.db.runs import RawCandidate, SearchRun
 from .provider_context import execution_session as tenant_session, pending_run_work
 
 from .checkpoints import open_checkpoint_saver
-from .fit_runner import FitDomainRunner
+from .fit_runner import FitDomainRunner, FitUnitAccessDenied, require_fit_unit_access
 from .leases import fence_ok
 from .research_graph import build_research_graph, checkpoint_config
 from .run_emitter import emit_run_event
 
 
 async def _partial(engine, workspace_id, intent_key, generation, reason: str) -> str:
-    async with tenant_session(engine, workspace_id) as session:
+    async with tenant_session(engine, workspace_id, lock_unit=True) as session:
         event = (await session.execute(select(OutboxEvent).where(
             OutboxEvent.workspace_id == workspace_id,
             OutboxEvent.intent_key == intent_key,
@@ -33,15 +33,18 @@ async def _partial(engine, workspace_id, intent_key, generation, reason: str) ->
             event.lease_owner = None
             event.lease_expires_at = None
             return "cancel_requested"
-        return await _partial_in_session(session, event, run, reason)
+        return await finish_partial_fit(session, event, run, reason)
 
 
-async def _partial_in_session(session, event, run, reason):
+async def finish_partial_fit(session, event, run, reason, *, receipt_id=None):
     run.status = "partial"
     run.stage = "fit_review_required"
     run.terminal_reason = reason
     run.version += 1
-    await emit_run_event(session, run.id, "run.partial", payload={"reason": reason})
+    payload = {"reason": reason}
+    if receipt_id is not None:
+        payload["receipt_id"] = str(receipt_id)
+    await emit_run_event(session, run.id, "run.partial", payload=payload)
     event.state = "done"
     event.lease_owner = None
     event.lease_expires_at = None
@@ -53,7 +56,7 @@ async def execute_fit(engine, workspace_id: uuid.UUID, intent_key: str, generati
     """Process bounded buyer IDs; domain rows, not graph checkpoints, remain truth."""
     if max_buyers not in {None, 1}:
         raise ValueError("bounded fit execution requires one buyer")
-    async with tenant_session(engine, workspace_id) as session:
+    async with tenant_session(engine, workspace_id, lock_unit=True) as session:
         event = (await session.execute(select(OutboxEvent).where(
             OutboxEvent.workspace_id == workspace_id,
             OutboxEvent.intent_key == intent_key,
@@ -75,6 +78,10 @@ async def execute_fit(engine, workspace_id: uuid.UUID, intent_key: str, generati
         ).with_for_update())).scalar_one_or_none()
         if run is None or run.status not in {"queued", "running"} or run.stage != "fit":
             return "invalid_run"
+        try:
+            await require_fit_unit_access(session, run)
+        except FitUnitAccessDenied as exc:
+            return await finish_partial_fit(session, event, run, str(exc))
         if await pending_run_work(session, workspace_id, run_id):
             return "pending"
         buyer_ids = (await session.execute(select(ProjectBuyer.id).join(
@@ -113,7 +120,7 @@ async def execute_fit(engine, workspace_id: uuid.UUID, intent_key: str, generati
     except ValueError as exc:
         return await _partial(engine, workspace_id, intent_key, generation, str(exc)[:200])
 
-    async with tenant_session(engine, workspace_id) as session:
+    async with tenant_session(engine, workspace_id, lock_unit=True) as session:
         event = (await session.execute(select(OutboxEvent).where(
             OutboxEvent.workspace_id == workspace_id,
             OutboxEvent.intent_key == intent_key,
@@ -125,6 +132,10 @@ async def execute_fit(engine, workspace_id: uuid.UUID, intent_key: str, generati
         ).with_for_update())).scalar_one()
         if run.status != "running" or run.stage != "fit":
             return "invalid_run"
+        try:
+            await require_fit_unit_access(session, run)
+        except FitUnitAccessDenied as exc:
+            return await finish_partial_fit(session, event, run, str(exc))
         if await pending_run_work(session, workspace_id, run_id):
             return "pending"
         current_buyers = (await session.execute(select(ProjectBuyer.id).join(
@@ -135,7 +146,7 @@ async def execute_fit(engine, workspace_id: uuid.UUID, intent_key: str, generati
         ).where(ProjectBuyer.workspace_id == workspace_id,
                 ProjectBuyer.project_id == run.project_id).distinct().order_by(ProjectBuyer.id).limit(101))).scalars().all()
         if list(current_buyers) != all_buyer_ids:
-            return await _partial_in_session(session, event, run, "fit basis buyer set changed")
+            return await finish_partial_fit(session, event, run, "fit basis buyer set changed")
         if assessment_ids:
             persisted = (await session.execute(select(FitAssessment.id).where(
                 FitAssessment.workspace_id == workspace_id,
@@ -160,13 +171,13 @@ async def execute_fit(engine, workspace_id: uuid.UUID, intent_key: str, generati
                     raise ValueError("fit basis changed before run completion")
                 completed.add(buyer_id)
         except ValueError as exc:
-            return await _partial_in_session(session, event, run, str(exc)[:200])
+            return await finish_partial_fit(session, event, run, str(exc)[:200])
         if any(buyer not in completed for buyer in all_buyer_ids):
             if max_buyers == 1:
                 from .provider_context import finish_continuation
                 await finish_continuation(session)
                 return "continue"
-            return await _partial_in_session(session, event, run, "fit basis assessment is absent")
+            return await finish_partial_fit(session, event, run, "fit basis assessment is absent")
         await emit_run_event(session, run.id, "run.completed", transition="complete",
                              payload={"fit_assessments": len(all_buyer_ids) if max_buyers == 1 else len(assessment_ids),
                                       "next_action": "human_review"})

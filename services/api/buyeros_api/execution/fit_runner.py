@@ -16,9 +16,20 @@ from buyeros_api.db.buyers import Evidence, FitAssessment, ProjectBuyer, SourceD
 from buyeros_api.db.icp import IcpVersion, Project
 from buyeros_api.db.models import Membership
 from buyeros_api.db.runs import SearchRun
-from .provider_context import execution_session as tenant_session
+from .provider_context import FitUnitAccessDenied, execution_project_access_allowed, execution_session as tenant_session
+from ..services.project_access import lock_unit_access, unit_access_enabled
 from buyeros_api.services.fit import evaluate_evidence_fit, requirement_claims
 from buyeros_api.services.policy_service import evaluate_current_policy
+
+
+async def require_fit_unit_access(session, run):
+    if unit_access_enabled(run.workspace_id):
+        try:
+            actor_id = uuid.UUID((run.execution_snapshot or {})['actor_id'])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError('fit actor is absent') from exc
+        if not await execution_project_access_allowed(session, run.workspace_id, run.project_id, actor_id):
+            raise FitUnitAccessDenied()
 
 
 class FitDomainRunner:
@@ -40,11 +51,14 @@ class FitDomainRunner:
 
     async def _basis(self, session, *, lock_buyer: bool = False,
                      policy_action: str = "research.read") -> tuple[str, list, list, ProjectBuyer]:
+        await lock_unit_access(session, self.workspace_id)
         now = datetime.now(timezone.utc)
         run_query = select(SearchRun).where(
             SearchRun.workspace_id == self.workspace_id, SearchRun.id == self.run_id,
         )
         run = (await session.execute(run_query.with_for_update() if lock_buyer else run_query)).scalar_one_or_none()
+        if run is not None:
+            await require_fit_unit_access(session, run)
         buyer_query = select(ProjectBuyer).where(
             ProjectBuyer.workspace_id == self.workspace_id,
             ProjectBuyer.id == self.buyer_id,
@@ -145,13 +159,13 @@ class FitDomainRunner:
 
     async def load_basis(self, state: dict) -> dict:
         self._check_state(state)
-        async with tenant_session(self.engine, self.workspace_id) as session:
+        async with tenant_session(self.engine, self.workspace_id, lock_unit=True) as session:
             basis_hash, _, _, _ = await self._basis(session)
             return {"basis_hash": basis_hash}
 
     async def hard_exclusions(self, state: dict) -> dict:
         self._check_state(state)
-        async with tenant_session(self.engine, self.workspace_id) as session:
+        async with tenant_session(self.engine, self.workspace_id, lock_unit=True) as session:
             basis_hash, requirements, evidence, _ = await self._basis(session)
             if basis_hash != state["basis_hash"]:
                 raise ValueError("fit basis changed")
@@ -167,7 +181,7 @@ class FitDomainRunner:
 
     async def verify(self, state: dict) -> dict:
         self._check_state(state)
-        async with tenant_session(self.engine, self.workspace_id) as session:
+        async with tenant_session(self.engine, self.workspace_id, lock_unit=True) as session:
             basis_hash, requirements, evidence, _ = await self._basis(session)
             if basis_hash != state["basis_hash"]:
                 raise ValueError("fit basis changed before verification")
@@ -178,7 +192,7 @@ class FitDomainRunner:
         self._check_state(state)
         if state.get("verified") is not True:
             raise ValueError("unverified fit cannot persist")
-        async with tenant_session(self.engine, self.workspace_id) as session:
+        async with tenant_session(self.engine, self.workspace_id, lock_unit=True) as session:
             basis_hash, requirements, evidence, buyer = await self._basis(session, lock_buyer=True,
                                                                          policy_action="research.persist")
             if basis_hash != state["basis_hash"]:

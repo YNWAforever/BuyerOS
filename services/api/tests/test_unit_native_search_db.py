@@ -1,8 +1,6 @@
 """Native search and page revocation, using runtime roles and offline transports."""
 import asyncio
 from decimal import Decimal
-from hashlib import sha256
-from uuid import uuid4
 
 import httpx
 import psycopg
@@ -12,7 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from buyeros_api.api.deps import async_database_url
 from buyeros_api.api.worker_schemas import JobEnvelope
 from buyeros_api.providers.live_search import BraveSearchClient, LiveSearchAdapter, PostgresSearchReceipts
-from buyeros_api.services.project_access import unit_access_fixture
+from tests.unit_access_fixtures import reviewed_project_unit
 from buyeros_api.services.worker_execution import execute_step
 from tests.conftest import runtime_role_dsn
 from tests.cutover_fixtures import role_dsn
@@ -24,33 +22,8 @@ from tests.test_run_search_preparation_db import admission_case, migrated, prepa
 
 @pytest.fixture
 def reviewed_unit(run_case):
-    c = run_case
-    unit = uuid4()
-    workspace = c['workspace']
-    with psycopg.connect(c['dsn']) as db:
-        db.execute("INSERT INTO business_units(id,workspace_id,name) VALUES (%s,%s,'Search test')", (unit, workspace))
-        db.execute('INSERT INTO project_unit_reviews(id,workspace_id,project_id,unit_id,project_version,version,'
-                   "reviewed_by,reason) VALUES (%s,%s,%s,%s,1,1,%s,'Search review')",
-                   (uuid4(), workspace, c['project'], unit, c['actor']))
-
-    def grant(version, active):
-        key = int.from_bytes(sha256(f'membership-admin:{workspace}'.encode()).digest()[:8], 'big', signed=True)
-        with psycopg.connect(c['dsn']) as db:
-            assert db.execute('SELECT pg_try_advisory_xact_lock(%s)', (key,)).fetchone() == (True,)
-            db.execute('INSERT INTO planned_unit_grants(id,workspace_id,unit_id,membership_id,membership_version,'
-                       'version,active,reviewed_by,reason) SELECT %s,%s,%s,id,version,%s,%s,%s,\'Review\' '
-                       'FROM memberships WHERE workspace_id=%s AND user_id=%s',
-                       (uuid4(), workspace, unit, version, active, c['actor'], workspace, c['actor']))
-    grant(1, True)
-    token = unit_access_fixture.set(workspace)
-    try:
-        yield lambda: grant(2, False)
-    finally:
-        unit_access_fixture.reset(token)
-        with psycopg.connect(c['dsn']) as db:
-            db.execute('DELETE FROM planned_unit_grants WHERE workspace_id=%s AND unit_id=%s', (workspace, unit))
-            db.execute('DELETE FROM project_unit_reviews WHERE workspace_id=%s AND unit_id=%s', (workspace, unit))
-            db.execute('DELETE FROM business_units WHERE workspace_id=%s AND id=%s', (workspace, unit))
+    with reviewed_project_unit(run_case) as revoke:
+        yield revoke
 
 
 @pytest.mark.parametrize('run_case', ['native'], indirect=True)

@@ -15,6 +15,7 @@ class LocalExecution:
     step_key: str
     owner: object
     finished: bool = False
+    research_engine: object | None = None
 
     async def guard(self, session):
         from buyeros_api.services.worker_execution import _owned_step
@@ -47,7 +48,7 @@ async def execute_local_step(engine, envelope: JobEnvelope, step_key: str,
 async def execute_claimed(engine, envelope, step_key, owner, *, adapter=None, checkpoint_dsn=None, environment='production', research_engine=None):
     from buyeros_api.services.worker_execution import outcome
     from .domain_executor import run_intent
-    execution = LocalExecution(envelope, step_key, owner)
+    execution = LocalExecution(envelope, step_key, owner, research_engine=research_engine)
     async with tenant_session(engine, envelope.workspace_id) as session:
         if not await execution.guard(session):
             return outcome('stale', 'STALE_FENCE')
