@@ -15,6 +15,7 @@ from ..db.outbox import OutboxEvent
 from ..db.worker_execution import WorkerRuntimeControl
 from ..db.runs import SearchRun
 from .outbox_service import build_intent
+from .project_access import lock_unit_access, project_access_allowed
 from .run_events import append_event, require_run
 
 
@@ -62,6 +63,7 @@ async def retry_run(session, workspace_id: uuid.UUID, run_id: uuid.UUID, reason:
     cursor before requeueing. Until then the API rejects them rather than
     buying the same unknown provider operation again.
     """
+    await lock_unit_access(session, workspace_id)
     run = await require_run(session, workspace_id, run_id, lock=True)
     if run.version != expected_version:
         raise ApiError(412, "STALE_REVISION", "run version changed")
@@ -114,6 +116,8 @@ async def _retry_preconditions(session, run):
         Membership.active.is_(True),
     ))).scalar_one_or_none()
     if actor is None or not permission_for_roles(actor.roles, "startRun"):
+        raise ApiError(409, "RETRY_UNSAFE", "original run actor is no longer authorized")
+    if not await project_access_allowed(session, workspace_id, run.project_id, actor_id):
         raise ApiError(409, "RETRY_UNSAFE", "original run actor is no longer authorized")
     from .research_policy_context import research_use, metadata_binding
     policy = await evaluate_current_policy(session, {

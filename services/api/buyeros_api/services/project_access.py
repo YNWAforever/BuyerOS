@@ -57,6 +57,6 @@ async def require_record_project(session, workspace_id, model, record_id, actor_
     if write:
         await lock_unit_access(session, workspace_id)
     accessible = await session.scalar(select(model.id).where(model.workspace_id == workspace_id, model.id == record_id,
-        allowed_project(workspace_id, model.project_id, actor_id)))
+        model.project_id.is_not(None), allowed_project(workspace_id, model.project_id, actor_id)))
     if accessible is None:
         raise ApiError(404, 'NOT_FOUND', 'record not found')

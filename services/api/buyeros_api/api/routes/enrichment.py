@@ -10,6 +10,7 @@ from ..errors import ApiError, envelope
 from ..idempotency import begin_idempotency, complete_idempotency, if_match_version
 from ..schemas import ArchiveRequest, ReconcileRequest
 from ...services.enrichment_service import cancel_job, job_data, require_job, queue_reconciliation
+from ...services.project_access import lock_unit_access, unit_access_enabled
 
 router = APIRouter(prefix="/v1/workspaces/{workspace_id}/enrichment-jobs", tags=["contact jobs"])
 
@@ -42,6 +43,10 @@ async def cancel_enrichment_job(workspace_id: uuid.UUID, job_id: uuid.UUID,
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "cancelEnrichmentJob"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        if unit_access_enabled(workspace_id):
+            await lock_unit_access(session, workspace_id)
+            await require_job(session, workspace_id, job_id, actor_id=member["user_id"],
+                              is_admin="workspace_admin" in member["roles"])
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id=f"cancelEnrichmentJob:{job_id}", key=idempotency_key,
@@ -78,6 +83,10 @@ async def reconcile_enrichment_job(workspace_id: uuid.UUID, job_id: uuid.UUID,
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "reconcileEnrichmentJob"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        if unit_access_enabled(workspace_id):
+            await lock_unit_access(session, workspace_id)
+            await require_job(session, workspace_id, job_id, actor_id=member["user_id"],
+                              is_admin=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id=f"reconcileEnrichmentJob:{job_id}", key=idempotency_key,
