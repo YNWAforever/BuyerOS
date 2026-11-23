@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, File, Header, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, field_validator
 from starlette.concurrency import run_in_threadpool
 
+from ...db.buyers import ProjectBuyer
+from ...services.project_access import require_project_access, require_record_project
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -48,6 +50,7 @@ async def preview_buyer_import(workspace_id: uuid.UUID, project_id: uuid.UUID, r
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "previewBuyerImport")
+        await require_project_access(session, workspace_id, project_id, member["user_id"])
         await require_project(session, workspace_id, project_id)
     try:
         content = await file.read(MAX_FILE_BYTES + 1)
@@ -59,6 +62,7 @@ async def preview_buyer_import(workspace_id: uuid.UUID, project_id: uuid.UUID, r
     async with tenant_scoped(workspace_id) as session:
         # Recheck authority after parsing; the first transaction holds no file-processing locks.
         member = await _member(session, principal, workspace_id, "previewBuyerImport")
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         await require_project(session, workspace_id, project_id)
         outcome = await begin_idempotency(session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id="previewBuyerImport", key=_key(idempotency_key),
@@ -77,6 +81,7 @@ async def read_buyer_import(workspace_id: uuid.UUID, project_id: uuid.UUID, impo
     request: Request, principal: Principal = Depends(get_principal)):
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "getBuyerImport")
+        await require_project_access(session, workspace_id, project_id, member["user_id"])
         item = await get_import(session, workspace_id=workspace_id, project_id=project_id,
                                 actor_user_id=member["user_id"], import_id=import_id)
         data = import_data(item)
@@ -89,6 +94,7 @@ async def confirm_buyer_import(workspace_id: uuid.UUID, project_id: uuid.UUID, i
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key")):
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "confirmBuyerImport")
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         item = await get_import(session, workspace_id=workspace_id, project_id=project_id,
                                 actor_user_id=member["user_id"], import_id=import_id, lock=True)
         outcome = await begin_idempotency(session, workspace_id=workspace_id, actor_id=member["user_id"],
@@ -107,6 +113,7 @@ async def confirm_buyer_import(workspace_id: uuid.UUID, project_id: uuid.UUID, i
 async def get_buyer_import_source(workspace_id: uuid.UUID, buyer_id: uuid.UUID, request: Request,
     principal: Principal = Depends(get_principal)):
     async with tenant_scoped(workspace_id) as session:
-        await _member(session, principal, workspace_id, "getBuyerImportSource")
+        member = await _member(session, principal, workspace_id, "getBuyerImportSource")
+        await require_record_project(session, workspace_id, ProjectBuyer, buyer_id, member["user_id"])
         data = await buyer_import_source(session, workspace_id=workspace_id, buyer_id=buyer_id)
     return envelope(data, request.state.request_id)

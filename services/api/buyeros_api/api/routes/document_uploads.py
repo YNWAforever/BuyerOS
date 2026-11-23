@@ -16,6 +16,7 @@ from ...execution.pptx_parser import PptxParserTimeout
 from ...services import document_upload_service as service
 from ...services.ingestion_service import document_candidate_facts
 from ...services.object_store import PostgresPrivateStore, StoreUnavailable, get_private_store
+from ...services.project_access import allowed_project, lock_unit_access, require_project_access, require_record_project, unit_access_enabled
 from ..auth import Principal, get_principal
 from ..deps import permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -43,6 +44,7 @@ def _store(workspace_id):
 
 async def _member(session, principal, workspace_id):
     member = await _authorize(session, principal, workspace_id, 'uploadOfferDocument')
+    await lock_unit_access(session, workspace_id)
     # Hold current authority until this short mutation commits. A revocation or
     # role edit that wins first is observed here, including after extraction.
     row = (await session.execute(select(Membership).where(
@@ -58,8 +60,10 @@ async def _member(session, principal, workspace_id):
 async def _stage(session, workspace_id, upload_id, actor_id, *, lock=False):
     query = select(DocumentUpload).where(DocumentUpload.workspace_id == workspace_id,
         DocumentUpload.id == upload_id, DocumentUpload.actor_user_id == actor_id)
+    if unit_access_enabled(workspace_id):
+        query = query.where(allowed_project(workspace_id, DocumentUpload.project_id, actor_id))
     if lock:
-        query = query.with_for_update()
+        query = query.with_for_update().execution_options(populate_existing=True)
     row = (await session.execute(query)).scalar_one_or_none()
     if row is None:
         raise ApiError(404, 'NOT_FOUND', 'upload not found')
@@ -100,6 +104,7 @@ async def start_document_upload(workspace_id: uuid.UUID, project_id: uuid.UUID, 
     _store(workspace_id)
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id)
+        await require_project_access(session, workspace_id, project_id, member['user_id'])
         # The runtime role cannot UPDATE workspace rows. A namespaced stable
         # transaction advisory lock serializes quotas without widening that ACL.
         lock_id = int.from_bytes(hashlib.sha256(b'offer-upload-quota:' + workspace_id.bytes).digest()[:8], signed=True)
@@ -223,7 +228,8 @@ async def complete_document_upload(workspace_id: uuid.UUID, upload_id: uuid.UUID
         failure = 'INVALID_DOCUMENT'
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id)
-        await _project(session, workspace_id, stage.project_id, lock=True)
+        row = await _stage(session, workspace_id, upload_id, member['user_id'])
+        await _project(session, workspace_id, row.project_id, lock=True)
         row = await _stage(session, workspace_id, upload_id, member['user_id'], lock=True)
         if row.status == 'completed':
             data = _data(await _ready_doc(session, workspace_id, row.document_id))
@@ -270,7 +276,8 @@ async def document_slides(workspace_id: uuid.UUID, document_id: uuid.UUID, reque
         offset: int = Query(default=0, ge=0), limit: int = Query(default=20, ge=1, le=20),
         principal: Principal = Depends(get_principal)):
     async with tenant_scoped(workspace_id) as session:
-        await _authorize(session, principal, workspace_id, 'getOfferDocument')
+        member = await _authorize(session, principal, workspace_id, 'getOfferDocument')
+        await require_record_project(session, workspace_id, OfferDocument, document_id, member['user_id'])
         doc = await _ready_doc(session, workspace_id, document_id)
         scope = (DocumentSlide.workspace_id == workspace_id, DocumentSlide.document_id == doc.id)
         total = (await session.execute(select(func.count()).select_from(DocumentSlide).where(*scope))).scalar_one()
@@ -283,7 +290,8 @@ async def document_slides(workspace_id: uuid.UUID, document_id: uuid.UUID, reque
 async def document_content_chunk(workspace_id: uuid.UUID, document_id: uuid.UUID, index: int, request: Request,
         principal: Principal = Depends(get_principal)):
     async with tenant_scoped(workspace_id) as session:
-        await _authorize(session, principal, workspace_id, 'getOfferDocument')
+        member = await _authorize(session, principal, workspace_id, 'getOfferDocument')
+        await require_record_project(session, workspace_id, OfferDocument, document_id, member['user_id'])
         doc = await _ready_doc(session, workspace_id, document_id)
         length = doc.extraction_metadata.get('byte_length', 0)
         chunk_count = (length + service.CHUNK_BYTES - 1) // service.CHUNK_BYTES

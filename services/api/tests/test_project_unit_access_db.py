@@ -1,5 +1,6 @@
 """Exercise reviewed project scope against real API and bulk-handler entry points."""
 import asyncio
+import base64
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import psycopg
@@ -10,7 +11,12 @@ from buyeros_api.execution.handlers.bulk_mutate import handle as process_bulk_jo
 from buyeros_api.services.project_access import unit_access_fixture
 from tests.test_business_units_db import DIRECTORY, PROJECT, REVIEWS, ROOT, assignment, create, write
 from tests.test_buyer_review_db import ADMIN, OPERATOR, PROJECT_A, REVIEWER, WORKSPACE_A, _h, _seed_buyer
+from tests.pptx_fixtures import pptx_bytes
+from tests.test_buyer_import_db import BASE as IMPORTS, confirm, preview
 from tests.test_commercial_records_db import base, link, value
+from tests.test_conversation_threads_api import ROOT as THREADS, create as create_thread, headers as thread_headers
+from tests.test_document_upload_routes_db import complete, put, staged, start
+from tests.test_usage_outcomes_db import _period
 
 
 @pytest.fixture
@@ -20,7 +26,8 @@ def access_case(isolated_api, isolated_seeded):
     finally:
         with psycopg.connect(isolated_seeded) as db:
             for table in ('planned_unit_grants', 'project_unit_reviews', 'business_units',
-                          'commercial_opportunities', 'commercial_prospect_links', 'commercial_accounts'):
+                          'commercial_opportunities', 'commercial_prospect_links', 'commercial_accounts',
+                          'document_uploads', 'outcome_events', 'conversation_threads'):
                 db.execute(f'DELETE FROM {table}')
 
 
@@ -190,3 +197,121 @@ def test_revocation_blocks_export_replay_and_queued_buyer_mutation(access_case):
         )
         assert db.execute('SELECT count(*) FROM project_buyers WHERE project_id=%s AND owner_user_id IS NOT NULL',
                           (PROJECT_A,)).fetchone() == (0,)
+
+
+def enable_operator_scope(client, dsn):
+    with psycopg.connect(dsn) as db:
+        operator, version = member(db, OPERATOR)
+    unit = value(create(client, 'Direct sales'), 201)['id']
+    grant(client, unit, operator, version)
+    review_assignment(client, REVIEWS, unit)
+    client.app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_A)
+    return unit, operator, version
+
+
+def test_document_access_is_rechecked_after_parsing(access_case, monkeypatch):
+    from buyeros_api.services import document_upload_service as uploads
+    from buyeros_api.settings import get_settings
+
+    client, dsn = access_case
+    monkeypatch.setenv('BUYEROS_PRIVATE_OBJECT_BACKEND', 'postgres')
+    monkeypatch.setenv('BUYEROS_R2_ENABLED', 'false')
+    get_settings.cache_clear()
+    scope = enable_operator_scope(client, dsn)
+    body = pptx_bytes(('Fixture product details',))
+    completed = staged(client, body, name='completed.pptx', key='completed-start')
+    doc = value(complete(client, completed, key='completed-finish'), 202)
+    doc_path = f"{ROOT}/offer-documents/{doc['id']}"
+    slides = value(client.get(doc_path + '/slides', headers=_h(OPERATOR)))
+    assert [slide['text'] for slide in slides['items']] == ['Fixture product details']
+    content = value(client.get(doc_path + '/content-chunks/0', headers=_h(OPERATOR)))
+    assert base64.b64decode(content['body_base64']) == body
+    pending = staged(client, body, name='pending.pptx', key='pending-start')
+    stage_path = f"{ROOT}/offer-document-uploads/{pending['id']}"
+    original = uploads.parse_document
+
+    async def parse_then_revoke(stage, original_bytes):
+        parsed = await original(stage, original_bytes)
+        await asyncio.to_thread(grant, client, *scope, version=1, active=False)
+        return parsed
+
+    monkeypatch.setattr(uploads, 'parse_document', parse_then_revoke)
+    assert complete(client, pending, key='pending-finish').status_code == 404
+    for path in (stage_path, doc_path + '/slides', doc_path + '/content-chunks/0'):
+        assert client.get(path, headers=_h(OPERATOR)).status_code == 404, path
+    assert start(client, body, name='completed.pptx', key='completed-start').status_code == 404
+    assert put(client, pending['id'], 0, body).status_code == 404
+    assert complete(client, completed, key='completed-finish').status_code == 404
+    with psycopg.connect(dsn) as db:
+        assert db.execute('SELECT status,document_id FROM document_uploads WHERE id=%s',
+                          (pending['id'],)).fetchone() == ('uploading', None)
+        assert db.execute('SELECT count(*) FROM offer_documents WHERE project_id=%s',
+                          (PROJECT_A,)).fetchone() == (1,)
+
+
+def test_revocation_blocks_import_replays_outcomes_and_usage(access_case):
+    client, dsn = access_case
+    scope = enable_operator_scope(client, dsn)
+    candidate = value(preview(client), 201)
+    imported = value(confirm(client, candidate))
+    buyer_id = imported['buyer_ids'][0]
+    source_path = f'{ROOT}/buyers/{buyer_id}/import-source'
+    assert value(client.get(source_path, headers=_h(OPERATOR)))['source_row'] == 'CSV!A2:E2'
+    outcomes = PROJECT + '/outcomes'
+    body = {'buyer_id': buyer_id, 'stage': 'meeting', 'source': 'manual',
+            'occurred_at': '2026-09-20T11:15:00Z', 'notes': 'Synthetic meeting'}
+    create_headers = write(OPERATOR)
+    recorded = value(client.post(outcomes, json=body, headers=create_headers), 201)
+    corrections = f"{ROOT}/outcomes/{recorded['id']}/corrections"
+    correction = {'stage': 'opportunity', 'occurred_at': '2026-09-21T12:00:00Z',
+                  'notes': 'Synthetic opportunity', 'reason': 'Correct the fixture stage'}
+    edit_headers = {**write(OPERATOR), 'If-Match': '"1"'}
+    value(client.post(corrections, json=correction, headers=edit_headers), 201)
+    assert value(client.get(outcomes, headers=_h(OPERATOR)))['total'] == 2
+    usage = PROJECT + '/usage'
+    assert client.get(usage, headers=_h(OPERATOR), params=_period()).status_code == 200
+
+    grant(client, *scope, version=1, active=False)
+    for path in (f"{IMPORTS}/{candidate['id']}", source_path, outcomes):
+        assert client.get(path, headers=_h(OPERATOR)).status_code == 404, path
+    assert client.get(usage, headers=_h(OPERATOR), params=_period()).status_code == 404
+    for response in (preview(client), confirm(client, candidate),
+                     client.post(outcomes, json=body, headers=create_headers),
+                     client.post(corrections, json=correction, headers=edit_headers)):
+        assert response.status_code == 404, response.text
+
+
+def test_conversation_sharing_observes_recipient_unit_grant(access_case, monkeypatch):
+    from fastapi.testclient import TestClient
+    from buyeros_api.api.app import create_app
+
+    _, dsn = access_case
+    monkeypatch.setenv('NEXT_PUBLIC_CONVERSATION_HOME', 'true')
+    client = TestClient(create_app(), raise_server_exceptions=False)
+    unit, _, _ = enable_operator_scope(client, dsn)
+    with psycopg.connect(dsn) as db:
+        reviewer, reviewer_version = member(db, REVIEWER)
+    thread = create_thread(client)
+    path = f"{THREADS}/{thread['id']}"
+    recipient_path = path + '/share-recipients'
+    shares_path = path + '/shares'
+    grant_path = f'{shares_path}/{reviewer}'
+    headers = thread_headers(version=thread['version'])
+    request = {'role': 'editor'}
+    assert value(client.get(recipient_path, headers=_h(OPERATOR)))['items'] == []
+    assert client.put(grant_path, headers=headers, json=request).status_code == 404
+
+    grant(client, unit, reviewer, reviewer_version)
+    recipients = value(client.get(recipient_path, headers=_h(OPERATOR)))['items']
+    assert [recipient['member_id'] for recipient in recipients] == [str(reviewer)]
+    value(client.put(grant_path, headers=headers, json=request))
+    assert value(client.get(path, headers=_h(REVIEWER)))['access'] == 'editor'
+    grant(client, unit, reviewer, reviewer_version, version=1, active=False)
+
+    assert client.get(path, headers=_h(REVIEWER)).status_code == 404
+    assert client.put(grant_path, headers=headers, json=request).status_code == 404
+    assert value(client.get(recipient_path, headers=_h(OPERATOR)))['items'] == []
+    shares = value(client.get(shares_path, headers=_h(OPERATOR)))
+    assert [(share['member_id'], share['active']) for share in shares['items']] == [(str(reviewer), False)]
+    value(client.delete(grant_path, headers=thread_headers(version=shares['version'])))
+    assert value(client.get(shares_path, headers=_h(OPERATOR)))['items'] == []

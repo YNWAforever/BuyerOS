@@ -3,6 +3,8 @@ import uuid
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
+from ...db.outcomes import OutcomeEvent
+from ...services.project_access import require_project_access, require_record_project
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -22,6 +24,7 @@ async def list_project_outcomes(workspace_id: uuid.UUID, project_id: uuid.UUID, 
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "listOutcomes"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, member["user_id"])
         data = await list_outcomes(session, workspace_id=workspace_id, project_id=project_id,
                                    offset=offset, limit=limit)
     return envelope(data, request.state.request_id)
@@ -38,6 +41,7 @@ async def record_manual_outcome(workspace_id: uuid.UUID, project_id: uuid.UUID,
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "recordOutcome"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         outcome = await begin_idempotency(session, workspace_id=workspace_id,
             actor_id=member["user_id"], operation_id="recordOutcome", key=idempotency_key,
             body=payload.model_dump(mode="json"),
@@ -69,6 +73,7 @@ async def correct_manual_outcome(workspace_id: uuid.UUID, outcome_id: uuid.UUID,
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "correctOutcome"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, OutcomeEvent, outcome_id, member["user_id"], write=True)
         outcome = await begin_idempotency(session, workspace_id=workspace_id,
             actor_id=member["user_id"], operation_id="correctOutcome", key=idempotency_key,
             body=payload.model_dump(mode="json"),

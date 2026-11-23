@@ -5,7 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr, field_validator, model_validator
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import exists, func, or_, select, true
 
 from ..auth import Principal, get_principal
 from ..deps import permission_for_roles
@@ -21,6 +21,7 @@ from ...services.conversation_messages import next_message_seq
 from ...services.sales_tasks import ensure_thread_deletable
 from ...services.conversation_connections import approved_sources, SOURCE as DRIVE_SOURCE
 from ...services.conversation_proposal_read import decorate_thread_payload
+from ...services.project_access import allowed_project, project_access_allowed, unit_access_enabled
 
 router = APIRouter(prefix='/v1/workspaces/{workspace_id}/projects/{project_id}/conversation-threads', tags=['conversation-threads'])
 LABELS = {'drive': {'Google Drive item'}, 'document': {'Offer document'}, 'fact': {'Offer fact', 'Approved offer fact', 'Candidate offer fact'}, 'run': {'Research run'}, 'results': {'Results summary'}}
@@ -330,9 +331,12 @@ async def preferences(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id:
 async def recipients(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, request: Request, principal: Principal = Depends(get_principal), q: str = Query('', max_length=80), offset: int = Query(0, ge=0, le=10000), limit: int = Query(25, ge=1, le=25)):
     async with access(workspace_id, project_id, principal) as (session, actor):
         await load(session, workspace_id, project_id, thread_id, actor, owner=True)
-        rows = (await session.execute(select(Membership, User.display_name).join(User, User.id == Membership.user_id).where(
+        query = select(Membership, User.display_name).join(User, User.id == Membership.user_id).where(
             Membership.workspace_id == workspace_id, Membership.active.is_(True), Membership.user_id != actor,
-            Membership.roles.overlap(['viewer','operator','reviewer','workspace_admin']), directory_search(q)).order_by(Membership.id).offset(offset).limit(limit))).all()
+            Membership.roles.overlap(['viewer','operator','reviewer','workspace_admin']), directory_search(q))
+        if unit_access_enabled(workspace_id):
+            query = query.where(allowed_project(workspace_id, project_id, Membership.user_id))
+        rows = (await session.execute(query.order_by(Membership.id).offset(offset).limit(limit))).all()
         result = [{'member_id': str(m.id), 'display_name': member_display_name(name, m.user_id)} for m, name in rows]
     return envelope({'items': result, 'offset': offset, 'limit': limit}, request.state.request_id)
 
@@ -341,8 +345,18 @@ async def recipients(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: 
 async def shares(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, request: Request, principal: Principal = Depends(get_principal)):
     async with access(workspace_id, project_id, principal) as (session, actor):
         row, _ = await load(session, workspace_id, project_id, thread_id, actor, owner=True)
-        rows = (await session.execute(select(Share, Membership, User.display_name).join(Membership, (Membership.workspace_id == Share.workspace_id) & (Membership.user_id == Share.grantee_user_id)).join(User, User.id == Share.grantee_user_id).where(Share.workspace_id == workspace_id, Share.thread_id == thread_id).order_by(Share.id))).all()
-        result = {'version': row.version, 'items': [{'member_id':str(m.id), 'display_name':member_display_name(name, m.user_id), 'role':s.role, 'active':m.active and permission_for_roles(m.roles,'getProject')} for s,m,name in rows]}
+        unit_allowed = (allowed_project(workspace_id, project_id, Membership.user_id)
+                        if unit_access_enabled(workspace_id) else true())
+        query = (select(Share, Membership, User.display_name, unit_allowed)
+            .join(Membership, (Membership.workspace_id == Share.workspace_id) & (Membership.user_id == Share.grantee_user_id))
+            .join(User, User.id == Share.grantee_user_id)
+            .where(Share.workspace_id == workspace_id, Share.thread_id == thread_id).order_by(Share.id))
+        rows = (await session.execute(query)).all()
+        result = {'version': row.version, 'items': [
+            {'member_id': str(member.id), 'display_name': member_display_name(name, member.user_id),
+             'role': share.role, 'active': unit_access and member.active and permission_for_roles(member.roles, 'getProject')}
+            for share, member, name, unit_access in rows
+        ]}
     return envelope(result, request.state.request_id)
 
 
@@ -352,6 +366,8 @@ async def grant(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.
         row, role = await load(session, workspace_id, project_id, thread_id, actor, owner=True, lock=True)
         member = (await session.execute(select(Membership).where(Membership.workspace_id == workspace_id, Membership.id == member_id, Membership.active.is_(True)))).scalar_one_or_none()
         if member is None or member.user_id == actor or not permission_for_roles(member.roles, 'getProject'):
+            raise not_found()
+        if not await project_access_allowed(session, workspace_id, project_id, member.user_id):
             raise not_found()
         outcome = await intent(session, request, actor, 'putConversationThreadShare', payload.model_dump())
         if not outcome.replay:
