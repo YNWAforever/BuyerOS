@@ -93,11 +93,22 @@ def source_candidate(item:dict,*,expected_company:dict|None=None)->dict:
     content={'url':checked[0],'title':title,'snippet':snippet}
     return {'source_url':checked[0],'title':title,'excerpt':snippet,'company_ref':None,'registry_id':None,'entity_status':'needs_review','entity_reason':'legal_entity_proof_required','retrieved_at':datetime.now(timezone.utc).isoformat(),'content_hash':hashlib.sha256(canonical_json(content)).hexdigest(),'content_kind':'search_result_metadata','page_retrieved':False}
 
+class SearchSubmissionCancelled(Exception):
+    """The receipt port closed the fenced event before any supplier call."""
+
+
 class LiveSearchAdapter:
     def __init__(self,*,capability:ProviderCapability,client,receipts:SearchReceipts,source_transport=None):
         if capability.provider not in LIVE_SEARCH_PROVIDERS or capability.service!='search':raise ValueError('code-owned candidate search contract required')
         self.capability,self.client,self.receipts=capability,client,receipts
         self.source_transport=source_transport
+
+    def with_worker_receipts(self, engine, workspace_id, research_engine):
+        binding = self.receipts.policy_binding if isinstance(self.receipts, PostgresSearchReceipts) else None
+        receipts = PostgresSearchReceipts(engine, workspace_id, self.capability,
+                                          policy_binding=binding, research_engine=research_engine)
+        return LiveSearchAdapter(capability=self.capability, client=self.client, receipts=receipts,
+                                 source_transport=self.source_transport)
 
     def estimate(self,request:ProviderIntent)->Money:
         if (request.service!='search' or request.market not in self.capability.markets or request.language not in self.capability.languages or request.role not in self.capability.roles or self.capability.max_liability is None):raise ValueError('search contract or scope unavailable')
@@ -152,11 +163,12 @@ class PostgresSearchReceipts:
     actor, policy, frozen tariff, reservation and runtime/outbox fence. A crash
     after claim remains unknown and cannot reacquire a submission right.
     """
-    def __init__(self,engine,workspace_id:uuid.UUID,capability:ProviderCapability,*,policy_binding=None):
+    def __init__(self,engine,workspace_id:uuid.UUID,capability:ProviderCapability,*,policy_binding=None,research_engine=None):
         from .registry import ProviderRegistration
         if engine is None or not isinstance(workspace_id,uuid.UUID):raise ValueError('runtime tenant engine required')
         if capability.provider not in LIVE_SEARCH_PROVIDERS or capability.service!='search' or capability.max_liability is None:raise ValueError('bounded search contract required')
         self.engine,self.workspace_id,self.capability=engine,workspace_id,capability
+        self.research_engine = research_engine
         from ..api.policy_activation_schemas import ResearchProviderBinding
         from ..services.research_policy_context import selected_binding
         if policy_binding is not None and not isinstance(policy_binding, ResearchProviderBinding):
@@ -206,6 +218,7 @@ class PostgresSearchReceipts:
         member=(await session.execute(select(Membership).where(Membership.user_id==request.actor_id,Membership.active.is_(True)).with_for_update())).scalar_one_or_none()
         project=(await session.execute(select(Project).where(Project.id==request.project_id))).scalar_one_or_none()
         control=(await session.execute(text('SELECT backend,epoch FROM worker_runtime_control'))).one()
+        run = None
         scope_ok=False
         if outbox is not None and isinstance(outbox.payload,dict):
             if outbox.event_type=='provider.external':
@@ -214,9 +227,6 @@ class PostgresSearchReceipts:
             elif outbox.event_type=='run.discover':
                 from ..services.run_search import require_run_search_request
                 run,_=await require_run_search_request(session,workspace_id=self.workspace_id,event=outbox,request=request,capability=self.capability,operation_id=operation_id,new_call=True)
-                if statuses=={'submitting'}:
-                    from ..services.run_usage import advance_usage
-                    advance_usage(run,{'in_flight':0},at=datetime.now(timezone.utc),external=True)
                 scope_ok=True
         bound=self.capability.max_liability
         if (outbox is None or outbox.intent_key!=request.key or not scope_ok or outbox.state!='dispatched'
@@ -233,7 +243,7 @@ class PostgresSearchReceipts:
             'account_research',datetime.now(timezone.utc),
             use_context=research_use(request.project_id,'research.search',binding=self.policy_binding))
         if not policy['allowed']:raise ValueError('current account research policy unavailable')
-        return outbox
+        return outbox, run, operation
 
     async def prepare(self,request:SearchRequest,*,operation_id:uuid.UUID,outbox_id:uuid.UUID)->str:
         from ..db.session import tenant_session
@@ -243,6 +253,10 @@ class PostgresSearchReceipts:
     async def prepare_in_session(self,session,request:SearchRequest,*,operation_id:uuid.UUID,outbox_id:uuid.UUID)->str:
         from sqlalchemy import text
         if not isinstance(request,SearchRequest):raise ValueError('frozen search request required')
+        from ..services.project_access import lock_unit_access, project_access_allowed
+        await lock_unit_access(session, self.workspace_id)
+        if not await project_access_allowed(session, self.workspace_id, request.project_id, request.actor_id):
+            raise ValueError('current project unit access required')
         ref=uuid.uuid5(self.workspace_id,request.key)
         await self._require_schema(session)
         existing=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$search$service$,r.id,r.request) AS dependency_expired FROM search_receipts r WHERE intent_key=:key'),{'key':request.key})).mappings().one_or_none()
@@ -250,7 +264,7 @@ class PostgresSearchReceipts:
             saved=self._decode(existing)
             if saved['request']!=request or existing['operation_id']!=operation_id or existing['outbox_id']!=outbox_id:raise ValueError('intent payload already frozen')
             return saved['ref']
-        event=await self._authorize(session,request,operation_id,outbox_id,statuses={'reserved'})
+        event, _, _ = await self._authorize(session,request,operation_id,outbox_id,statuses={'reserved'})
         params={'id':ref,'ws':self.workspace_id,'project':request.project_id,'actor':request.actor_id,
             'operation':operation_id,'outbox':outbox_id,'intent':request.key,'request':canonical_json(asdict(request)).decode(),
             'hash':request.digest,'contract':self.contract_hash,'price':self.capability.pricing_version,
@@ -266,8 +280,11 @@ class PostgresSearchReceipts:
     async def claim(self,intent:ProviderIntent)->tuple[dict,bool]:
         from sqlalchemy import text
         from ..execution.provider_context import execution_session
+        from ..services.project_access import worker_project_access_allowed
+        from ..services.run_search import stop_unsubmitted_search
+        from ..services.run_usage import advance_usage
         if intent.service!='search':raise ValueError('search intent required')
-        async with execution_session(self.engine,self.workspace_id) as session:
+        async with execution_session(self.engine,self.workspace_id,lock_unit=True) as session:
             await self._require_schema(session)
             row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$search$service$,r.id,r.request) AS dependency_expired FROM search_receipts r WHERE intent_key=:key FOR UPDATE'),{'key':intent.key})).mappings().one_or_none()
             decoded=self._decode(row)
@@ -275,12 +292,21 @@ class PostgresSearchReceipts:
             if decoded['state'] in {'redacted','expired'}:return decoded,False
             request=decoded['request']
             if (request.market,request.language,request.role)!=(intent.market,intent.language,intent.role):raise ValueError('frozen search scope changed')
-            if decoded['state']!='prepared':return decoded,False
-            event=await self._authorize(session,request,row['operation_id'],row['outbox_id'],statuses={'submitting'})
+            if decoded['state']!='prepared':
+                if not await worker_project_access_allowed(self.research_engine, self.workspace_id, request.project_id, request.actor_id):
+                    raise ValueError('current project unit access required to reopen search content')
+                return decoded,False
+            event, run, operation = await self._authorize(session,request,row['operation_id'],row['outbox_id'],statuses={'submitting'})
             if (event.fencing_generation,event.runtime_epoch,event.runtime_backend)!=(row['generation'],row['runtime_epoch'],row['runtime_backend']):raise ValueError('stale search receipt fence')
-            await session.execute(text("UPDATE search_receipts SET state='submitting',updated_at=now() WHERE id=:id AND state='prepared'"),{'id':row['id']})
-            decoded['state']='submitting'
-        return decoded,True
+            if await worker_project_access_allowed(self.research_engine, self.workspace_id, request.project_id, request.actor_id):
+                if run is not None:
+                    advance_usage(run, {'in_flight': 0}, at=datetime.now(timezone.utc), external=True)
+                await session.execute(text("UPDATE search_receipts SET state='submitting',updated_at=now() WHERE id=:id AND state='prepared'"),{'id':row['id']})
+                decoded['state']='submitting'
+                return decoded,True
+            await stop_unsubmitted_search(session, event, run, operation)
+        # The worker transaction has committed the cancellation and released the hold.
+        raise SearchSubmissionCancelled()
 
     async def finish(self,ref:str,*,state:str,sources:list|None=None,digest:str|None=None)->None:
         from sqlalchemy import text
@@ -305,7 +331,9 @@ class PostgresSearchReceipts:
         from ..db.session import tenant_session
         try:receipt_id=uuid.UUID(ref)
         except (TypeError,ValueError,AttributeError):return None
+        from ..services.project_access import lock_unit_access, worker_project_access_allowed
         async with tenant_session(self.engine,self.workspace_id,read_only=True) as session:
+            await lock_unit_access(session, self.workspace_id)
             row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$search$service$,r.id,r.request) AS dependency_expired FROM search_receipts r WHERE id=:id'),{'id':receipt_id})).mappings().one_or_none()
             saved=self._decode(row)
             if saved is not None and saved['state']=='received':
@@ -314,4 +342,8 @@ class PostgresSearchReceipts:
                 await require_current_receipt_read(session,workspace_id=self.workspace_id,actor_id=request.actor_id,
                     project_id=request.project_id,source_urls=[item.get('source_url') for item in saved['sources']],
                     empty_search_binding=self.policy_binding if not saved['sources'] else None)
+            if saved is not None and saved.get('request') is not None:
+                request = saved['request']
+                if not await worker_project_access_allowed(self.research_engine, self.workspace_id, request.project_id, request.actor_id):
+                    return {key: saved[key] for key in ('ref', 'state', 'digest')}
             return saved

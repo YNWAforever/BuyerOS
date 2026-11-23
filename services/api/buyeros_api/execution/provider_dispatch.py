@@ -4,6 +4,7 @@ import uuid
 from buyeros_api.db.session import tenant_session
 from buyeros_api.providers.base import ProviderIntent
 from buyeros_api.services.worker_execution import outcome
+from buyeros_api.services.project_access import unit_access_enabled
 from .provider_context import execution_scope, terminal_business_outcome
 from .domain_executor import StaleFenced
 
@@ -92,6 +93,8 @@ async def execute_provider_claimed(engine, execution, *, adapter=None, checkpoin
                 state=await execute_live_run_model(engine,execution,chosen,research_engine=research_engine,environment=environment)
             elif event_type in {'provider.external', 'provider.reconcile'}:
                 from .external_runner import execute_external
+                if type(chosen) is LiveSearchAdapter and unit_access_enabled(envelope.workspace_id):
+                    chosen = chosen.with_worker_receipts(engine, envelope.workspace_id, research_engine)
                 if (event_type=='provider.reconcile' and command and command[1].key.startswith('run-model:') and type(chosen) is LiveModelAdapter):
                     from .live_run_model import execute_received_run_model_status
                     state=await execute_received_run_model_status(engine,execution,chosen,command[0],command[1],environment=environment)
@@ -101,8 +104,8 @@ async def execute_provider_claimed(engine, execution, *, adapter=None, checkpoin
                 if (event_type=='provider.reconcile' and state=='succeeded' and type(chosen) is LiveSearchAdapter and research_engine is not None):
                     from ..services.run_search import resume_received_run_search
                     async with tenant_session(research_engine,envelope.workspace_id) as session:
-                        resumed=await resume_received_run_search(session,workspace_id=envelope.workspace_id,operation_id=command[0],capability=chosen.capability)
-                    if chosen.source_transport is not None:
+                        resumed=await resume_received_run_search(session,workspace_id=envelope.workspace_id,operation_id=command[0],capability=chosen.capability,worker_step=True)
+                    if resumed is not None and chosen.source_transport is not None:
                         from .research_page_runner import execute_permitted_run_pages
                         await execute_permitted_run_pages(research_engine,workspace_id=envelope.workspace_id,
                             run_id=uuid.UUID(resumed['run_id']),capability=chosen.capability,transport=chosen.source_transport)

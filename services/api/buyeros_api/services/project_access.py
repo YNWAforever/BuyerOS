@@ -44,6 +44,17 @@ async def project_access_allowed(session, workspace_id, project_id, actor_id):
         Project.id == project_id, allowed_project(workspace_id, Project.id, actor_id))))
 
 
+async def worker_project_access_allowed(research_engine, workspace_id, project_id, actor_id):
+    """The worker holds the shared review lock. The API role alone reads grants."""
+    if not unit_access_enabled(workspace_id):
+        return True
+    if research_engine is None:
+        return False
+    from ..db.session import tenant_session
+    async with tenant_session(research_engine, workspace_id, read_only=True) as session:
+        return await project_access_allowed(session, workspace_id, project_id, actor_id)
+
+
 async def require_project_access(session, workspace_id, project_id, actor_id, *, write=False):
     if write:
         await lock_unit_access(session, workspace_id)

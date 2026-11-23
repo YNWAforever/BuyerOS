@@ -54,17 +54,8 @@ class PreparedQuery:
 
 
 async def _has_unit_access(research_engine, run, actor_id):
-    from ..db.session import tenant_session as api_session
-    from ..services.project_access import project_access_allowed, unit_access_enabled
-
-    if not unit_access_enabled(run.workspace_id):
-        return True
-    if research_engine is None:
-        return False
-    # The worker holds the shared review lock through its own commit. Only the
-    # API role can read reviewed grants. Both engines belong to the same host database.
-    async with api_session(research_engine, run.workspace_id, read_only=True) as session:
-        return await project_access_allowed(session, run.workspace_id, run.project_id, actor_id)
+    from ..services.project_access import worker_project_access_allowed
+    return await worker_project_access_allowed(research_engine, run.workspace_id, run.project_id, actor_id)
 
 
 async def _prepare(engine, workspace_id, outbox_intent, generation, adapter, research_engine) -> PreparedQuery:

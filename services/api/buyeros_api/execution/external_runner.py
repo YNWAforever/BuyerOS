@@ -18,6 +18,7 @@ from buyeros_api.db.budget import BudgetReservation
 from buyeros_api.db.contact import ProviderOperation
 from buyeros_api.db.outbox import OutboxEvent
 from .provider_context import execution_session as tenant_session
+from buyeros_api.providers.live_search import SearchSubmissionCancelled
 from buyeros_api.providers.base import (
     ProviderAdapter, ProviderIntent, SubmissionResult, StatusResult,
     activation_blockers,
@@ -163,6 +164,8 @@ async def execute_external(engine, workspace_id: uuid.UUID, operation_id: uuid.U
         else:
             assert prepared.provider_ref is not None
             result = await asyncio.wait_for(adapter.status(prepared.provider_ref), timeout=45)
+    except SearchSubmissionCancelled:
+        return 'actor_changed'
     except Exception:
         result = SubmissionResult("unknown", prepared.provider_ref)
     return await _finalize(engine, workspace_id, operation_id, intent, key, generation, result)
