@@ -142,6 +142,9 @@ async def process(engine, provider, params, request_id):
                 return await record_state(session, params, request_id, 'accepted', deal)
             if row['state'] == 'unknown':
                 return 'unknown'
+            paused = await session.scalar(text('SELECT paused FROM crm_pilot.connections WHERE workspace_id=:ws AND unit_id=:unit AND id=:connection'), params)
+            if paused:
+                return 'paused'
             roles = await session.scalar(select(Membership.roles).where(Membership.workspace_id == params['ws'],
                 Membership.user_id == row['approved_by'], Membership.active.is_(True)))
             if not active or not permission_for_roles(roles or [], REVIEW_PERMISSION) or not await project_access_allowed(

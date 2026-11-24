@@ -60,5 +60,5 @@ export function navigateLocalDiscussion(from:string,target:URL,enabled:boolean,h
 }
 
 export function isLiveOverviewRoute(pathname: string, enabled: boolean): boolean {
-  return pathname === (enabled ? '/app/overview' : '/app');
+  return pathname === '/app/overview' || (!enabled && pathname === '/app');
 }

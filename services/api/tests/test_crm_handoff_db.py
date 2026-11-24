@@ -106,6 +106,25 @@ def test_link_preserves_remote_fields_and_stale_source_never_submits(pilot):
         assert db.execute("SELECT fields->>'stage' FROM crm_pilot.fake_deals").fetchone() == ('Qualification',)
 
 
+def test_pause_blocks_new_crm_submission_and_keeps_old_receipt_readable(pilot):
+    api, dsn, _, _, _, match_url = pilot
+    value(review(api, match_url, read(api, match_url), 'sg-103'), 201)
+    sent, sent_url, _, _ = new_opportunity(pilot, 'In-flight deal')
+    queued, queued_url, _, _ = new_opportunity(pilot, 'Queued deal')
+    first = value(approve(api,sent_url,read(api,sent_url)),201)
+    second = value(approve(api,queued_url,read(api,queued_url)),201)
+    assert advance(pilot,sent,first) == 'unknown'
+    with psycopg.connect(dsn) as db:
+        db.execute('UPDATE crm_pilot.connections SET paused=true')
+    assert advance(pilot,sent,first) == 'accepted'
+    assert advance(pilot,sent,first) == 'accepted'
+    assert advance(pilot,queued,second) == 'paused'
+    assert read(api,sent_url)['handoff']['request_id'] == first['request_id']
+    assert read(api,queued_url)['handoff']['state'] == 'queued'
+    with psycopg.connect(dsn) as db:
+        assert db.execute('SELECT request_id FROM crm_pilot.fake_receipts').fetchall() == [(UUID(first['request_id']),)]
+
+
 def test_revoked_review_blocks_first_submission(pilot):
     api, dsn, unit, _, _, match_url = pilot
     opportunity, url, _, _ = new_opportunity(pilot)

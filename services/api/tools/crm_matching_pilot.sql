@@ -4,6 +4,7 @@ GRANT USAGE ON SCHEMA crm_pilot TO buyeros_api;
 
 CREATE TABLE crm_pilot.connections (
     workspace_id uuid NOT NULL, unit_id uuid NOT NULL, id uuid NOT NULL, label text NOT NULL,
+    paused boolean NOT NULL DEFAULT false,
     PRIMARY KEY (workspace_id,unit_id,id),
     FOREIGN KEY (workspace_id,unit_id) REFERENCES business_units(workspace_id,id)
 );

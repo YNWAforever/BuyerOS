@@ -501,6 +501,7 @@ def main() -> None:
             app.include_router(campaign_router)
             if os.environ.get('BUYEROS_E2E_CAMPAIGN_DISPATCH') == '1':
                 from datetime import datetime, timezone
+                from pydantic import AwareDatetime
                 from tools.campaign_dispatch_fixture import FictionalProvider, run as run_campaign_batch
                 with psycopg.connect(owner_dsn) as db:
                     connection_id = db.execute('SELECT connection_id FROM campaign_pilot.dispatch_config '
@@ -520,11 +521,12 @@ def main() -> None:
                     return {'fixture_only': True, 'id': reply_id}
 
                 @app.post('/fixture/advance-campaign-dispatch', include_in_schema=False)
-                async def advance_campaign_dispatch(request: Request):
+                async def advance_campaign_dispatch(request: Request, at: AwareDatetime | None = None, delay_ack: bool = False):
                     if fake_principal(request).subject != 'admin':
                         raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
-                    results = await run_campaign_batch(owner_dsn, UUID(WORKSPACE_ID), pilot_project, fake_email,
-                                                       datetime.now(timezone.utc))
+                    provider = FictionalProvider(owner_dsn, connection_id, delay_ack=True) if delay_ack else fake_email
+                    results = await run_campaign_batch(owner_dsn, UUID(WORKSPACE_ID), pilot_project, provider,
+                                                       at or datetime.now(timezone.utc))
                     return {'fixture_only': True, 'results': results}
         if os.environ.get('BUYEROS_E2E_CRM_MATCHING') == '1':
             from buyeros_api.api.routes.crm_matching import router as crm_router
@@ -566,6 +568,20 @@ def main() -> None:
                 provider = FictionalCrm(owner_dsn, workspace, unit, connection, delay_ack=True)
                 state = await process(get_engine(), provider, params, request_id)
                 return {'fixture_only': True, 'state': state}
+        if os.environ.get('BUYEROS_E2E_ROLLOUT_ROLLBACK') == '1':
+            from tools.rollout_rollback_fixture import pause_connectors
+
+            if any(os.environ.get(flag) != '1' for flag in ('BUYEROS_E2E_CAMPAIGNS', 'BUYEROS_E2E_CAMPAIGN_DISPATCH', 'BUYEROS_E2E_CRM_MATCHING')):
+                raise RuntimeError('Rollback rehearsal requires both fictional connectors')
+
+            @app.post('/fixture/rollout-rollback', include_in_schema=False)
+            def rollback_rollout(request: Request):
+                if fake_principal(request).subject != 'admin':
+                    raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
+                pause_connectors(owner_dsn, workspace, project, unit, connection)
+                admitted = os.environ.get('BUYEROS_SALES_WORKSPACE_IDS', '').split(',')
+                os.environ['BUYEROS_SALES_WORKSPACE_IDS'] = ','.join(item for item in admitted if item.strip() != WORKSPACE_ID)
+                return {'fixture_only': True}
         if os.environ.get('BUYEROS_E2E_UNIT_ACCESS') == '1':
             app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_ID)
         payment_source = SyntheticPaymentSource(UUID(WORKSPACE_ID), UUID('e0000000-0000-4000-8000-000000000004'))

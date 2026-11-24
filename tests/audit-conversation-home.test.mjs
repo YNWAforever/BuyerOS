@@ -111,7 +111,7 @@ test('Stage 0 flag is opt-in and routes retain the Overview rollback',async()=>{
  for(const value of [undefined,'','false','0','TRUE'])assert.equal(conversationHomeEnabled(value),false);
  assert.equal(conversationHomeEnabled('true'),true);
  assert.equal(isLiveOverviewRoute('/app',false),true);assert.equal(isLiveOverviewRoute('/app',true),false);
- assert.equal(isLiveOverviewRoute('/app/overview',true),true);assert.equal(isLiveOverviewRoute('/app/overview',false),false);
+ assert.equal(isLiveOverviewRoute('/app/overview',true),true);assert.equal(isLiveOverviewRoute('/app/overview',false),true);
  assert.equal(discussionForPath('/app',true)?.id,'home');
  assert.equal(discussionForPath('/app/discussions/review-buyers',true)?.id,'review-buyers');
  assert.equal(discussionForPath('/app/discussions/new',true)?.id,'new');

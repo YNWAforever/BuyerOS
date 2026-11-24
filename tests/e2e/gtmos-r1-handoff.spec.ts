@@ -1,6 +1,7 @@
 import {expect as playwrightExpect,test,type APIRequestContext,type Page} from '@playwright/test';
 import {apiBase,entry,leadBuyer,leadProject,resetLead,signInLead} from './fixtures/lead-workflow';
-import {project as secondProject} from './fixtures/workbench-auth';
+import {project as defaultSecondProject,workspace} from './fixtures/workbench-auth';
+import {prepareRollback} from './fixtures/rollout-rollback';
 
 // Preparation writes settle through apply, readback and acknowledgement on the local database.
 const expect=playwrightExpect.configure({timeout:15_000});
@@ -18,10 +19,20 @@ async function readData(request:APIRequestContext,path:string,headers=operator){
   return (await response.json()).data;
 }
 
-test('an operator, reviewer and viewer reopen one exact prospect preparation',async({page,browser,request,baseURL})=>{
+test('an operator, reviewer and viewer reopen one exact prospect preparation',async({page,browser,request,baseURL},testInfo)=>{
   // Real role sign-ins, three independent browser sessions and a held save response.
   test.setTimeout(120_000);
   await resetLead(request);
+  let secondProject=defaultSecondProject;
+  if(testInfo.config.metadata.rolloutRollback){
+    // CRM uses the other unit. Keep the preparation's scope-change check within the unassigned directory.
+    const comparison=await request.post(`http://127.0.0.1:8000/v1/workspaces/${workspace}/projects`,{
+      headers:{Authorization:'Bearer fixture-admin','Idempotency-Key':crypto.randomUUID()},
+      data:{name:'Unassigned rollback comparison',company_name:'Fixture seller',offer:'Sample orders',markets:['SG'],language_preferences:['en']},
+    });
+    expect(comparison.ok(),await comparison.text()).toBe(true);
+    secondProject=(await comparison.json()).data.id;
+  }
   const reviewContext=await browser.newContext({baseURL});
   const viewContext=await browser.newContext({baseURL,viewport:{width:390,height:844}});
   try{
@@ -217,7 +228,8 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
         const path=new URL(request.url()).pathname;
         if(request.method()==='POST'&&/\/(lead-intents|conversation-turns)(\/|$)/.test(path))writes.push(path);
       });
-      await viewerPage.route(`**/projects/${leadProject}/sales-tasks/capability`,async route=>{
+      const rollback=testInfo.config.metadata.rolloutRollback?await prepareRollback(request,apiBase):null;
+      if(!rollback)await viewerPage.route(`**/projects/${leadProject}/sales-tasks/capability`,async route=>{
         const response=await route.fetch();
         expect(response.ok(),await response.text()).toBe(true);
         const payload=await response.json();
@@ -234,6 +246,12 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
       await expect(viewerPage).toHaveURL(new RegExp(threadUrl));
       await expect(viewerPage.locator('.conversation-transcript')).toContainText('Prepare a follow-up about trial quantities and timing.');
       await expect(viewerPage.getByRole('textbox',{name:'向 BuyerOS 傳送訊息'})).toBeDisabled();
+      if(rollback){
+        await viewerPage.goto(entry('/app/overview'));
+        await expect(viewerPage.locator('.live-scope-grid')).toBeVisible();
+        await expect(viewerPage.getByRole('heading',{name:/^(每日工作佇列|Daily work queue)$/})).toBeVisible();
+        await rollback.verify(viewerPage);
+      }
       expect(writes).toEqual([]);
     });
   }finally{
