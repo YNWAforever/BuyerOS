@@ -506,6 +506,18 @@ def main() -> None:
                     connection_id = db.execute('SELECT connection_id FROM campaign_pilot.dispatch_config '
                         'WHERE workspace_id=%s AND project_id=%s', (WORKSPACE_ID, pilot_project)).fetchone()[0]
                 fake_email = FictionalProvider(owner_dsn, connection_id)
+                from tools.campaign_reply_fixture import deliver_sample_reply, seed_accounts
+                from buyeros_api.api.deps import tenant_scoped
+                with psycopg.connect(owner_dsn) as db:
+                    seed_accounts(db, UUID(WORKSPACE_ID), pilot_project, UUID('e0000000-0000-4000-8000-000000000005'), UUID(MEMBERSHIP_ID))
+
+                @app.post('/fixture/campaign-reply/{request_id}', include_in_schema=False)
+                async def receive_fictional_reply(request_id: UUID, request: Request):
+                    if fake_principal(request).subject != 'admin':
+                        raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
+                    async with tenant_scoped(UUID(WORKSPACE_ID)) as session:
+                        reply_id = await deliver_sample_reply(session, UUID(WORKSPACE_ID), pilot_project, connection_id, request_id)
+                    return {'fixture_only': True, 'id': reply_id}
 
                 @app.post('/fixture/advance-campaign-dispatch', include_in_schema=False)
                 async def advance_campaign_dispatch(request: Request):

@@ -80,3 +80,33 @@ CREATE TRIGGER lock_catalog BEFORE UPDATE OR DELETE ON campaign_pilot.libraries
     FOR EACH ROW EXECUTE FUNCTION campaign_pilot.lock_dispatch_inputs();
 CREATE TRIGGER lock_config BEFORE UPDATE OR DELETE ON campaign_pilot.dispatch_config
     FOR EACH ROW EXECUTE FUNCTION campaign_pilot.lock_dispatch_inputs();
+
+CREATE TABLE campaign_pilot.replies (
+    id uuid PRIMARY KEY, workspace_id uuid NOT NULL, project_id uuid NOT NULL,
+    connection_id uuid NOT NULL, request_id uuid NOT NULL, event_id text NOT NULL,
+    sender text NOT NULL, subject text NOT NULL, body text NOT NULL, received_at timestamptz NOT NULL,
+    UNIQUE (connection_id,event_id), UNIQUE (workspace_id,project_id,id),
+    FOREIGN KEY (workspace_id,project_id,connection_id,request_id)
+        REFERENCES campaign_pilot.deliveries(workspace_id,project_id,connection_id,request_id) ON DELETE CASCADE
+);
+CREATE INDEX replies_inbox_idx ON campaign_pilot.replies(workspace_id,project_id,received_at DESC,id);
+CREATE TABLE campaign_pilot.reply_assignments (
+    reply_id uuid PRIMARY KEY, workspace_id uuid NOT NULL, project_id uuid NOT NULL,
+    owner_id uuid NOT NULL, account_id uuid NOT NULL, opportunity_id uuid,
+    assigned_by uuid NOT NULL REFERENCES users, assigned_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    accepted_at timestamptz, accepted_by uuid REFERENCES users,
+    CHECK ((accepted_at IS NULL) = (accepted_by IS NULL)),
+    FOREIGN KEY (workspace_id,project_id,reply_id) REFERENCES campaign_pilot.replies(workspace_id,project_id,id) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id,owner_id) REFERENCES memberships(workspace_id,id),
+    FOREIGN KEY (workspace_id,project_id,account_id) REFERENCES commercial_prospect_links(workspace_id,project_id,account_id),
+    FOREIGN KEY (workspace_id,project_id,account_id,opportunity_id) REFERENCES commercial_opportunities(workspace_id,project_id,account_id,id)
+);
+CREATE INDEX reply_owner_queue_idx ON campaign_pilot.reply_assignments(workspace_id,project_id,owner_id);
+ALTER TABLE campaign_pilot.replies ENABLE ROW LEVEL SECURITY;
+ALTER TABLE campaign_pilot.replies FORCE ROW LEVEL SECURITY;
+ALTER TABLE campaign_pilot.reply_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE campaign_pilot.reply_assignments FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON campaign_pilot.replies USING (workspace_id = nullif(current_setting('app.workspace_id',true),'')::uuid);
+CREATE POLICY tenant ON campaign_pilot.reply_assignments USING (workspace_id = nullif(current_setting('app.workspace_id',true),'')::uuid);
+GRANT SELECT, INSERT ON campaign_pilot.replies, campaign_pilot.reply_assignments TO buyeros_api;
+GRANT UPDATE (accepted_at,accepted_by) ON campaign_pilot.reply_assignments TO buyeros_api;

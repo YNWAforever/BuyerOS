@@ -1,10 +1,10 @@
 """Project-scoped endpoints mounted by the entitled local campaign pilot."""
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request
+from fastapi import APIRouter, Depends, Header, Query, Request
 from sqlalchemy import text
 
-from ...services import campaign_dispatch, email_campaigns as campaigns
+from ...services import campaign_dispatch, campaign_replies as replies, email_campaigns as campaigns
 from ...services.conversation_access import load as load_thread
 from ..auth import Principal, get_principal
 from ..deps import tenant_scoped
@@ -37,6 +37,58 @@ async def library(workspace_id: UUID, project_id: UUID, request: Request, princi
         data.update(items=[dict(item) for item in items], preparations=sources, dispatch_enabled=False,
                     simulated_dispatch=settings is not None, simulation_paused=settings['paused'] if settings else False)
     return envelope(data, request.state.request_id)
+
+
+@router.get('/reply-inbox')
+async def reply_inbox(workspace_id: UUID, project_id: UUID, request: Request, mine: bool = False,
+                      offset: int = Query(0, ge=0), limit: int = Query(20, ge=1, le=100), principal: Principal = Depends(get_principal)):
+    params = require_pilot(request, workspace_id, project_id)
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'getDraft')
+        result = await replies.inbox(session, params, actor, mine, offset, limit)
+    return envelope(result, request.state.request_id)
+
+
+@router.get('/reply-inbox/{reply_id}')
+async def original_reply(workspace_id: UUID, project_id: UUID, reply_id: UUID, request: Request,
+                         principal: Principal = Depends(get_principal)):
+    params = require_pilot(request, workspace_id, project_id)
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'getDraft')
+        result = await replies.detail(session, {**params, 'reply': reply_id})
+        result['mine'] = result['owner_user_id'] == actor
+    return envelope(result, request.state.request_id)
+
+
+@router.get('/reply-inbox/{reply_id}/options')
+async def reply_options(workspace_id: UUID, project_id: UUID, reply_id: UUID, request: Request,
+                        account_id: UUID | None = None, principal: Principal = Depends(get_principal)):
+    params = require_pilot(request, workspace_id, project_id)
+    async with tenant_scoped(workspace_id) as session:
+        await authorize(session, principal, workspace_id, project_id, 'editDraft')
+        reply = await replies.detail(session, {**params, 'reply': reply_id})
+        result = await replies.assignment_options(session, params, reply, account_id)
+    return envelope(result, request.state.request_id)
+
+
+@router.put('/reply-inbox/{reply_id}/assignment')
+async def assign_reply(workspace_id: UUID, project_id: UUID, reply_id: UUID, command: replies.Assignment,
+                       request: Request, principal: Principal = Depends(get_principal)):
+    params = require_pilot(request, workspace_id, project_id)
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'editDraft', write=True)
+        result = await replies.assign(session, {**params, 'reply': reply_id}, actor, command)
+    return envelope({'id': result['id']}, request.state.request_id)
+
+
+@router.put('/reply-inbox/{reply_id}/acceptance')
+async def accept_reply(workspace_id: UUID, project_id: UUID, reply_id: UUID, request: Request,
+                       principal: Principal = Depends(get_principal)):
+    params = require_pilot(request, workspace_id, project_id)
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, 'updateCommercialOpportunity', write=True)
+        result = await replies.accept(session, {**params, 'reply': reply_id}, actor)
+    return envelope({'id': result['id']}, request.state.request_id)
 
 
 @router.get('/{campaign_id}')

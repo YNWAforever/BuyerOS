@@ -19,6 +19,7 @@ import {LivePolicySettings} from './policy-settings';
 import {LiveSettings} from './settings';
 import {BusinessUnitPlanning} from './business-unit-planning';
 import {EmailCampaigns} from './email-campaigns';
+import {CampaignReplies} from './campaign-replies';
 import {LiveOperations} from './operations';
 import {LiveWorkQueue} from './overview';
 import {LiveResults,LiveUsage} from './results';
@@ -45,7 +46,7 @@ import {cachedWorkspaces, clearScopeCache, rememberProjects, rememberWorkspaces}
 
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
 const clearedProjectRecords={profile:null,buyer:null,account:null,opportunity:null,plan:null,handoff:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
-  discussion:null,discussion_version:null,preparation:null,revision:null,document:null,export:null,list_id:null,run_id:null,
+  discussion:null,discussion_version:null,preparation:null,revision:null,campaign:null,campaign_revision:null,message:null,reply:null,document:null,export:null,list_id:null,run_id:null,
   owner_membership_id:null,evidence_retrieved_after:null,review:null,research_profile:null,contact_job:null,buyer_import:null,buyer_import_project:null,lead_owner:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
 function updateUrl(router: ReturnType<typeof useRouter>, changes: Record<string, string | null>) {
@@ -425,6 +426,8 @@ export function LiveWorkspace() {
       </details>}
     </>}
     {authorized&&projectKnown&&pathname==='/app/operations'&&<LeadProgressPanel key={`lead-queue-${snapshot.identity}`} mode="queue" canAssign={canCreate} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId??null:null} locale={locale} canEdit={canBuyerEdit&&projectActive} onNavigate={navigate}/>}
+    {authorized&&projectKnown&&pathname==='/app/operations'&&projects.kind==='ready'&&projects.items.find(item=>item.id===project)?.emailCampaigns&&
+      <div id="campaign-follow-ups"><CampaignReplies key={snapshot.identity} locale={locale} selected={null} queue canAssign={false} canAccept={canEdit&&projectActive}/></div>}
     {authorized&&projectKnown&&pathname==='/app/settings'&&<PilotBudgetPanel key={`pilot-budget-${snapshot.identity}`} locale={locale} isAdmin={canArchive&&projectActive}/>}
     {authorized && canCreate && pathname === '/app/discover/new' && <LiveOfferWizard key={`new-${workspace}`} mode="create" onSaved={saved} t={t}/>}
     {authorized && canEdit && projectKnown && projectActive && pathname === '/app/discover/edit' && <LiveOfferWizard key={`edit-${workspace}-${project}`} mode="edit" projectId={project!} onSaved={saved} t={t} focusDocument={conversationHome?requested('document')??undefined:undefined}/>}
@@ -447,7 +450,11 @@ export function LiveWorkspace() {
        const drafts=<LiveDraftEditor key={`drafts-${workspace}-${project}`} locale={locale} canGenerate={canEdit&&projectActive}
          canReviewSender={canApprove&&projectActive} canRequestReview={canBuyerEdit&&projectActive} canApprove={canApprove&&projectActive} canExport={canBuyerEdit&&projectActive}/>;
        const campaigns=projects.kind==='ready'&&projects.items.find(item=>item.id===project)?.emailCampaigns
-         ?<EmailCampaigns key={`campaigns-${snapshot.identity}`} locale={locale} canEdit={canBuyerEdit&&projectActive} canReview={canApprove&&projectActive}/>:null;
+         ?<div key={`campaign-tools-${snapshot.identity}`}><CampaignReplies key={`replies-${snapshot.identity}-${searchParams.get('reply')}`} locale={locale} queue={false} selected={searchParams.get('reply')}
+              canAssign={canBuyerEdit&&projectActive} canAccept={canEdit&&projectActive}/>
+            <EmailCampaigns key={`campaigns-${snapshot.identity}-${searchParams.get('campaign')}-${searchParams.get('campaign_revision')}-${searchParams.get('message')}`} locale={locale}
+              initialCampaign={searchParams.get('campaign')} initialRevision={Number(searchParams.get('campaign_revision'))} originalMessage={searchParams.get('message')}
+              canEdit={canBuyerEdit&&projectActive} canReview={canApprove&&projectActive}/></div>:null;
        return approval?[drafts,preparations,campaigns]:[campaigns,preparations,drafts];
      })()}
     {authorized && pathname === '/app/settings' && <><LiveSettings key={`settings-${workspace}`} workspace={workspace!} locale={locale} isAdmin={canArchive} roles={roles} canViewBudget={roles.some(role=>['operator','reviewer','workspace_admin'].includes(role))} onLocale={setLocale} onVersion={setPrefVersion} currentVersion={prefVersion} t={t}/><LivePolicySettings key={`policy-${workspace}`} roles={roles} t={t}/>

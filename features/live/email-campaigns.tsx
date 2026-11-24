@@ -39,14 +39,16 @@ function initialDraft(library:Library):Draft{
     body:template.body,local_time:'',zone:'Asia/Singapore',occurrence:null,preparation:null};
 }
 
-export function EmailCampaigns({locale,canEdit,canReview}:{locale:string;canEdit:boolean;canReview:boolean}){
+export function EmailCampaigns({locale,canEdit,canReview,initialCampaign,initialRevision,originalMessage}:{locale:string;canEdit:boolean;canReview:boolean;
+  initialCampaign:string|null;initialRevision:number;originalMessage:string|null}){
   const {client,session}=useWorkspaceSession();
   const t=(text:string)=>locale==='zh-HK'?(zh[text]??text):text.replaceAll('_',' ');
   const [library,setLibrary]=useState<Library|null>(null),[record,setRecord]=useState<Campaign|null>(null);
-  const [selected,setSelected]=useState(''),[draft,setDraft]=useState<Draft|null>(null),[dirty,setDirty]=useState(false);
+  const [selected,setSelected]=useState(initialCampaign??''),[draft,setDraft]=useState<Draft|null>(null),[dirty,setDirty]=useState(false);
   const [revision,setRevision]=useState(0),[refresh,setRefresh]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const pending=useRef<{fingerprint:string;id:string;key:string}|null>(null);
   const refreshingVersion=useRef<number|null>(null);
+  const linkedRevision=useRef(initialRevision);
   const request=useCallback(async <T,>(suffix:string,signal?:AbortSignal,body?:unknown,key?:string)=>{
     const ctx=leadContext(session,signal);
     const value=await client.request<T>({path:`/v1/workspaces/${ctx.workspace}/projects/${ctx.project}/email-campaigns${suffix}`,
@@ -59,7 +61,13 @@ export function EmailCampaigns({locale,canEdit,canReview}:{locale:string;canEdit
     void Promise.all([request<Library>('',own.signal),selected?request<Campaign>(`/${selected}`,own.signal):null]).then(([lib,saved])=>{
       if(own.signal.aborted)return;
       const head=saved?.history[0],snap=saved?.history.find(row=>row.version===head?.revision)?.snapshot;
-      setLibrary(lib);setRecord(saved);setDraft(snap?.draft??initialDraft(lib));setRevision(refreshingVersion.current??head?.version??0);refreshingVersion.current=null;setDirty(false);setError('');setBusy(false);
+      const pinned=linkedRevision.current?saved?.history.find(r=>r.revision===linkedRevision.current&&r.state==='approved'):null;
+      const showVersion=refreshingVersion.current??(linkedRevision.current?pinned?.version??0:head?.version??0);
+      const shown=saved?.history.find(r=>r.version===showVersion);
+      const shownSnapshot=saved?.history.find(r=>r.version===shown?.revision)?.snapshot;
+      setLibrary(lib);setRecord(saved);setDraft(shownSnapshot?.draft??snap?.draft??initialDraft(lib));setRevision(showVersion);
+      const missing=linkedRevision.current&&!pinned;linkedRevision.current=0;refreshingVersion.current=null;
+      setDirty(false);setError(missing?'Campaign revision unavailable':'');setBusy(false);
     }).catch(cause=>{if(!own.signal.aborted&&!(cause instanceof LiveCancelled)){setError(describeLiveError(cause));setBusy(false);}});
     return ()=>own.abort();
   },[request,selected,refresh]);
@@ -117,15 +125,19 @@ export function EmailCampaigns({locale,canEdit,canReview}:{locale:string;canEdit
           <button disabled={busy} onClick={()=>void act('schedule')}>{t('Confirm schedule')}</button>
         </details>}
       {head.state!=='draft'&&canEdit&&<button disabled={busy||dirty||revision!==head.version} onClick={()=>void act('return')}>{t('Return to draft')}</button>}</div>}
-    {record&&<label>{t('Revision history')} <select value={revision} onChange={e=>setRevision(Number(e.target.value))}>
+    {record&&<label>{t('Revision history')} <select value={revision} disabled={busy||dirty} onChange={e=>{
+      const version=Number(e.target.value),row=record.history.find(r=>r.version===version);
+      const saved=record.history.find(r=>r.version===row?.revision)?.snapshot;
+      if(saved){setDraft(saved.draft);setRevision(version);}
+    }}>
       {record.history.map(r=><option key={r.version} value={r.version}>{t('Revision')} {r.revision} · {t(r.state)}</option>)}</select></label>}
-    {snapshot&&entry&&<section aria-label={t('Saved preview')}><h3>{snapshot.draft.subject}</h3>
+    {snapshot&&entry&&<section id="campaign-preview" aria-label={t('Saved preview')}><h3>{snapshot.draft.subject}</h3>
       <p>{snapshot.sender.name} &lt;{snapshot.sender.email}&gt; · {snapshot.draft.local_time.replace('T',' ')} {snapshot.draft.zone} · <time dateTime={snapshot.send_at}>{snapshot.send_at}</time></p>
       {entry.state==='approved'&&<p>{t('Reviewer')} {entry.actor_id} · {new Date(entry.recorded_at).toLocaleString(locale)}</p>}
       {snapshot.source&&<p><a href={preparationPath(snapshot.source.buyer_id,{workspace:scope.workspace!,project:scope.project!,preparation:snapshot.source.preparation_id,revision:snapshot.source.revision_id})}>{t('Preparation revision')}</a>
         {snapshot.source.origin&&<> · <a href={`/app/discussions/s/${snapshot.source.origin.discussion_id}?${new URLSearchParams({workspace:scope.workspace!,project:scope.project!})}`}>{t('Originating discussion')} · {snapshot.source.origin.discussion_version}</a></>}</p>}
       <p>{snapshot.recipients.filter(r=>!r.exclusion).length} {t('eligible')} · {snapshot.recipients.filter(r=>r.exclusion).length} {t('excluded')}</p>
-      {snapshot.recipients.map(r=><details key={r.id}><summary>{r.name} · {r.company} · {t(r.exclusion??'Eligible')}</summary><p>{r.email}</p><strong>{r.subject}</strong><p style={{whiteSpace:'pre-wrap'}}>{r.body}</p></details>)}
+      {snapshot.recipients.map(r=><details key={r.id} open={originalMessage&&record?.deliveries.some(d=>d.revision===entry.revision&&d.request_id===originalMessage&&d.recipient_id===r.id)?true:undefined}><summary>{r.name} · {r.company} · {t(r.exclusion??'Eligible')}</summary><p>{r.email}</p><strong>{r.subject}</strong><p style={{whiteSpace:'pre-wrap'}}>{r.body}</p></details>)}
     </section>}
     {entry&&snapshot&&record?.deliveries.some(d=>d.revision===entry.revision)&&<section aria-label={t('Delivery status')}>
       <h3>{t('Delivery status')}</h3>
