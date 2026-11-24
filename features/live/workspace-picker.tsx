@@ -438,6 +438,7 @@ export function LiveWorkspace() {
      {authorized && projectKnown && pathname === '/app/accounts' && <LiveCommercial
        key={`${snapshot.identity}:${searchParams.get('buyer')??''}:${searchParams.get('account')??''}:${searchParams.get('opportunity')??''}`}
        buyerId={searchParams.get('buyer')} accountId={searchParams.get('account')} opportunityId={searchParams.get('opportunity')} locale={locale} canLink={canApprove&&projectActive}
+        crmMatching={projects.kind==='ready'&&projects.items.find(item=>item.id===project)?.crmMatching===true}
        canEdit={canEdit&&projectActive} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId??null:null}
        onNavigate={navigate} t={t}/>}
      {authorized && projectKnown && pathname === '/app/results' && <LiveResults contextualStudio={shell==='conversation'} key={`results-${snapshot.identity}`} locale={locale} canReview={canApprove} canEdit={canEdit} canQuote={canEdit} canAssign={canCreate} canImport={canCreate} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId??null:null} t={t}/>}

@@ -8,6 +8,7 @@ import {toBuyers,type LiveBuyer} from '@/services/live/mapping';
 import {createOperationClient} from '@/services/live/operations';
 import {useWorkspaceSession} from '@/features/providers/workspace-session';
 import {LeadLink} from './lead-workflow/link';
+import {CrmMatch} from './crm-match';
 import {useOwnerDirectory} from './lead-workflow/owner-directory';
 
 type Account=components['schemas']['CommercialAccountView'];
@@ -26,9 +27,9 @@ function paging(offset:number,total:number,limit:number,onPage:(offset:number)=>
   </div>;
 }
 
-export function LiveCommercial({buyerId,accountId,opportunityId,locale,canLink,canEdit,ownMembershipId,t,onNavigate}:{
+export function LiveCommercial({buyerId,accountId,opportunityId,locale,canLink,canEdit,ownMembershipId,crmMatching,t,onNavigate}:{
   buyerId:string|null;accountId:string|null;opportunityId:string|null;locale:string;canLink:boolean;canEdit:boolean;ownMembershipId:string|null;
-  t:Translate;onNavigate:(path:string)=>void;
+  crmMatching:boolean;t:Translate;onNavigate:(path:string)=>void;
 }){
   const {client,session}=useWorkspaceSession();
   const {workspace,project}=session.current();
@@ -58,7 +59,8 @@ export function LiveCommercial({buyerId,accountId,opportunityId,locale,canLink,c
           <p>{selected.legal_name}{selected.domain&&` · ${selected.domain}`}</p>
           <LeadLink href={`/app/discover?${scope}&buyer=${selected.buyer_id}`}>{t('Open prospect')}</LeadLink>
         </section>
-        <Opportunities key={selected.id} account={selected} opportunityId={opportunityId} locale={locale}
+        {crmMatching&&<CrmMatch key={`crm-${selected.id}`} account={selected.id} canReview={canLink} locale={locale}/>}
+         <Opportunities key={selected.id} account={selected} opportunityId={opportunityId} locale={locale}
           canEdit={canEdit} ownMembershipId={ownMembershipId} t={t}/>
       </>:buyerId?<ProspectLink buyerId={buyerId} canLink={canLink} prospect={prospect} t={t}
         onLinked={id=>onNavigate(`/app/accounts?${scope}&account=${id}`)}/>:accountId?

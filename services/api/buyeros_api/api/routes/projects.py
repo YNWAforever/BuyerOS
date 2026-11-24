@@ -95,6 +95,9 @@ async def list_projects(
             if reviewed:
                 unit_id, name = unit
                 item['business_unit'] = {'id': str(unit_id), 'name': name} if unit_id else None
+                crm = getattr(request.app.state, 'crm_matching_projects', {}).get((workspace_id, project.id))
+                if crm and crm[0] == unit_id:
+                    item['crm_matching'] = True
             items.append(item)
     return envelope({"items": items, "offset": offset, "limit": limit, "total": total}, request.state.request_id)
 

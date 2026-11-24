@@ -526,6 +526,18 @@ def main() -> None:
                     results = await run_campaign_batch(owner_dsn, UUID(WORKSPACE_ID), pilot_project, fake_email,
                                                        datetime.now(timezone.utc))
                     return {'fixture_only': True, 'results': results}
+        if os.environ.get('BUYEROS_E2E_CRM_MATCHING') == '1':
+            from buyeros_api.api.routes.crm_matching import router as crm_router
+            from tools.seed_crm_matching import install as install_crm_matching
+
+            workspace = UUID(WORKSPACE_ID)
+            project = UUID('e1000000-0000-4000-8000-000000000001')
+            reviewer = UUID('e0000000-0000-4000-8000-000000000004')
+            members = [UUID(f'e0000000-0000-4000-8000-{suffix:012d}') for suffix in (5, 3, 7, 9)]
+            unit, connection, _ = install_crm_matching(owner_dsn, workspace, project, reviewer, members)
+            app.state.unit_scope_fixture_workspace = workspace
+            app.state.crm_matching_projects = {(workspace, project): (unit, connection)}
+            app.include_router(crm_router)
         if os.environ.get('BUYEROS_E2E_UNIT_ACCESS') == '1':
             app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_ID)
         payment_source = SyntheticPaymentSource(UUID(WORKSPACE_ID), UUID('e0000000-0000-4000-8000-000000000004'))
