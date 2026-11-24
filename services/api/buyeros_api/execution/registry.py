@@ -8,7 +8,7 @@ class UnknownHandler(Exception):
 
 @dataclass(frozen=True)
 class HandlerResult:
-    state: str          # "done" | "blocked" | "retry"
+    state: str          # "done" | "blocked" | "actor_changed" | "retry"
     detail: str = ""
 
 

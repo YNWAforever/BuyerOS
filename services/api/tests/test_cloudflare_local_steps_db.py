@@ -136,7 +136,8 @@ def document_case(dsn, epoch):
         db.execute("INSERT INTO offer_documents(id,workspace_id,project_id,kind,filename,media_type,sha256,status,version,object_key) "
                    "VALUES(%s,%s,%s,'upload','fixture.txt','text/plain',%s,'quarantined',1,%s)",
                    (document, envelope.workspace_id, project, hashlib.sha256(body).hexdigest(), key))
-        db.execute("UPDATE outbox_events SET payload=%s::jsonb WHERE id=%s", (json.dumps({'document_id': str(document), 'actor_user_id': str(actor)}), envelope.outbox_id))
+        db.execute("UPDATE outbox_events SET intent_key=%s,payload=%s::jsonb WHERE id=%s",
+                   (f"offer.parse:{document}", json.dumps({'document_id': str(document), 'actor_user_id': str(actor)}), envelope.outbox_id))
     return envelope, document, actor, key, body
 
 
@@ -175,7 +176,10 @@ def test_member_removal_blocks_draft_after_enqueue(migrated, worker_runtime):
                    "VALUES(%s,%s,%s,%s,'draft_generation','generateDraft',%s::jsonb,'queued',1)",
                    (job, envelope.workspace_id, project, actor, json.dumps({'route': 'grounded-template.v1', 'max_cost': '0.000000'})))
         db.execute("INSERT INTO async_job_items(id,workspace_id,job_id,buyer_id,ordinal,expected_version,status) VALUES(%s,%s,%s,%s,0,1,'pending')", (uuid.uuid4(), envelope.workspace_id, job, buyer))
-        db.execute("UPDATE outbox_events SET payload=%s::jsonb WHERE id=%s", (json.dumps({'job_id': str(job)}), envelope.outbox_id))
+        from buyeros_api.services.outbox_service import build_intent
+        payload = {'job_id': str(job)}
+        db.execute("UPDATE outbox_events SET intent_key=%s,payload=%s::jsonb WHERE id=%s",
+                   (build_intent('draft.generate', payload, 0), json.dumps(payload), envelope.outbox_id))
         db.execute("UPDATE memberships SET active=false WHERE id=%s", (member,))
     assert run_local(envelope).state == 'done'
     with psycopg.connect(migrated) as db:

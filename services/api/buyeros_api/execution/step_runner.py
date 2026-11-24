@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from buyeros_api.api.worker_schemas import JobEnvelope, StepOutcome
 from buyeros_api.db.session import tenant_session
+from buyeros_api.services.project_access import lock_unit_access
 
 LOCAL_EVENTS = frozenset({'bulk.mutate', 'draft.generate', 'fetch.evidence',
                          'offer.parse', 'offer.delete', 'offer.fetch', 'source.delete', 'delivery.submit', 'sales.step', 'xverum.step'})
@@ -50,6 +51,7 @@ async def execute_claimed(engine, envelope, step_key, owner, *, adapter=None, ch
     from .domain_executor import run_intent
     execution = LocalExecution(envelope, step_key, owner, research_engine=research_engine)
     async with tenant_session(engine, envelope.workspace_id) as session:
+        await lock_unit_access(session, envelope.workspace_id)
         if not await execution.guard(session):
             return outcome('stale', 'STALE_FENCE')
         row = execution.row
@@ -68,9 +70,12 @@ async def execute_claimed(engine, envelope, step_key, owner, *, adapter=None, ch
             # The delivery runner owns fresh policy/claim/permit transactions.
             # Never hold this runtime/control guard over its provider await.
         if event_type in {'bulk.mutate', 'draft.generate', 'fetch.evidence'}:
-            state = await run_intent(session, {'workspace_id': str(envelope.workspace_id)},
+            state = await run_intent(session, {'workspace_id': str(envelope.workspace_id), 'execution': execution},
                                      intent_key, envelope.generation)
-            result = outcome('done', 'OK') if state in {'done', 'duplicate'} else outcome('blocked', 'INVALID_INTENT')
+            if state == 'actor_changed':
+                result = outcome('blocked', 'ACTOR_CHANGED')
+            else:
+                result = outcome('done', 'OK') if state in {'done', 'duplicate'} else outcome('blocked', 'INVALID_INTENT')
             execution.finish(result)
             return result
 

@@ -80,7 +80,7 @@ def validate_grounded_output(candidate: dict, *, facts: list[dict], evidence: li
     return candidate
 
 
-async def _materialize(session, workspace_id: uuid.UUID, job_id: uuid.UUID):
+async def _materialize(session, workspace_id: uuid.UUID, job_id: uuid.UUID, execution=None):
     import hashlib
     import json
     from datetime import datetime, timezone
@@ -103,6 +103,10 @@ async def _materialize(session, workspace_id: uuid.UUID, job_id: uuid.UUID):
     from buyeros_api.api.deps import permission_for_roles
     from buyeros_api.services.icp_service import effective_offer_facts
 
+    from buyeros_api.services.project_access import lock_unit_access
+    from ..provider_context import execution_project_access_allowed
+
+    await lock_unit_access(session, workspace_id)
     await policy_workspace_lock(session, workspace_id)
     job = (await session.execute(select(AsyncJob).where(
         AsyncJob.workspace_id == workspace_id, AsyncJob.id == job_id,
@@ -126,6 +130,9 @@ async def _materialize(session, workspace_id: uuid.UUID, job_id: uuid.UUID):
         item.status = "blocked"
         item.reason_code = code
         return code
+
+    if not await execution_project_access_allowed(session, workspace_id, job.project_id, job.actor_user_id, execution=execution):
+        return reject("actor_changed")
 
     command = job.command
     if command.get("route") != ROUTE or command.get("max_cost") != "0.000000":
@@ -295,7 +302,9 @@ async def handle(session, context, payload) -> HandlerResult:
         job_id = uuid.UUID(payload["job_id"])
     except (KeyError, ValueError, TypeError, AttributeError):
         return HandlerResult(state="blocked", detail="draft.generate: invalid scope")
-    outcome = await _materialize(session, workspace_id, job_id)
+    outcome = await _materialize(session, workspace_id, job_id, context.get("execution"))
+    if outcome == "actor_changed":
+        return HandlerResult(state="actor_changed")
     if outcome == "missing":
         return HandlerResult(state="blocked", detail="draft.generate: job missing")
     return HandlerResult(state="done", detail=f"draft.generate: {outcome}")
