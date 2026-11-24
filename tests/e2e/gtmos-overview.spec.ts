@@ -12,7 +12,7 @@ test('reports use scoped windows, denominators, currency and pinned source links
   test.setTimeout(90_000);
   const id=randomUUID(),url=`${campaignApi}/${id}`;
   const draft={audience:'direct',sender:'pilot',template:'intro',subject:'Wholesale for {{company}}',body:'Hello {{name}}, see our samples.',
-    local_time:'2020-01-02T09:30',zone:'Asia/Singapore'};
+    local_time:'2020-04-02T09:30',zone:'Asia/Singapore'};
   let version=0,digest:string|null=null;
   for(const action of ['save','submit','approve','schedule']){
     const response:APIResponse=await request.post(url,{headers:bearer('reviewer'),data:{action,expected_version:version,digest,draft:action==='save'?draft:null}});
@@ -35,8 +35,8 @@ test('reports use scoped windows, denominators, currency and pinned source links
   await nav.getByRole('link',{name:/^(Marketing|市場推廣)$/}).click();
   const marketing=page.getByRole('region',{name:/^(Marketing|市場推廣)$/});
   await expect(marketing).toContainText(/No messages were scheduled|沒有排程訊息/);
-  await marketing.locator('input[name="report_start"]').fill('2020-01-02');
-  await marketing.locator('input[name="report_end"]').fill('2020-01-03');
+  await marketing.locator('input[name="report_start"]').fill('2020-04-02');
+  await marketing.locator('input[name="report_end"]').fill('2020-04-03');
   await marketing.getByRole('button',{name:/^(Apply period|套用期間)$/}).click();
   await expect(marketing).toContainText('Asia/Singapore');
   await expect(marketing.locator('dd')).toHaveText(['1','1 / 1','0','0','0','1 / 1']);
