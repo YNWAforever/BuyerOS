@@ -31,6 +31,12 @@ def allowed_project(workspace_id, project_id, actor_id):
     return func.coalesce(latest.scalar_subquery(), True)
 
 
+async def current_project_unit(session, workspace_id, project_id):
+    return await session.scalar(select(ProjectUnitReview.unit_id).where(
+        ProjectUnitReview.workspace_id == workspace_id, ProjectUnitReview.project_id == project_id,
+    ).order_by(ProjectUnitReview.version.desc()).limit(1))
+
+
 async def lock_unit_access(session, workspace_id):
     if unit_access_enabled(workspace_id):
         # Serialize writes with assignment reviews, grant changes and membership revocation.

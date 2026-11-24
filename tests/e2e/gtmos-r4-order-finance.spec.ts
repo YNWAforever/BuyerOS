@@ -1,0 +1,43 @@
+import {expect,test} from '@playwright/test';
+import {project,signInWorkbench,workspace} from './fixtures/workbench-auth';
+
+const scope=`workspace=${workspace}&project=${project}`;
+
+test('trace a partial shipment and credit during an operations feed outage',async({page,request})=>{
+  test.setTimeout(100_000);
+  await page.setViewportSize({width:390,height:844});
+  await signInWorkbench(page,true,'viewer',`/app/operations?${scope}`);
+  const panel=page.getByRole('region',{name:/^(Orders and finance|訂單及財務)$/});
+  const reporting=panel.getByRole('table',{name:/^(Reporting period|報告期間)$/});
+  const sgd=reporting.getByRole('row').filter({has:page.getByRole('rowheader',{name:'SGD',exact:true})});
+  await expect(sgd.getByRole('cell')).toHaveText([/1,800\.00/,/1,400\.00/,/700\.00/,/60\.00/,/640\.00/,/400\.00/]);
+  const usd=reporting.getByRole('row').filter({has:page.getByRole('rowheader',{name:'USD',exact:true})});
+  await expect(usd.getByRole('cell').last()).toHaveText(/USD\s*70\.00/);
+  const order=panel.getByRole('article').filter({has:page.getByRole('table',{name:'PO-SG-101',exact:true})});
+  await expect(order.getByRole('row').filter({has:page.getByRole('rowheader',{name:'10',exact:true})}).getByRole('cell').last()).toContainText('40');
+  await expect(order.getByText(/SGD\s*240\.00/)).toBeVisible();
+  const end=panel.locator('input[name="finance_end"]'),start=panel.locator('input[name="finance_start"]');
+  await expect(end).toHaveAccessibleName(/End date|結束日期/);
+  await expect(start).toHaveAccessibleName(/Start date|開始日期/);
+  await end.fill('2026-11-01',{timeout:10000});
+  await start.fill('2026-10-01',{timeout:10000});
+  await panel.getByRole('button',{name:/^(Apply period|套用期間)$/}).click();
+  await expect(sgd).toHaveCount(0);
+  await expect(usd.getByRole('cell').nth(1)).toHaveText(/USD\s*200\.00/);
+  await page.goto(`/app/operations?${scope}`);
+  await expect(sgd).toBeVisible();
+  const outage=await request.post('http://127.0.0.1:8000/fixture/order-finance-outage',{headers:{Authorization:'Bearer fixture-admin'}});
+  expect(outage.ok(),await outage.text()).toBe(true);
+  await panel.getByRole('button',{name:/^(Refresh|重新載入)$/}).click();
+  await expect(panel.getByRole('status').filter({hasText:/Feed unavailable|來源暫時無法連線/})).toBeVisible();
+  await expect(order.getByText(/SGD\s*240\.00/)).toBeVisible();
+  await panel.getByRole('link',{name:/^(Credit note|貸項通知單) CN-SG-101$/}).click();
+  const source=panel.getByRole('region',{name:/^(Source document|來源文件)$/});
+  await expect(source).toContainText(/(Line|明細) 10.*SGD\s*60\.00/);
+  await expect(page).toHaveURL(/finance_revision=1/);
+  await page.reload();
+  await expect(source.getByRole('heading')).toHaveText(/CN-SG-101/);
+  await source.getByRole('link',{name:/^(Invoice|發票) INV-SG-101$/}).click();
+  await expect(source.getByRole('heading')).toHaveText(/INV-SG-101/);
+  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

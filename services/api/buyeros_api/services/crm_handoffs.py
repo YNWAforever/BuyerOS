@@ -7,14 +7,13 @@ from sqlalchemy.sql import bindparam
 
 from ..api.deps import permission_for_roles
 from ..api.errors import ApiError
-from ..db.business_units import ProjectUnitReview
 from ..db.buyers import Company
 from ..db.commercial import CommercialAccount, CommercialProspectLink
 from ..db.models import Membership
 from ..db.session import tenant_session
 from .commercial_service import account_records, load_opportunity, require_project
 from .confirm_service import request_fingerprint
-from .project_access import lock_unit_access, project_access_allowed, unit_access_fixture
+from .project_access import current_project_unit, lock_unit_access, project_access_allowed, unit_access_fixture
 
 CONNECTION = 'workspace_id=:ws AND unit_id=:unit AND connection_id=:connection'
 ACCOUNT = f'{CONNECTION} AND project_id=:project AND account_id=:account'
@@ -24,9 +23,7 @@ REVIEW_PERMISSION = 'linkCommercialProspect'
 
 
 async def current_unit(session, params):
-    return await session.scalar(select(ProjectUnitReview.unit_id).where(
-        ProjectUnitReview.workspace_id == params['ws'], ProjectUnitReview.project_id == params['project'],
-    ).order_by(ProjectUnitReview.version.desc()).limit(1))
+    return await current_project_unit(session, params['ws'], params['project'])
 
 
 async def account_evidence(session, params):

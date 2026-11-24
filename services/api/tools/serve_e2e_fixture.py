@@ -534,10 +534,24 @@ def main() -> None:
             project = UUID('e1000000-0000-4000-8000-000000000001')
             reviewer = UUID('e0000000-0000-4000-8000-000000000004')
             members = [UUID(f'e0000000-0000-4000-8000-{suffix:012d}') for suffix in (5, 3, 7, 9)]
-            unit, connection, _ = install_crm_matching(owner_dsn, workspace, project, reviewer, members)
+            unit, connection, finance_account = install_crm_matching(owner_dsn, workspace, project, reviewer, members)
             app.state.unit_scope_fixture_workspace = workspace
             app.state.crm_matching_projects = {(workspace, project): (unit, connection)}
             app.include_router(crm_router)
+            if os.environ.get('BUYEROS_E2E_ORDER_FINANCE') == '1':
+                from buyeros_api.api.routes.order_finance import router as order_finance_router
+                from tools.seed_order_finance import install as install_order_finance, simulate_outage
+
+                operational_feed = install_order_finance(owner_dsn, workspace, project, unit, finance_account)
+                app.state.order_finance_projects = {(workspace, project): (unit, operational_feed)}
+                app.include_router(order_finance_router)
+
+                @app.post('/fixture/order-finance-outage', include_in_schema=False)
+                def order_finance_outage(request: Request):
+                    if fake_principal(request).subject != 'admin':
+                        raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
+                    simulate_outage(owner_dsn, workspace, unit, operational_feed)
+                    return {'fixture_only': True}
 
             @app.post('/fixture/crm-handoff/{account_id}/{opportunity_id}/{request_id}', include_in_schema=False)
             async def advance_crm_handoff(account_id: UUID, opportunity_id: UUID, request_id: UUID, request: Request):

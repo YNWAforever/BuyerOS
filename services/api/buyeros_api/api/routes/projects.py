@@ -98,6 +98,9 @@ async def list_projects(
                 crm = getattr(request.app.state, 'crm_matching_projects', {}).get((workspace_id, project.id))
                 if crm and crm[0] == unit_id:
                     item['crm_matching'] = True
+                finance = getattr(request.app.state, 'order_finance_projects', {}).get((workspace_id, project.id))
+                if finance and finance[0] == unit_id:
+                    item['order_finance'] = True
             items.append(item)
     return envelope({"items": items, "offset": offset, "limit": limit, "total": total}, request.state.request_id)
 
