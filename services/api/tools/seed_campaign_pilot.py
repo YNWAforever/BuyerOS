@@ -8,7 +8,7 @@ from psycopg.types.json import Jsonb
 from tests.conftest import _require_disposable_test_dsn
 
 
-def install(dsn, workspace_id, project_id):
+def install(dsn, workspace_id, project_id, *, simulated_dispatch=False):
     _require_disposable_test_dsn(dsn)
     contacts = []
     for name, company, consent, unsubscribed, bounced in (
@@ -20,7 +20,7 @@ def install(dsn, workspace_id, project_id):
     ):
         contacts.append(dict(id=str(uuid5(UUID(str(project_id)), name)), version=1, name=name, company=company,
                              email=f'{name.lower()}@example.test', consent=consent,
-                             unsubscribed=unsubscribed, hard_bounce=bounced))
+                             purpose='wholesale_intro', unsubscribed=unsubscribed, hard_bounce=bounced))
     catalog = dict(contacts=contacts, senders=[dict(id='pilot', version=1, name='Pilot team', email='pilot@example.test')],
         audiences=[dict(id='shortlist', version=1, name='Review shortlist', contacts=[c['id'] for c in contacts]),
                    dict(id='direct', version=1, name='Direct buyers', contacts=[contacts[0]['id']])],
@@ -30,3 +30,13 @@ def install(dsn, workspace_id, project_id):
     with psycopg.connect(dsn) as db:
         db.execute(Path(__file__).with_name('campaign_pilot.sql').read_text(encoding='utf-8'))
         db.execute('INSERT INTO campaign_pilot.libraries VALUES (%s,%s,%s)', (workspace_id, project_id, Jsonb(catalog)))
+        if simulated_dispatch:
+            enable_dispatch(db, workspace_id, project_id)
+
+
+def enable_dispatch(db, workspace_id, project_id):
+    connection = uuid5(UUID(str(project_id)), 'fictional-email-provider')
+    db.execute("INSERT INTO campaign_pilot.dispatch_config(workspace_id,project_id,connection_id,sender,purpose,paused) "
+               "SELECT workspace_id,project_id,%s,catalog->'senders'->0,'wholesale_intro',false "
+               "FROM campaign_pilot.libraries WHERE workspace_id=%s AND project_id=%s",
+               (connection, workspace_id, project_id))

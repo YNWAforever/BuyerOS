@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Request
 from sqlalchemy import text
 
-from ...services import email_campaigns as campaigns
+from ...services import campaign_dispatch, email_campaigns as campaigns
 from ...services.conversation_access import load as load_thread
 from ..auth import Principal, get_principal
 from ..deps import tenant_scoped
@@ -33,7 +33,9 @@ async def library(workspace_id: UUID, project_id: UUID, request: Request, princi
             'WHERE h.workspace_id=:ws AND h.project_id=:project ORDER BY h.campaign_id,h.version DESC'), params)).mappings().all()
         sources = await campaigns.preparation_sources(session, workspace_id, project_id, principal)
         data = {key: catalog[key] for key in ('audiences', 'templates', 'senders')}
-        data.update(items=[dict(item) for item in items], preparations=sources, dispatch_enabled=False)
+        settings = await campaign_dispatch.config(session, params)
+        data.update(items=[dict(item) for item in items], preparations=sources, dispatch_enabled=False,
+                    simulated_dispatch=settings is not None, simulation_paused=settings['paused'] if settings else False)
     return envelope(data, request.state.request_id)
 
 
@@ -55,14 +57,15 @@ async def detail(workspace_id: UUID, project_id: UUID, campaign_id: UUID, reques
                     if exc.status_code != 404:
                         raise
                     source['origin'] = None
-    return envelope({'id': campaign_id, 'history': rows}, request.state.request_id)
+        deliveries = await campaign_dispatch.deliveries(session, {**params, 'campaign': campaign_id})
+    return envelope({'id': campaign_id, 'history': rows, 'deliveries': deliveries}, request.state.request_id)
 
 
 @router.post('/{campaign_id}')
 async def save(workspace_id: UUID, project_id: UUID, campaign_id: UUID, command: campaigns.CampaignChange,
                request: Request, principal: Principal = Depends(get_principal), key: str = Header(alias='Idempotency-Key')):
     params = require_pilot(request, workspace_id, project_id)
-    permission = 'approveDraft' if command.action == 'approve' else 'editDraft'
+    permission = {'approve': 'approveDraft', 'schedule': 'admitDraftDelivery'}.get(command.action, 'editDraft')
     async with tenant_scoped(workspace_id) as session:
         actor = await authorize(session, principal, workspace_id, project_id, permission, write=True)
         record = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor, operation_id='changeEmailCampaign',

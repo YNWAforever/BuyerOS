@@ -35,7 +35,7 @@ class EmailDraft(LeadStrict):
 
 
 class CampaignChange(LeadStrict):
-    action: Literal['save','submit','approve','return']
+    action: Literal['save','submit','approve','return','schedule']
     expected_version: int = Field(ge=0, strict=True)
     draft: EmailDraft | None = None
     digest: str | None = Field(default=None, max_length=100)
@@ -144,9 +144,13 @@ async def history(session, params):
     return [dict(row) for row in rows]
 
 
-async def change(session, params, actor, principal, command):
+async def lock_campaign(session, params):
     await session.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:lock,0))'),
                           {'lock': 'campaign:' + str(params['campaign'])})
+
+
+async def change(session, params, actor, principal, command):
+    await lock_campaign(session, params)
     rows = await history(session, params)
     current = rows[0] if rows else None
     version = current['version'] if current else 0
@@ -163,13 +167,18 @@ async def change(session, params, actor, principal, command):
     else:
         if not current or command.digest != current['digest']:
             raise ApiError(412, 'STALE_REVISION', 'Review the exact saved campaign')
-        states = {'submit': ('draft',), 'approve': ('in_review',), 'return': ('in_review','approved')}
+        states = {'submit': ('draft',), 'approve': ('in_review',), 'schedule': ('approved',),
+                  'return': ('in_review','approved','scheduled')}
         if current['state'] not in states[command.action]:
             raise ApiError(409, 'INVALID_STATE', 'Open the current campaign state')
         revision, digest = current['revision'], current['digest']
         original = next(row['snapshot'] for row in rows if row['version'] == revision)
         if command.action == 'return':
             state, stored, revision = 'draft', original, version
+        elif command.action == 'schedule':
+            from .campaign_dispatch import schedule
+            await schedule(session, params, original, revision)
+            state = 'scheduled'
         else:
             fresh = await build_snapshot(session, params, principal, EmailDraft.model_validate(original['draft']), library)
             # The preparation revision is immutable. Its discussion has separate per-user visibility.

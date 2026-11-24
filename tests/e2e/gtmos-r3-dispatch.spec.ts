@@ -1,0 +1,36 @@
+import {expect,test} from '@playwright/test';
+import {project,signInWorkbench,workspace} from './fixtures/workbench-auth';
+
+test('schedule an approved revision and open its simulated delivery receipts',async({page,request})=>{
+  test.setTimeout(120_000);
+  await page.setViewportSize({width:390,height:844});
+  await signInWorkbench(page,true,'reviewer',`/app/outreach?workspace=${workspace}&project=${project}`);
+  const panel=page.getByRole('region',{name:'Email campaigns',exact:true});
+  await expect(panel.getByText('Fictional provider',{exact:true})).toBeVisible();
+  await panel.getByLabel('Subject',{exact:true}).fill('Wholesale offer for {{company}}');
+  await panel.getByLabel('Planned local time').fill('2020-01-02T09:30');
+  await panel.getByRole('button',{name:'Save draft'}).click();
+  await panel.getByRole('button',{name:'Request review'}).click();
+  await expect(panel.getByText('Schedule simulation',{exact:true})).toHaveCount(0);
+  await panel.getByRole('button',{name:'Approve revision'}).click();
+  await panel.getByText('Schedule simulation',{exact:true}).click();
+  const confirmation=panel.locator('details').filter({has:page.getByRole('button',{name:'Confirm schedule'})});
+  await expect(confirmation).toContainText('Revision 1 · pilot@example.test');
+  await expect(confirmation).toContainText('Eligible recipients · Mei, Ravi');
+  await expect(confirmation.locator('time')).toHaveAttribute('datetime',/^2020-01-02T01:30/);
+  await confirmation.getByRole('button',{name:'Confirm schedule'}).click();
+  await expect(panel.getByRole('combobox',{name:'Revision history'}).locator('option:checked')).toHaveText('Revision 1 · scheduled');
+  const delivery=panel.getByRole('region',{name:'Delivery status'});
+  await expect(delivery.locator('summary').filter({hasText:'prepared'})).toHaveCount(2);
+  const step=()=>request.post('http://127.0.0.1:8000/fixture/advance-campaign-dispatch',{headers:{Authorization:'Bearer fixture-admin'}});
+  const processed=await step();
+  expect(processed.ok(),await processed.text()).toBe(true);
+  expect((await processed.json()).results).toEqual(['accepted','accepted']);
+  expect((await (await step()).json()).results).toEqual([]);
+  await delivery.getByRole('button',{name:'Refresh status'}).click();
+  await expect(delivery.locator('summary').filter({hasText:'accepted'})).toHaveCount(2);
+  await delivery.locator('summary').filter({hasText:'Ravi'}).click();
+  await expect(delivery.getByText(/^Receipt · accepted-/).filter({visible:true})).toBeVisible();
+  const counts=await (await request.get('http://127.0.0.1:8000/fixture/lead-counts')).json();
+  expect(counts).toMatchObject({fixture_only:true,provider_operations:0,send_events:0});
+});

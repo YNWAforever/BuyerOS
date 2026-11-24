@@ -494,10 +494,26 @@ def main() -> None:
             from buyeros_api.api.routes.email_campaigns import router as campaign_router
             from tools.seed_campaign_pilot import install
             pilot_project = UUID('e1000000-0000-4000-8000-000000000001')
-            install(owner_dsn, UUID(WORKSPACE_ID), pilot_project)
+            install(owner_dsn, UUID(WORKSPACE_ID), pilot_project,
+                    simulated_dispatch=os.environ.get('BUYEROS_E2E_CAMPAIGN_DISPATCH') == '1')
             app.state.campaign_projects = {(UUID(WORKSPACE_ID), pilot_project)}
             app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_ID)
             app.include_router(campaign_router)
+            if os.environ.get('BUYEROS_E2E_CAMPAIGN_DISPATCH') == '1':
+                from datetime import datetime, timezone
+                from tools.campaign_dispatch_fixture import FictionalProvider, run as run_campaign_batch
+                with psycopg.connect(owner_dsn) as db:
+                    connection_id = db.execute('SELECT connection_id FROM campaign_pilot.dispatch_config '
+                        'WHERE workspace_id=%s AND project_id=%s', (WORKSPACE_ID, pilot_project)).fetchone()[0]
+                fake_email = FictionalProvider(owner_dsn, connection_id)
+
+                @app.post('/fixture/advance-campaign-dispatch', include_in_schema=False)
+                async def advance_campaign_dispatch(request: Request):
+                    if fake_principal(request).subject != 'admin':
+                        raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
+                    results = await run_campaign_batch(owner_dsn, UUID(WORKSPACE_ID), pilot_project, fake_email,
+                                                       datetime.now(timezone.utc))
+                    return {'fixture_only': True, 'results': results}
         if os.environ.get('BUYEROS_E2E_UNIT_ACCESS') == '1':
             app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_ID)
         payment_source = SyntheticPaymentSource(UUID(WORKSPACE_ID), UUID('e0000000-0000-4000-8000-000000000004'))

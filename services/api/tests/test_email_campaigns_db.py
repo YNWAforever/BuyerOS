@@ -24,6 +24,7 @@ def campaign_library(isolated_seeded):
     yield isolated_seeded
     with psycopg.connect(isolated_seeded) as db:
         db.execute('DELETE FROM campaign_pilot.history WHERE workspace_id=%s', (WORKSPACE_A,))
+        db.execute('DELETE FROM campaign_pilot.dispatch_config WHERE workspace_id=%s', (WORKSPACE_A,))
         db.execute('DELETE FROM campaign_pilot.libraries WHERE workspace_id=%s', (WORKSPACE_A,))
 
 
