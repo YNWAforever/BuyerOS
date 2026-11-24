@@ -93,7 +93,7 @@ async def prepare_lead_intent(
 ):
     async with tenant_scoped(workspace_id) as session:
         scope = await resolve_lead_scope(session, workspace_id=workspace_id, project_id=project_id,
-                                         buyer_id=payload.buyer_id, principal=principal)
+                                         buyer_id=payload.buyer_id, principal=principal, write=True)
         result = await prepare_intent(session, scope=scope, data=payload, key=idempotency_key)
     return envelope(result, request.state.request_id)
 
@@ -136,7 +136,7 @@ async def apply_lead_intent(
 ):
     async with tenant_scoped(workspace_id) as session:
         scope = await resolve_lead_scope(session, workspace_id=workspace_id, project_id=project_id,
-                                         buyer_id=None, principal=principal)
+                                         buyer_id=None, principal=principal, write=True)
         result = await apply_intent(session, scope=scope, intent_id=intent_id, key=idempotency_key,
                                    if_match=if_match, now=datetime.now(timezone.utc))
     return envelope(result, request.state.request_id)
@@ -152,7 +152,7 @@ async def acknowledge_lead_intent(
 ):
     async with tenant_scoped(workspace_id) as session:
         scope = await resolve_lead_scope(session, workspace_id=workspace_id, project_id=project_id,
-                                         buyer_id=None, principal=principal)
+                                         buyer_id=None, principal=principal, write=True)
         result = await acknowledge_intent(session, scope=scope, intent_id=intent_id,
                                           key=idempotency_key, now=datetime.now(timezone.utc))
     return envelope(result, request.state.request_id)
@@ -168,7 +168,7 @@ async def cancel_lead_intent(
 ):
     async with tenant_scoped(workspace_id) as session:
         scope = await resolve_lead_scope(session, workspace_id=workspace_id, project_id=project_id,
-                                         buyer_id=None, principal=principal)
+                                         buyer_id=None, principal=principal, write=True)
         result = await cancel_intent(session, scope=scope, intent_id=intent_id,
                                     key=idempotency_key, now=datetime.now(timezone.utc))
     return envelope(result, request.state.request_id)

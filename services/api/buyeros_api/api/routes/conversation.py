@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
+from ...services.project_access import require_project_access, unit_access_enabled
 from ...services.conversation_reply import resolve_sources, reply_from_grounding
 from ...services.conversation_admission import prepare_conversation, complete_conversation
 from ..deps import get_engine
@@ -36,13 +37,20 @@ async def conversation_reply(workspace_id: uuid.UUID, project_id: uuid.UUID,
         # Same Offer permission as Stage 1's canEdit project-context gate.
         if not permission_for_roles(member["roles"], "saveICPVersion"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, member["user_id"])
         grounding = await resolve_sources(session, workspace_id=workspace_id,
-            project_id=project_id, source_ids=payload.source_ids, readonly=True)
+            project_id=project_id, source_ids=payload.source_ids, readonly=True, actor_id=member["user_id"])
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         prepared = await prepare_conversation(session, workspace_id=workspace_id, project_id=project_id,
             actor_id=member['user_id'], question=payload.question, language=payload.language,
             key=idempotency_key, grounding=grounding)
         if prepared is None:
             data = reply_from_grounding(grounding)
     if prepared is not None:
-        data = await complete_conversation(get_engine(), workspace_id, prepared)
+        try:
+            data = await complete_conversation(get_engine(), workspace_id, prepared)
+        finally:
+            if unit_access_enabled(workspace_id):
+                async with tenant_scoped(workspace_id) as session:
+                    await require_project_access(session, workspace_id, project_id, member["user_id"])
     return envelope(data, request.state.request_id)

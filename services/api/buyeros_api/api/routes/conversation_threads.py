@@ -17,6 +17,7 @@ from ...db.models import Membership, User
 from ...services.audit_service import append_audit
 from ...services.membership_directory import directory_search, member_display_name
 from ...services.conversation_access import access, load, not_found, shared, thread_scope, thread_text_matches
+from ...services.discussion_links import project_links
 from ...services.conversation_messages import next_message_seq
 from ...services.sales_tasks import ensure_thread_deletable
 from ...services.conversation_connections import approved_sources, SOURCE as DRIVE_SOURCE
@@ -131,7 +132,8 @@ async def data(session, row, role, *, full=True, viewer=None):
         'shareCount': (await session.execute(select(func.count()).select_from(Share).where(Share.workspace_id == row.workspace_id, Share.thread_id == row.id))).scalar_one() if role == 'owner' else 0}
     if full:
         messages = (await session.execute(select(Message).where(Message.workspace_id == row.workspace_id, Message.thread_id == row.id).order_by(Message.seq))).scalars().all()
-        result.update(messages=[message_data(m) for m in messages], sources=row.sources, runs=row.runs)
+        sources, runs = await project_links(session, row.workspace_id, row.project_id, row.sources, row.runs)
+        result.update(messages=[message_data(m) for m in messages], sources=sources, runs=runs)
         if viewer is not None:
             await decorate_thread_payload(session, row.workspace_id, row.project_id,
                 row.id, result, viewer)
@@ -198,9 +200,11 @@ async def list_threads(workspace_id: uuid.UUID, project_id: uuid.UUID, request: 
 @router.post('', status_code=201, operation_id='createConversationThread')
 async def create_thread(workspace_id: uuid.UUID, project_id: uuid.UUID, payload: ImportThread, request: Request, principal: Principal = Depends(get_principal)):
     async with access(workspace_id, project_id, principal, lock_project=True) as (session, actor):
+        await project_links(session, workspace_id, project_id, [s.model_dump() for s in payload.sources],
+                            [r.model_dump() for r in payload.runs], require_all=True)
         drive_ids = [source.id for source in payload.sources if source.id.startswith('drive:')]
         if drive_ids:
-            await approved_sources(session, workspace_id, project_id, drive_ids)
+            await approved_sources(session, workspace_id, project_id, drive_ids, actor_id=actor)
         outcome = await intent(session, request, actor, 'createConversationThread', payload.model_dump())
         if outcome.replay:
             row, role = await load(session, workspace_id, project_id, uuid.UUID(outcome.record.resource_id), actor, owner=True)
@@ -270,9 +274,10 @@ async def append(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid
 async def sources(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, payload: Sources, request: Request, principal: Principal = Depends(get_principal)):
     async with access(workspace_id, project_id, principal, write=True) as (session, actor):
         row, role = await load(session, workspace_id, project_id, thread_id, actor, edit=True, lock=True)
+        await project_links(session, workspace_id, project_id, [s.model_dump() for s in payload.sources], [], require_all=True)
         drive_ids = [source.id for source in payload.sources if source.id.startswith('drive:')]
         if drive_ids:
-            await approved_sources(session, workspace_id, project_id, drive_ids)
+            await approved_sources(session, workspace_id, project_id, drive_ids, actor_id=actor)
         outcome = await intent(session, request, actor, 'setConversationThreadSources', payload.model_dump())
         if not outcome.replay:
             bump(row, request)
@@ -288,6 +293,7 @@ async def sources(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uui
 async def runs(workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, payload: RunRef, request: Request, principal: Principal = Depends(get_principal)):
     async with access(workspace_id, project_id, principal, write=True) as (session, actor):
         row, role = await load(session, workspace_id, project_id, thread_id, actor, edit=True, lock=True)
+        await project_links(session, workspace_id, project_id, [], [payload.model_dump()], require_all=True)
         outcome = await intent(session, request, actor, 'appendConversationThreadRun', payload.model_dump())
         if not outcome.replay:
             bump(row, request)

@@ -37,7 +37,7 @@ class Grounding:
     document_pins: dict[str, str] = field(default_factory=dict)
 
 
-async def resolve_sources(session, *, workspace_id, project_id, source_ids, readonly=False):
+async def resolve_sources(session, *, workspace_id, project_id, source_ids, readonly=False, actor_id=None):
     if not 1 <= len(source_ids) <= 20 or len(set(source_ids)) != len(source_ids):
         raise unavailable_source()
     pins = [match.groups() for value in source_ids if (match := VERSIONED_DOCUMENT.fullmatch(value))]
@@ -50,10 +50,10 @@ async def resolve_sources(session, *, workspace_id, project_id, source_ids, read
     drive_ids = [value for value in source_ids if value.startswith('drive:')]
     if drive_ids:
         from .conversation_connections import approved_sources
-        drive = await approved_sources(session, workspace_id, project_id, drive_ids, content=True)
+        drive = await approved_sources(session, workspace_id, project_id, drive_ids, content=True, actor_id=actor_id)
         other_ids = [value for value in source_ids if not value.startswith('drive:')]
         other = await resolve_sources(session, workspace_id=workspace_id, project_id=project_id,
-            source_ids=other_ids, readonly=readonly) if other_ids else Grounding([], [])
+            source_ids=other_ids, readonly=readonly, actor_id=actor_id) if other_ids else Grounding([], [])
         sources_by_id = {**dict(zip(other_ids, other.sources)), **{item['citation']['id']: item for item in drive}}
         sources = [sources_by_id[value] for value in source_ids]
         excerpts = [text for item in sources for text in item['excerpts']]

@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 
+from ...services.project_access import require_project_access, require_record_project
 from ..auth import Principal, get_principal
 from ..errors import ApiError, envelope
 from ..schemas import ICPSaveRequest, ICPApproveRequest
@@ -33,6 +34,7 @@ async def list_icp_versions(
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(membership["roles"], "listICPVersions"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, membership["user_id"])
         from ...db.icp import Project
         project = (
             await session.execute(
@@ -84,6 +86,7 @@ async def save_icp_version(
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(membership["roles"], "saveICPVersion"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, membership["user_id"], write=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=membership["user_id"],
             operation_id="saveICPVersion", key=idempotency_key, body=body,
@@ -171,6 +174,7 @@ async def approve_icp_version(
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(membership["roles"], "approveICPVersion"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, IcpVersion, icp_version_id, membership["user_id"], write=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=membership["user_id"],
             operation_id="approveICPVersion", key=idempotency_key, body=body,

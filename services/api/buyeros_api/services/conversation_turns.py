@@ -31,6 +31,7 @@ from ..sales.turn_contracts import (CitationsPart, CitationItem, ExecutionOutcom
     Language, MAX_TURN_STEPS, NoticePart, OutputLinkPart, OutputRef, ProposalCost,
     ProposalPart, Recovery, TextPart, ToolActivityPart, TurnDecisionRequest, TurnNotice,
     TurnPayload, TurnPlan, TurnRequest, validate_notices, validate_part_list)
+from .project_access import require_project_access
 from .conversation_access import load, not_found, sales_enabled
 from .conversation_context import readable_history
 from .conversation_turn_events import append_turn_events, read_turn_events
@@ -560,7 +561,7 @@ async def _grounding(session, scope: Scope, thread, buyer=None, *, initial=None)
     if resolvable and initial is None:
         try:
             grounding = await resolve_sources(session, workspace_id=scope.workspace_id,
-                project_id=scope.project_id, source_ids=resolvable, readonly=True)
+                project_id=scope.project_id, source_ids=resolvable, readonly=True, actor_id=scope.actor_id)
         except (ApiError, ValueError):
             notices.append(TurnNotice(code='SOURCE_UNAVAILABLE',
                 message='The selected sources need current review before use.',
@@ -875,7 +876,9 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
                 admit = None
             answer_override = await prepare_context_answer(
                 model_engine, session, scope, payload, thread, deadline=deadline)
-        # Take the write lock only after every external model call has finished.
+    # Serialize publication with grant changes only after external model admission finishes.
+    await require_project_access(session, scope.workspace_id, scope.project_id, scope.actor_id, write=True)
+    if payload.thread_id is not None:
         thread, role = await load(session, scope.workspace_id, scope.project_id,
             payload.thread_id, scope.actor_id, edit=True, lock=True)
     else:
@@ -913,7 +916,7 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
                             'label': 'Offer document'}
                            for doc in payload.offer_sources.documents]
         initial_grounding = await resolve_sources(session, workspace_id=scope.workspace_id,
-            project_id=scope.project_id, source_ids=[source['id'] for source in initial_sources])
+            project_id=scope.project_id, source_ids=[source['id'] for source in initial_sources], actor_id=scope.actor_id)
     if payload.buyer_version is not None:
         from ..db.buyers import ProjectBuyer
         version = await session.scalar(select(ProjectBuyer.version).where(

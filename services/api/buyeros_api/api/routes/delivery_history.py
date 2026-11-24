@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import func, select
 from ...db.delivery import DeliveryMessage
 from ...db.drafts import OutreachDraft
+from ...services.project_access import require_project_access
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -20,6 +21,7 @@ async def list_draft_delivery_messages(workspace_id:uuid.UUID, project_id:uuid.U
         member=await load_membership(session,principal=principal,workspace_id=workspace_id)
         if not permission_for_roles(member['roles'],'listDraftDeliveryMessages'):
             raise ApiError(403,'PERMISSION_DENIED','insufficient role')
+        await require_project_access(session, workspace_id, project_id, member['user_id'])
         draft=(await session.execute(select(OutreachDraft.id).where(
             OutreachDraft.workspace_id==workspace_id, OutreachDraft.project_id==project_id,
             OutreachDraft.id==draft_id))).scalar_one_or_none()

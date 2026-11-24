@@ -37,9 +37,7 @@ class PostgresModelReceipts:
         if row['state']=='received' and (not isinstance(response,dict) or len(canonical_json(response))>MAX_RESPONSE_BYTES or hashlib.sha256(canonical_json(response)).hexdigest()!=row['response_hash']):raise ValueError('model response receipt changed')
         return {'ref':str(row['id']),'request':request,'state':row['state'],'response':response,'digest':row['response_hash']}
 
-    async def _fit_access_allowed(self, session, request):
-        if request.basis.get('schema') == 'conversation-basis.v1':
-            return True
+    async def _project_access_allowed(self, session, request):
         return await execution_project_access_allowed(session, self.workspace_id,
             uuid.UUID(request.basis['project_id']), uuid.UUID(request.basis['actor_id']))
 
@@ -119,7 +117,7 @@ class PostgresModelReceipts:
             raise ValueError('current model tenant scope required')
         if not isinstance(request,ModelRequest):raise ValueError('frozen model request required')
         await lock_unit_access(session, self.workspace_id)
-        if not await self._fit_access_allowed(session, request):
+        if not await self._project_access_allowed(session, request):
             raise FitUnitAccessDenied()
         ref=uuid.uuid5(self.workspace_id,request.key)
         await self._schema(session)
@@ -159,7 +157,7 @@ class PostgresModelReceipts:
             row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$model$service$,r.id,r.request) AS dependency_expired FROM model_receipts r WHERE intent_key=:key FOR UPDATE'),{'key':intent.key})).mappings().one()
             saved=self._decode(row)
         if (request.market,request.language,request.role)!=(intent.market,intent.language,intent.role):raise ValueError('frozen model scope changed')
-        if not await self._fit_access_allowed(session, request):
+        if not await self._project_access_allowed(session, request):
             raise FitUnitAccessDenied()
         if saved['state']!='prepared':return saved,False
         conversation=request.basis.get('schema')=='conversation-basis.v1'
@@ -201,7 +199,7 @@ class PostgresModelReceipts:
                 await lock_unit_access(session, self.workspace_id)
             row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$model$service$,r.id,r.request) AS dependency_expired FROM model_receipts r WHERE id=:id'),{'id':receipt_id})).mappings().one_or_none()
             saved=self._decode(row)
-            if saved and saved.get('request') and not await self._fit_access_allowed(session, saved['request']):
+            if saved and saved.get('request') and not await self._project_access_allowed(session, saved['request']):
                 return {key: saved[key] for key in ('ref', 'state', 'digest')}
             if saved is not None and saved['state']=='received':
                 from ..services.receipt_retention import require_current_receipt_read
