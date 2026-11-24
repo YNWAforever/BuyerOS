@@ -73,17 +73,27 @@ async def list_projects(
         if not permission_for_roles(membership["roles"], "listProjects"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         conditions = [Project.workspace_id == workspace_id]
-        if unit_access_enabled(workspace_id):
+        directory = select(Project)
+        reviewed = unit_access_enabled(workspace_id)
+        if reviewed:
+            from ...db.business_units import BusinessUnit, ProjectUnitReview
             conditions.append(allowed_project(workspace_id, Project.id, membership['user_id']))
+            latest_unit = select(ProjectUnitReview.unit_id).where(
+                ProjectUnitReview.workspace_id == workspace_id, ProjectUnitReview.project_id == Project.id,
+            ).order_by(ProjectUnitReview.version.desc()).limit(1).correlate(Project).scalar_subquery()
+            directory = directory.add_columns(BusinessUnit.id, BusinessUnit.name).outerjoin(
+                BusinessUnit, (BusinessUnit.workspace_id == workspace_id) & (BusinessUnit.id == latest_unit))
         total = (await session.execute(select(func.count()).select_from(Project).where(*conditions))).scalar_one()
-        rows = (
-            await session.execute(
-                select(Project).where(*conditions).order_by(Project.created_at, Project.id)
-                .offset(offset).limit(limit)
-            )
-        ).scalars().all()
-        senders = await _sender_map(session, rows)
-        items = [_project_data(p, senders.get(p.active_sender_identity_version_id)) for p in rows]
+        rows = (await session.execute(directory.where(*conditions).order_by(Project.created_at, Project.id)
+                                      .offset(offset).limit(limit))).all()
+        senders = await _sender_map(session, [row[0] for row in rows])
+        items = []
+        for project, *unit in rows:
+            item = _project_data(project, senders.get(project.active_sender_identity_version_id))
+            if reviewed:
+                unit_id, name = unit
+                item['business_unit'] = {'id': str(unit_id), 'name': name} if unit_id else None
+            items.append(item)
     return envelope({"items": items, "offset": offset, "limit": limit, "total": total}, request.state.request_id)
 
 

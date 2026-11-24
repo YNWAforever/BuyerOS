@@ -3938,6 +3938,12 @@ export interface components {
             sender_identity?: components["schemas"]["SenderIdentityUpdate"];
         };
         Project: {
+            /** @description Reviewed unit in the scoped project directory. Null denotes an unassigned project. */
+            business_unit?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */

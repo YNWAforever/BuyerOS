@@ -99,11 +99,20 @@ def test_allowed_projects_scope_shared_account_and_owner_directory(access_case, 
     grant(client, west, reviewer, reviewer_version)
     review_assignment(client, REVIEWS, east)
     review_assignment(client, f'{ROOT}/projects/{other}/business-unit-reviews', west)
-    assert value(client.get(f'{ROOT}/projects', headers=_h(OPERATOR)))['total'] == 3
+    planned = value(client.get(f'{ROOT}/projects', headers=_h(OPERATOR)))
+    assert planned['total'] == 3 and all('business_unit' not in row for row in planned['items'])
 
     client.app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_A)
     projects = value(client.get(f'{ROOT}/projects', headers=_h(OPERATOR), params={'limit': 1}))
     assert projects['total'] == 2 and len(projects['items']) == 1
+    next_page = value(client.get(f'{ROOT}/projects', headers=_h(OPERATOR), params={'limit': 1, 'offset': 1}))
+    assert {row['id']: row['business_unit'] for row in projects['items'] + next_page['items']} == {
+        PROJECT_A: {'id': east, 'name': 'Direct sales'}, legacy: None,
+    }
+    reviewer_projects = value(client.get(f'{ROOT}/projects', headers=_h(REVIEWER)))
+    assert {row['id']: row['business_unit'] for row in reviewer_projects['items']} == {
+        other: {'id': west, 'name': 'Distributors'}, legacy: None,
+    }
     all_projects = value(client.get(f'{ROOT}/projects', headers=_h(OPERATOR)))
     assert {row['id'] for row in all_projects['items']} == {PROJECT_A, legacy}
     other_url = f'{ROOT}/projects/{other}'

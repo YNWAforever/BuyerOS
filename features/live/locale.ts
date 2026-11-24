@@ -11,6 +11,8 @@ export const liveZh: Record<string,string> = {
   'Searching project…':'正在搜尋專案',
   'Project search unavailable. Try again.':'暫時無法搜尋專案，請重試。',
   'No records match your search.':'沒有符合搜尋條件的紀錄。',
+  'Assigning a project limits access to members with a current grant for that unit.':'分配專案後，只有目前獲授權存取該業務單位的成員才可存取專案。',
+  'Business unit':'業務單位','Choose business unit':'選擇業務單位','Unassigned projects':'未分配的專案',
   'Business unit planning':'業務單位規劃','New business unit':'新增業務單位','Business unit name':'業務單位名稱',
   'Create business unit':'建立業務單位','No business units yet.':'尚無業務單位。','Loading business units…':'載入業務單位中…',
   'Reviews are saved for rollout planning. Project access still follows workspace membership.':'審核紀錄將用於推出規劃。目前仍依工作區成員資格決定專案存取權。',

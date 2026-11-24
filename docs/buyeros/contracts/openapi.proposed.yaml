@@ -16098,6 +16098,16 @@ components:
       type: object
       additionalProperties: false
       properties:
+        business_unit:
+          description: Reviewed unit in the scoped project directory. Null denotes an unassigned project.
+          oneOf:
+          - type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: *id001
+              name: *id012
+          - type: 'null'
         id: *id001
         workspace_id: *id001
         version: *id009

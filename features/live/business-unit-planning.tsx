@@ -20,15 +20,18 @@ function planningContext(session:SessionScope){
   return {...captured,getToken:async()=>session.token()||'',isCurrent:()=>session.isCurrent(captured.identity)};
 }
 
-export function BusinessUnitPlanning({projectName,projectActive,t}:{projectName?:string;projectActive:boolean;t:Translate}){
+type PlanningProps={projectName?:string;projectActive:boolean;unitAccess:boolean;onAssignment:()=>void;t:Translate};
+
+export function BusinessUnitPlanning(props:PlanningProps){
+  const {t}=props;
   const [open,setOpen]=useState(false);
   return <details className="panel" onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary>{t('Business unit planning')}</summary>
-    {open&&<Planning projectName={projectName} projectActive={projectActive} t={t}/>}
+    {open&&<Planning {...props}/>}
   </details>;
 }
 
-function Planning({projectName,projectActive,t}:{projectName?:string;projectActive:boolean;t:Translate}){
+function Planning({projectName,projectActive,unitAccess,onAssignment,t}:PlanningProps){
   const {client,session}=useWorkspaceSession();
   const [units,setUnits]=useState<Units|null>(null),[reviews,setReviews]=useState<Reviews|null>(null);
   const [revision,setRevision]=useState(0),[offset,setOffset]=useState(0),[reviewOffset,setReviewOffset]=useState(0);
@@ -57,9 +60,9 @@ function Planning({projectName,projectActive,t}:{projectName?:string;projectActi
   function refresh(){setUnits(null);setReviews(null);setUnitError('');setReviewError('');setRevision(value=>value+1);}
   const canReview=projectActive&&!!reviews;
   return <section aria-label={t('Business unit planning')}>
-    <p>{t('Reviews are saved for rollout planning. Project access still follows workspace membership.')}</p>
+    <p>{t(unitAccess?'Assigning a project limits access to members with a current grant for that unit.':'Reviews are saved for rollout planning. Project access still follows workspace membership.')}</p>
     {editor&&<PlanningReview key={typeof editor==='string'?editor:editor.id} edit={editor} reviews={reviews} projectName={projectName}
-      onClose={()=>setEditor(null)} onSaved={()=>{setEditor(null);setReviewOffset(0);refresh();}} t={t}/>}
+      onClose={()=>setEditor(null)} onSaved={()=>{if(unitAccess&&editor!=='create')onAssignment();setEditor(null);setReviewOffset(0);refresh();}} t={t}/>}
     {(unitError||reviewError)&&<div role="alert"><p>{t(unitError||reviewError)}</p>
       <button type="button" onClick={refresh}>{t('Retry')}</button></div>}
     {units?<>

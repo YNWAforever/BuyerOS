@@ -30,7 +30,7 @@ import {LiveNavigation} from './navigation';
 import {ProjectSearch} from './project-search';
 import {OfferDocumentDetailRoute} from './offer-document-detail';
 import {LiveBrand, LiveFrame, LiveTopbar} from './shell';
-import {ScopeSwitcher} from './scope-switcher';
+import {ProjectFields, ScopeSwitcher} from './scope-switcher';
 import {AccountMenu} from './account-menu';
 import {conversationHomeEnabled, discussionForPath, isLiveOverviewRoute,applyConversationNavigationScope,navigateLocalDiscussion} from './conversation-home';
 import {LiveConversation} from './discussion-workspace';
@@ -45,7 +45,7 @@ import {cachedWorkspaces, clearScopeCache, rememberProjects, rememberWorkspaces}
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
 const clearedProjectRecords={profile:null,buyer:null,account:null,opportunity:null,plan:null,handoff:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
   discussion:null,discussion_version:null,preparation:null,revision:null,document:null,export:null,list_id:null,run_id:null,
-  owner_membership_id:null,evidence_retrieved_after:null,review:null,research_profile:null};
+  owner_membership_id:null,evidence_retrieved_after:null,review:null,research_profile:null,contact_job:null,buyer_import:null,buyer_import_project:null,lead_owner:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
 function updateUrl(router: ReturnType<typeof useRouter>, changes: Record<string, string | null>) {
   const url = new URL(window.location.href);
@@ -180,9 +180,12 @@ export function LiveWorkspace() {
     // Preserve a legitimate member's editor while checking; a failed read is not revocation.
     setWorkspaces(current=>current.kind==='ready'?current:{kind:'loading'});
     setWorkspaceRefresh(value=>value+1);
+    setProjectRefresh(value=>value+1);
   }
-  useEffect(()=>client.subscribeAccessDenied(event=>{
+  useEffect(()=>client.subscribeAccessDenied((event,path)=>{
     if(!session.isCurrent(event.scope)||event.workspace!==session.current().workspace)return;
+    if(session.current().project && path.split('?')[0]!==`/v1/workspaces/${event.workspace}/projects`)
+      setProjectRefresh(value=>value+1);
     if(checkingAccess.current){pendingAccessCheck.current=event.scope;return;}
     checkingAccess.current=true;
     setWorkspaceRefresh(value=>value+1);
@@ -250,7 +253,12 @@ export function LiveWorkspace() {
     const apply=(items:LiveProject[]) => {
       setProjects({kind:'ready',items});
       const target = requested('project');
-      if (target && !items.some(item => item.id === target)) {setSelectionError('Project not found (404)'); session.next({project:null}); return;}
+      if (target && !items.some(item => item.id === target)) {
+        setSelectionError('Project not found (404)');
+        if (session.current().project) session.next({project:null});
+        return;
+      }
+      setSelectionError(previous=>previous==='Project not found (404)'?'':previous);
       if (target && session.current().project !== target) session.next({project:target});
       else if (!target && items.length === 1) {session.next({project:items[0].id}); updateUrl(router,{project:items[0].id});}
     };
@@ -274,15 +282,18 @@ export function LiveWorkspace() {
   }, [client,session,workspace,project,projectKnown,requestedProfile,reviewHandoff,overviewRoute]);
   function mayLeaveOffer(){return !document.querySelector('[data-live-unsaved="true"]:not([data-baseline-revision])') || window.confirm(t('Discard unsaved changes?'));}
   function switchScope(nextWorkspace:string|null,nextProject:string|null){
-    const leaveReport=documentsForPath(pathname)&&pathname!=='/app/documents';
+    let destination:string|null=null;
+    if(documentsForPath(pathname)&&pathname!=='/app/documents')destination='/app/documents';
+    if(/^\/app\/discussions\/(s\/|local-|new\/prospect\/)/.test(pathname))destination='/app';
+    if(/^\/app\/discover\/(?!new$|edit$)[^/]+$/.test(pathname))destination='/app/runs';
     const params=new URLSearchParams();
     if(nextWorkspace)params.set('workspace',nextWorkspace);
     if(nextProject)params.set('project',nextProject);
-    const library=`/app/documents?${params}`;
-    if(leaveReport)beginNavigation(library);
+    const target=destination ? `${destination}?${params}` : null;
+    if(target)beginNavigation(target);
     session.next({workspace:nextWorkspace,project:nextProject});
     updateUrl(router,{workspace:nextWorkspace,project:nextProject,...clearedProjectRecords});
-    if(leaveReport)router.replace(library);
+    if(target)router.replace(target);
   }
   function chooseWorkspace(id:string) {
     if (workspaces.kind !== 'ready' || !workspaces.items.some(item => item.id === id)) return;
@@ -361,7 +372,7 @@ export function LiveWorkspace() {
   {authorized&&!firstProjectEntry&&<section className="panel" aria-label={t('Project selection')}><h2>{t('Projects')}</h2>
     {projects.kind==='loading'&&<p role="status">{t('Loading projects…')}</p>}
     {projects.kind==='error'&&<><p role="alert">{localizeError(projects.message)}</p><button onClick={()=>{setProjects({kind:'loading'});setProjectRefresh(value=>value+1);}}>{t('Retry loading projects')}</button></>}
-    {projects.kind==='ready'&&(projects.items.length?<label className="live-scope-select">{t('Project')} <select aria-label={t('Project')} value={project||''} onChange={event=>chooseProject(event.target.value)}><option value="">{t('Choose project')}</option>{projects.items.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>:<p>{t('No projects yet.')}</p>)}
+    {projects.kind==='ready'&&(projects.items.length?<ProjectFields {...{t,projects,project}} onProject={chooseProject} className="live-scope-select"/>:<p>{t('No projects yet.')}</p>)}
     {(canCreate||canEdit&&projectKnown&&projectActive)&&<div className="inline">{canCreate&&<button onClick={()=>navigate('/app/discover/new')}>{t('New project')}</button>}{canEdit&&projectKnown&&projectActive&&<button onClick={()=>navigate('/app/discover/edit')}>{t('Edit offer')}</button>}</div>}
   </section>}
   </div>;
@@ -437,7 +448,8 @@ export function LiveWorkspace() {
        return approval?[drafts,preparations]:[preparations,drafts];
      })()}
     {authorized && pathname === '/app/settings' && <><LiveSettings key={`settings-${workspace}`} workspace={workspace!} locale={locale} isAdmin={canArchive} roles={roles} canViewBudget={roles.some(role=>['operator','reviewer','workspace_admin'].includes(role))} onLocale={setLocale} onVersion={setPrefVersion} currentVersion={prefVersion} t={t}/><LivePolicySettings key={`policy-${workspace}`} roles={roles} t={t}/>
-       {canArchive&&<BusinessUnitPlanning key={`unit-planning-${snapshot.identity}`} projectName={projectName} projectActive={projectActive} t={t}/>}</>}
+       {canArchive&&<BusinessUnitPlanning key={`unit-planning-${snapshot.identity}`} projectName={projectName} projectActive={projectActive}
+          unitAccess={projects.kind==='ready'&&projects.items.some(item=>item.businessUnit!==undefined)} onAssignment={()=>setProjectRefresh(value=>value+1)} t={t}/>}</>}
     {authorized && pathname === '/app/operations' && <LiveOperations key={`operations-${workspace}-${project}`} workspace={workspace!} project={projectKnown?project:null} isAdmin={canArchive} onOpenBuyers={()=>navigate('/app/discover')} onOpenOverview={conversationHome?()=>navigate('/app/overview'):undefined} t={t}/>}
     {authorized && !capabilityBlocked && !documentsForPath(pathname) && !discussion && !overviewRoute && !reviewHandoff && !['/app','/app/discover','/app/discover/new','/app/discover/edit','/app/results','/app/runs','/app/outreach','/app/settings','/app/operations','/app/accounts','/app/market-plans'].includes(pathname) && !/^\/app\/discover\/[^/]+$/.test(pathname) && <LiveUnavailable state="unavailable"/>}
   </LiveFrame>;
