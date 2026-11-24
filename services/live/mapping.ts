@@ -1,5 +1,5 @@
 export interface LiveWorkspace { id: string; name: string; roles: string[]; membershipId: string | null; }
-export interface LiveProject { id: string; name: string; status: string; businessUnit?: {id:string; name:string} | null; }
+export interface LiveProject { id: string; name: string; status: string; emailCampaigns?: boolean; businessUnit?: {id:string; name:string} | null; }
 export interface LiveIcpVersion { id: string; number: number; contentHash: string; status: string; approvedAt: string | null; }
 export interface LiveBuyer {
   id: string; name: string; version: number; fitVerdict: string | null; fitFreshness: string | null;
@@ -60,7 +60,8 @@ export function toWorkspaces(data: unknown): LiveWorkspace[] {
 
 export function toProjects(data: unknown): LiveProject[] {
   return rows(data).map(r => {
-    const project = {id: str(r, 'id'), name: str(r, 'name'), status: str(r, 'status')};
+    const project = {id: str(r, 'id'), name: str(r, 'name'), status: str(r, 'status'),
+      ...(r.email_campaigns === true ? {emailCampaigns: true} : {})};
     const unit = r.business_unit;
     if (unit === undefined) return project;
     if (unit === null) return {...project, businessUnit: null};

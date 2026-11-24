@@ -490,6 +490,14 @@ def main() -> None:
         from uuid import UUID
         from buyeros_api.services.synthetic_trials import SyntheticPaymentSource, selected_synthetic_payment_source
 
+        if os.environ.get('BUYEROS_E2E_CAMPAIGNS') == '1':
+            from buyeros_api.api.routes.email_campaigns import router as campaign_router
+            from tools.seed_campaign_pilot import install
+            pilot_project = UUID('e1000000-0000-4000-8000-000000000001')
+            install(owner_dsn, UUID(WORKSPACE_ID), pilot_project)
+            app.state.campaign_projects = {(UUID(WORKSPACE_ID), pilot_project)}
+            app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_ID)
+            app.include_router(campaign_router)
         if os.environ.get('BUYEROS_E2E_UNIT_ACCESS') == '1':
             app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_ID)
         payment_source = SyntheticPaymentSource(UUID(WORKSPACE_ID), UUID('e0000000-0000-4000-8000-000000000004'))

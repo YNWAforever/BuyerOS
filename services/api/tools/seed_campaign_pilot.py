@@ -1,0 +1,32 @@
+"""Install a sender, two saved audiences and reusable templates on an owned fixture."""
+from pathlib import Path
+from uuid import UUID, uuid5
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from tests.conftest import _require_disposable_test_dsn
+
+
+def install(dsn, workspace_id, project_id):
+    _require_disposable_test_dsn(dsn)
+    contacts = []
+    for name, company, consent, unsubscribed, bounced in (
+        ('Mei', 'Harbour Foods', 'permitted', False, False),
+        ('Ravi', 'Straits Trading', 'permitted', False, False),
+        ('Lin', 'North Quay', 'permitted', True, False),
+        ('Ada', 'Canal Foods', 'unknown', False, False),
+        ('Sam', 'West Port', 'permitted', False, True),
+    ):
+        contacts.append(dict(id=str(uuid5(UUID(str(project_id)), name)), version=1, name=name, company=company,
+                             email=f'{name.lower()}@example.test', consent=consent,
+                             unsubscribed=unsubscribed, hard_bounce=bounced))
+    catalog = dict(contacts=contacts, senders=[dict(id='pilot', version=1, name='Pilot team', email='pilot@example.test')],
+        audiences=[dict(id='shortlist', version=1, name='Review shortlist', contacts=[c['id'] for c in contacts]),
+                   dict(id='direct', version=1, name='Direct buyers', contacts=[contacts[0]['id']])],
+        templates=[dict(id='intro', version=1, name='Introduction', subject='Introduction for {{company}}',
+                        body='Hello {{name}},\n\nWould you like to review our wholesale offer?'),
+                   dict(id='followup', version=1, name='Follow-up', subject='Following up', body='Hello {{name}},\n\nMay we follow up?')])
+    with psycopg.connect(dsn) as db:
+        db.execute(Path(__file__).with_name('campaign_pilot.sql').read_text(encoding='utf-8'))
+        db.execute('INSERT INTO campaign_pilot.libraries VALUES (%s,%s,%s)', (workspace_id, project_id, Jsonb(catalog)))

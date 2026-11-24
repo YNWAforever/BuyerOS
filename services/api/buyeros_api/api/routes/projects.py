@@ -90,6 +90,8 @@ async def list_projects(
         items = []
         for project, *unit in rows:
             item = _project_data(project, senders.get(project.active_sender_identity_version_id))
+            if (workspace_id, project.id) in getattr(request.app.state, 'campaign_projects', ()):
+                item['email_campaigns'] = True
             if reviewed:
                 unit_id, name = unit
                 item['business_unit'] = {'id': str(unit_id), 'name': name} if unit_id else None

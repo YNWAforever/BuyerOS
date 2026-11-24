@@ -18,6 +18,7 @@ import {LiveProjectManager} from './project-manager';
 import {LivePolicySettings} from './policy-settings';
 import {LiveSettings} from './settings';
 import {BusinessUnitPlanning} from './business-unit-planning';
+import {EmailCampaigns} from './email-campaigns';
 import {LiveOperations} from './operations';
 import {LiveWorkQueue} from './overview';
 import {LiveResults,LiveUsage} from './results';
@@ -445,7 +446,9 @@ export function LiveWorkspace() {
        const preparations=<LeadPreparationsPanel key={`preparations-${workspace}-${project}`} locale={locale} canEdit={canEdit&&projectActive} canReview={canApprove&&projectActive}/>;
        const drafts=<LiveDraftEditor key={`drafts-${workspace}-${project}`} locale={locale} canGenerate={canEdit&&projectActive}
          canReviewSender={canApprove&&projectActive} canRequestReview={canBuyerEdit&&projectActive} canApprove={canApprove&&projectActive} canExport={canBuyerEdit&&projectActive}/>;
-       return approval?[drafts,preparations]:[preparations,drafts];
+       const campaigns=projects.kind==='ready'&&projects.items.find(item=>item.id===project)?.emailCampaigns
+         ?<EmailCampaigns key={`campaigns-${snapshot.identity}`} locale={locale} canEdit={canBuyerEdit&&projectActive} canReview={canApprove&&projectActive}/>:null;
+       return approval?[drafts,preparations,campaigns]:[campaigns,preparations,drafts];
      })()}
     {authorized && pathname === '/app/settings' && <><LiveSettings key={`settings-${workspace}`} workspace={workspace!} locale={locale} isAdmin={canArchive} roles={roles} canViewBudget={roles.some(role=>['operator','reviewer','workspace_admin'].includes(role))} onLocale={setLocale} onVersion={setPrefVersion} currentVersion={prefVersion} t={t}/><LivePolicySettings key={`policy-${workspace}`} roles={roles} t={t}/>
        {canArchive&&<BusinessUnitPlanning key={`unit-planning-${snapshot.identity}`} projectName={projectName} projectActive={projectActive}
