@@ -17,7 +17,7 @@ router = APIRouter(prefix='/v1/workspaces/{workspace_id}/projects/{project_id}/o
 
 @router.get('')
 async def read_orders(workspace_id: UUID, project_id: UUID, request: Request, principal: Principal = Depends(get_principal),
-                      start: date | None = None, end: date | None = None, revision: int | None = Query(None, gt=0)):
+                      start: date | None = None, end: date | None = None, revision: int | None = Query(None, gt=0), summary: bool = False):
     if (start is None) != (end is None) or (start and not 0 < (end-start).days <= 366):
         raise ApiError(422, 'INVALID_REQUEST', 'Choose a reporting period of up to 366 days.')
     selected = getattr(request.app.state, 'order_finance_projects', {}).get((workspace_id, project_id))
@@ -57,5 +57,12 @@ async def read_orders(workspace_id: UUID, project_id: UUID, request: Request, pr
         current = facts.business_date
         start = current.replace(day=1)
         end = date(current.year + (current.month == 12), current.month % 12 + 1, 1)
-    return envelope({**data, 'period':{'start':start,'end':end}, 'report':reconcile(facts,start,end),
-                     'evidence':facts.model_dump(mode='json')}, request.state.request_id)
+    report = reconcile(facts,start,end)
+    data['period'] = {'start':start,'end':end}
+    if summary:
+        orders = report['orders']
+        data['report'] = {'totals':report['totals'], 'confirmed_orders':len(orders),
+                          'orders_awaiting_fulfilment':sum(any(line['outstanding']>0 for line in order['lines']) for order in orders)}
+    else:
+        data.update(report=report, evidence=facts.model_dump(mode='json'))
+    return envelope(data, request.state.request_id)

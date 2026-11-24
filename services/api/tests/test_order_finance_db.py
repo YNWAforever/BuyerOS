@@ -37,6 +37,9 @@ def test_monthly_finance_keeps_currencies_and_document_dates_separate(finance):
     assert result['status'] == 'current' and result['account_id'] == str(account) and result['revision'] == 1
     assert result['period'] == {'start':'2026-11-01','end':'2026-12-01'}
     report = result['report']
+    summary = value(api.get(PATH,headers=_h(VIEWER),params={'summary':True}))
+    assert 'evidence' not in summary and summary['period'] == result['period']
+    assert summary['report'] == {'totals':report['totals'],'confirmed_orders':2,'orders_awaiting_fulfilment':2}
     sgd,usd = report['totals']
     assert sgd == {'currency':'SGD','forecast':180000,'booked':140000,'invoiced':70000,'credited':6000,'collected':40000,'net_invoiced':64000}
     assert usd == {'currency':'USD','forecast':0,'booked':0,'invoiced':0,'credited':0,'collected':7000,'net_invoiced':0}

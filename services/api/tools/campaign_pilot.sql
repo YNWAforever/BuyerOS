@@ -90,6 +90,8 @@ CREATE TABLE campaign_pilot.replies (
         REFERENCES campaign_pilot.deliveries(workspace_id,project_id,connection_id,request_id) ON DELETE CASCADE
 );
 CREATE INDEX replies_inbox_idx ON campaign_pilot.replies(workspace_id,project_id,received_at DESC,id);
+CREATE INDEX replies_delivery_idx ON campaign_pilot.replies(workspace_id,project_id,connection_id,request_id);
+CREATE INDEX deliveries_reporting_idx ON campaign_pilot.deliveries(workspace_id,project_id,due_at);
 CREATE TABLE campaign_pilot.reply_assignments (
     reply_id uuid PRIMARY KEY, workspace_id uuid NOT NULL, project_id uuid NOT NULL,
     owner_id uuid NOT NULL, account_id uuid NOT NULL, opportunity_id uuid,

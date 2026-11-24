@@ -1,11 +1,14 @@
 """Project-scoped endpoints mounted by the entitled local campaign pilot."""
+from datetime import date, datetime, time
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from sqlalchemy import text
 
 from ...services import campaign_dispatch, campaign_replies as replies, email_campaigns as campaigns
 from ...services.conversation_access import load as load_thread
+from ...services.project_access import lock_unit_access
 from ..auth import Principal, get_principal
 from ..deps import tenant_scoped
 from ..errors import ApiError, envelope
@@ -36,6 +39,35 @@ async def library(workspace_id: UUID, project_id: UUID, request: Request, princi
         settings = await campaign_dispatch.config(session, params)
         data.update(items=[dict(item) for item in items], preparations=sources, dispatch_enabled=False,
                     simulated_dispatch=settings is not None, simulation_paused=settings['paused'] if settings else False)
+    return envelope(data, request.state.request_id)
+
+
+@router.get('/overview')
+async def marketing_overview(workspace_id: UUID, project_id: UUID, request: Request,
+                             start: date | None = None, end: date | None = None, principal: Principal = Depends(get_principal)):
+    params = require_pilot(request, workspace_id, project_id)
+    zone = ZoneInfo('Asia/Singapore')
+    if start is None and end is None:
+        today = datetime.now(zone).date()
+        start = today.replace(day=1)
+        end = date(today.year + (today.month == 12), today.month % 12 + 1, 1)
+    if start is None or end is None or not 0 < (end-start).days <= 366:
+        raise ApiError(422, 'INVALID_REQUEST', 'Choose a reporting period of up to 366 days.')
+    params.update(start=datetime.combine(start,time.min,zone), end=datetime.combine(end,time.min,zone))
+    async with tenant_scoped(workspace_id) as session:
+        await lock_unit_access(session, workspace_id)
+        await authorize(session, principal, workspace_id, project_id, 'getDraft')
+        row = (await session.execute(text('''SELECT count(*) AS scheduled,
+            count(*) FILTER (WHERE d.state='accepted') AS accepted,
+            count(*) FILTER (WHERE d.state='suppressed') AS suppressed,
+            count(*) FILTER (WHERE d.state='unknown') AS awaiting_receipt,
+            count(*) FILTER (WHERE d.state='prepared') AS pending,
+            count(*) FILTER (WHERE d.state='accepted' AND EXISTS (
+                SELECT 1 FROM campaign_pilot.replies r WHERE (r.workspace_id,r.project_id,r.connection_id,r.request_id)=
+                    (d.workspace_id,d.project_id,d.connection_id,d.request_id)
+            )) AS replied FROM campaign_pilot.deliveries d
+            WHERE d.workspace_id=:ws AND d.project_id=:project AND d.due_at>=:start AND d.due_at<:end'''), params)).mappings().one()
+        data = {'period':{'start':start,'end':end}, 'zone':str(zone), 'as_of':datetime.now(zone), **row}
     return envelope(data, request.state.request_id)
 
 

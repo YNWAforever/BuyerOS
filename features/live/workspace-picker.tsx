@@ -23,6 +23,7 @@ import {CampaignReplies} from './campaign-replies';
 import {LiveOperations} from './operations';
 import {OrderFinance} from './order-finance';
 import {LiveWorkQueue} from './overview';
+import {OverviewReports} from './overview-reports';
 import {LiveResults,LiveUsage} from './results';
 import {LiveRunProgress} from './run-progress';
 import {LiveDraftEditor} from './drafts';
@@ -47,7 +48,7 @@ import {cachedWorkspaces, clearScopeCache, rememberProjects, rememberWorkspaces}
 
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
 const clearedProjectRecords={profile:null,buyer:null,account:null,opportunity:null,plan:null,handoff:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
-  discussion:null,discussion_version:null,preparation:null,revision:null,campaign:null,campaign_revision:null,message:null,reply:null,finance_record:null,finance_revision:null,finance_start:null,finance_end:null,document:null,export:null,list_id:null,run_id:null,
+  discussion:null,discussion_version:null,preparation:null,revision:null,campaign:null,campaign_revision:null,message:null,reply:null,finance_record:null,finance_revision:null,finance_start:null,finance_end:null,view:null,report_start:null,report_end:null,document:null,export:null,list_id:null,run_id:null,
   owner_membership_id:null,evidence_retrieved_after:null,review:null,research_profile:null,contact_job:null,buyer_import:null,buyer_import_project:null,lead_owner:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
 function updateUrl(router: ReturnType<typeof useRouter>, changes: Record<string, string | null>) {
@@ -415,7 +416,10 @@ export function LiveWorkspace() {
        </OfferDocumentDetailRoute>}
     {authorized&&projectKnown&&reviewHandoff&&<LiveProfilePanel key={`${snapshot.identity}:review:${requestedProfile??''}`}
        handoff profileId={requestedProfile} canApprove={canApprove&&projectActive} canHandOff={canEdit&&projectActive} t={t} onNavigate={navigate}/>}
-     {authorized && projectKnown && overviewRoute && !reviewHandoff && <>
+     {authorized && projectKnown && overviewRoute && !reviewHandoff && <OverviewReports key={`overview-${snapshot.identity}`} locale={locale}
+      marketing={pathname==='/app/overview'&&projects.kind==='ready'&&projects.items.some(row=>row.id===project&&row.emailCampaigns===true)}
+      sales={pathname==='/app/overview'&&projects.kind==='ready'&&projects.items.some(row=>row.id===project&&row.orderFinance===true)}
+      requested={searchParams.get('view')} start={searchParams.get('report_start')} end={searchParams.get('report_end')}>
       <LiveWorkQueue key={`queue-${workspace}-${project}`} t={t} onNavigate={navigate}/>
       <PilotBudgetPanel key={`pilot-summary-${snapshot.identity}`} locale={locale} isAdmin={canArchive} summary/>
       <LeadProgressPanel key={`lead-overview-${snapshot.identity}`} mode="overview" locale={locale} onNavigate={navigate}/>
@@ -425,7 +429,7 @@ export function LiveWorkspace() {
         <summary>{t('Project management')}</summary>
         <LiveProjectManager key={`manager-${workspace}-${project}`} projectId={project!} t={t} onArchived={()=>{session.next({project:null});updateUrl(router,{project:null,profile:null});setProjects({kind:'loading'});setProjectRefresh(value=>value+1);}}/>
       </details>}
-    </>}
+    </OverviewReports>}
     {authorized&&projectKnown&&pathname==='/app/operations'&&<LeadProgressPanel key={`lead-queue-${snapshot.identity}`} mode="queue" canAssign={canCreate} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId??null:null} locale={locale} canEdit={canBuyerEdit&&projectActive} onNavigate={navigate}/>}
     {authorized&&projectKnown&&pathname==='/app/operations'&&projects.kind==='ready'&&projects.items.find(item=>item.id===project)?.emailCampaigns&&
       <div id="campaign-follow-ups"><CampaignReplies key={snapshot.identity} locale={locale} selected={null} queue canAssign={false} canAccept={canEdit&&projectActive}/></div>}

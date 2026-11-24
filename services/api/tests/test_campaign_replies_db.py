@@ -131,6 +131,15 @@ def test_event_collision_and_foreign_original_reference(reply_case):
         with pytest.raises(ApiError, match='original message'):
             ingest(dsn, conn, event.model_copy(update={'request_id':request}), workspace=ws, project=project)
     assert ingest(dsn, connection, event.model_copy(update={'event_id':'another-reply'})) != first
+    api = reply_case[0]
+    scope = {'start':'2026-12-02','end':'2026-12-03'}
+    report = value(api.get(ROOT+'/overview', headers=_h(VIEWER), params=scope))
+    assert report['period'] == scope and report['zone'] == 'Asia/Singapore'
+    assert (report['scheduled'], report['accepted'], report['replied']) == (2, 2, 1)
+    assert report['pending'] == report['awaiting_receipt'] == report['suppressed'] == 0
+    earlier = value(api.get(ROOT+'/overview', headers=_h(VIEWER), params={'start':'2026-12-01','end':'2026-12-02'}))
+    assert earlier['scheduled'] == 0
+    assert api.get(ROOT+'/overview', headers=_h(VIEWER), params={'end':'2026-12-02'}).status_code == 422
 
 
 def test_revoked_owner_cannot_receive_or_open_handoff(reply_case, units):
@@ -145,5 +154,6 @@ def test_revoked_owner_cannot_receive_or_open_handoff(reply_case, units):
     review_assignment(api, REVIEWS, unit)
     grant(api, unit, owner, version, version=1, active=False)
     assert api.get(url, headers=_h(OPERATOR)).status_code == 404
+    assert api.get(ROOT+'/overview', headers=_h(OPERATOR)).status_code == 404
     assert api.put(url+'/assignment', headers=_h(REVIEWER), json={'owner_id':owner, 'account_id':mei['account_id']}).status_code == 422
     assert owner not in [m['id'] for m in value(api.get(url+'/options', headers=_h(REVIEWER)))['owners']]

@@ -8,6 +8,12 @@ Record the deployed app and API commits, previous landing target, rollout and ro
 
 Use the existing workspace landing first. Offer the new Overview and Studio to the core pilot cohort after the operator, reviewer and viewer verify their scoped paths. Enable optional marketing and connected sales separately after their owners verify permissions, source evidence and recovery. Update onboarding and support with the actual navigation and approved escalation contacts before changing the default for a cohort.
 
+## Workspace overview
+
+- **Summary** opens the daily work queue, project progress, profile and usage. Use the queue links to open the scoped work behind each count.
+- **Marketing** follows the project's campaign entitlement. Its reporting period uses Singapore calendar dates with an exclusive end. The denominator is scheduled messages due in that period, with their latest recorded status. Replies count accepted messages with at least one reply. Use Outreach to inspect the campaign or reply.
+- **Sales & delivery** follows the project's order and finance entitlement. Read forecast, bookings, gross and net invoicing, credits, and collected cash separately in the displayed transaction currencies. The fulfilment count covers confirmed orders at the indicated source time. Open order and finance evidence to inspect the same revision. During a feed outage it is labelled with the last confirmation time.
+
 ## Local acceptance
 
 Use `playwright.gtmos-r5.config.ts` with the built app and the existing owned fixture protocol. The suite uses the normal handoff route to create and review a preparation from two pinned source revisions. It recovers an interrupted save, verifies the viewer’s read-only access, and reopens the output and origin in Traditional Chinese at 390 px.

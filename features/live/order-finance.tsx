@@ -9,10 +9,10 @@ type Kind='orders'|'shipments'|'invoices'|'credits'|'payments'|'forecasts';
 type SourceLine={line?:string;order_line?:string;sku?:string;unit?:string;ordered?:number;cancelled?:number;booked_minor?:number;quantity?:number;amount_minor?:number};
 type Document={external_id:string;date:string;source_at:string;currency?:Currency;order?:string;invoice?:string;lines?:SourceLine[];amount_minor?:number};
 type Period={start:string;end:string};
-type Totals={currency:Currency;forecast:number;booked:number;invoiced:number;credited:number;net_invoiced:number;collected:number};
+export type FinanceTotals={currency:Currency;forecast:number;booked:number;invoiced:number;credited:number;net_invoiced:number;collected:number};
 type Order={id:string;currency:Currency;balance_minor:number;lines:{line:string;sku:string;unit:string;ordered:number;fulfilled:number;cancelled:number;outstanding:number}[]};
 type Feed={label:string;status:'current'|'unavailable';confirmed_at:string|null;observed_at:string|null;revision:number|null;account_id:string;
-  period:Period|null;report:{totals:Totals[];orders:Order[]}|null;evidence:Record<Kind,Document[]>|null};
+  period:Period|null;report:{totals:FinanceTotals[];orders:Order[]}|null;evidence:Record<Kind,Document[]>|null};
 const kinds:Record<Kind,string>={orders:'Order',shipments:'Shipment',invoices:'Invoice',credits:'Credit note',payments:'Payment',forecasts:'Forecast'};
 const metrics={forecast:'Forecast',booked:'Booked',invoiced:'Invoiced',credited:'Credits',net_invoiced:'Net invoiced',collected:'Collected'} as const;
 const metricKeys=Object.keys(metrics) as (keyof typeof metrics)[];
@@ -27,6 +27,16 @@ const zh:Record<string,string>={
   'Expected close':'預計成交日期','Open account':'開啟帳戶','Loading…':'載入中…','Source unavailable':'來源記錄無法使用',
   'cartons':'紙箱','cases':'箱',
 };
+
+export function FinanceTotalsTable({totals,locale}:{totals:FinanceTotals[];locale:string}){
+  const t=(s:string)=>locale==='zh-HK'?(zh[s]??s):s;
+  if(!totals.length)return <p>{t('No activity in this period.')}</p>;
+  return <div style={{overflowX:'auto'}}><table aria-label={t('Reporting period')}>
+    <thead><tr><th scope="col">{t('Currency')}</th>{metricKeys.map(key=><th scope="col" key={key}>{t(metrics[key])}</th>)}</tr></thead>
+    <tbody>{totals.map(row=><tr key={row.currency}><th scope="row">{row.currency}</th>{metricKeys.map(key=>
+      <td key={key}>{new Intl.NumberFormat(locale,{style:'currency',currency:row.currency,currencyDisplay:'code'}).format(row[key]/100)}</td>)}</tr>)}</tbody>
+  </table></div>;
+}
 
 export function OrderFinance({locale,revision,record,start,end}:{locale:string;revision:string|null;record:string|null;start:string|null;end:string|null}){
   const {client,session}=useWorkspaceSession(),{workspace,project}=session.current();
@@ -84,10 +94,7 @@ export function OrderFinance({locale,revision,record,start,end}:{locale:string;r
         </li>)}</ul>}
       </section>}
       {data.report&&<>
-        {!data.report.totals.length?<p>{t('No activity in this period.')}</p>:<div style={{overflowX:'auto'}}><table aria-label={t('Reporting period')}>
-          <thead><tr><th scope="col">{t('Currency')}</th>{metricKeys.map(key=><th scope="col" key={key}>{t(metrics[key])}</th>)}</tr></thead>
-          <tbody>{data.report.totals.map(row=><tr key={row.currency}><th scope="row">{row.currency}</th>
-            {metricKeys.map(key=><td key={key}>{money(row[key],row.currency)}</td>)}</tr>)}</tbody></table></div>}
+        <FinanceTotalsTable totals={data.report.totals} locale={locale}/>
         <section aria-label={t('Order balances at confirmation')}><h3>{t('Order balances at confirmation')}</h3>
           <a href={`/app/accounts?${new URLSearchParams({...Object.fromEntries(params),account:data.account_id})}`}>{t('Open account')}</a>
           {data.report.orders.map(order=><article key={order.id}><h4>{sourceLink('orders',order.id)}</h4>
