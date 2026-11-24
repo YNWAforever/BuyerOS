@@ -28,7 +28,7 @@ def pilot(isolated_api, isolated_seeded):
     finally:
         with psycopg.connect(dsn) as db:
             db.execute('DROP SCHEMA crm_pilot CASCADE')
-            for table in ('commercial_prospect_links', 'commercial_accounts', 'planned_unit_grants',
+            for table in ('commercial_opportunities', 'commercial_prospect_links', 'commercial_accounts', 'planned_unit_grants',
                           'project_unit_reviews', 'business_units'):
                 db.execute(f'DELETE FROM {table} WHERE workspace_id=%s', (WORKSPACE_A,))
 

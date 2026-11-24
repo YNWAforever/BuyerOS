@@ -3,15 +3,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql import bindparam
 
-from ...db.business_units import ProjectUnitReview
-from ...db.buyers import Company
-from ...db.commercial import CommercialAccount, CommercialProspectLink
-from ...services.commercial_service import account_records
 from ...services.confirm_service import request_fingerprint
+from ...services import crm_handoffs as handoffs
 from ...services.project_access import lock_unit_access, unit_access_enabled
 from ..auth import Principal, get_principal
 from ..deps import tenant_scoped
@@ -44,18 +41,9 @@ def pilot_scope(request, workspace, project, account):
 
 
 async def account_evidence(session, params):
-    current_unit = await session.scalar(select(ProjectUnitReview.unit_id).where(
-        ProjectUnitReview.workspace_id == params['ws'], ProjectUnitReview.project_id == params['project'],
-    ).order_by(ProjectUnitReview.version.desc()).limit(1))
-    if current_unit != params['unit']:
+    if await handoffs.current_unit(session, params) != params['unit']:
         raise ApiError(404, 'NOT_FOUND', 'CRM matching unavailable')
-    query = account_records(params['ws'], params['project']).where(CommercialAccount.id == params['account']).with_only_columns(
-        Company.legal_name, Company.registry_id, Company.domain, CommercialProspectLink.id.label('link_id'),
-        CommercialProspectLink.created_at.label('reviewed_at'))
-    row = (await session.execute(query)).mappings().one_or_none()
-    if row is None:
-        raise ApiError(404, 'NOT_FOUND', 'commercial account not found in the project')
-    return {**row, 'link_id': str(row['link_id']), 'reviewed_at': row['reviewed_at'].isoformat()}
+    return await handoffs.account_evidence(session, params)
 
 
 async def candidates(session, params, local, *, offset=0, external_id=None):
@@ -114,8 +102,7 @@ async def review_match(workspace_id: UUID, project_id: UUID, account_id: UUID, c
             version = int(intent.record.resource_id)
         else:
             # Serialize matching within the scoped connection so a CRM identity cannot be linked to two local accounts.
-            await session.execute(text('SELECT pg_advisory_xact_lock(hashtextextended(:lock,0))'),
-                {'lock': f'crm-match:{workspace_id}:{params["unit"]}:{params["connection"]}'})
+            await handoffs.lock_connection(session, params)
             previous = await session.scalar(text(f'SELECT max(version) FROM crm_pilot.match_reviews WHERE {ACCOUNT}'), params) or 0
             if previous != command.expected_version:
                 raise ApiError(412, 'STALE_REVISION', 'The match review changed. Reopen the latest comparison.')
@@ -139,4 +126,43 @@ async def review_match(workspace_id: UUID, project_id: UUID, account_id: UUID, c
                 {**params, **command.model_dump(), 'version': version, 'actor': actor, 'local': local})
             complete_idempotency(intent, str(version))
         [result] = await reviews(session, params, version=version)
+    return envelope(result, request.state.request_id)
+
+
+class HandoffReview(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    digest: str = Field(pattern=r'^sha256:[a-f0-9]{64}$')
+    link_id: str | None = Field(None, min_length=1, max_length=200)
+
+
+@router.get('/opportunities/{opportunity_id}/handoff')
+async def read_handoff(workspace_id: UUID, project_id: UUID, account_id: UUID, opportunity_id: UUID, request: Request,
+                       principal: Principal = Depends(get_principal), link_id: str | None = Query(None, min_length=1, max_length=200)):
+    async with tenant_scoped(workspace_id) as session:
+        await lock_unit_access(session, workspace_id)
+        await authorize(session, principal, workspace_id, project_id, 'listCommercialOpportunities')
+        params = {**pilot_scope(request, workspace_id, project_id, account_id), 'opportunity': opportunity_id}
+        source = await handoffs.opportunity(session, params)
+        result = await handoffs.preview(session, params, source, link_id)
+        result['handoff'] = await handoffs.request_row(session, params)
+    return envelope(result, request.state.request_id)
+
+
+@router.post('/opportunities/{opportunity_id}/handoff', status_code=201)
+async def approve_handoff(workspace_id: UUID, project_id: UUID, account_id: UUID, opportunity_id: UUID,
+                          command: HandoffReview, request: Request, key: str = Header(alias='Idempotency-Key'),
+                          principal: Principal = Depends(get_principal)):
+    async with tenant_scoped(workspace_id) as session:
+        actor = await authorize(session, principal, workspace_id, project_id, handoffs.REVIEW_PERMISSION, write=True)
+        params = {**pilot_scope(request, workspace_id, project_id, account_id), 'opportunity': opportunity_id}
+        if await handoffs.current_unit(session, params) != params['unit']:
+            raise ApiError(404, 'NOT_FOUND', 'CRM handoff unavailable')
+        intent = await begin_idempotency(session, workspace_id=workspace_id, actor_id=actor,
+            operation_id='approveFixtureCrmHandoff', key=key, body=command.model_dump(mode='json'),
+            target={name: str(value) for name, value in params.items()})
+        if intent.replay:
+            result = await handoffs.request_row(session, params, request_id=UUID(intent.record.resource_id))
+        else:
+            result = await handoffs.queue(session, params, actor, command)
+            complete_idempotency(intent, str(result['request_id']))
     return envelope(result, request.state.request_id)

@@ -538,6 +538,20 @@ def main() -> None:
             app.state.unit_scope_fixture_workspace = workspace
             app.state.crm_matching_projects = {(workspace, project): (unit, connection)}
             app.include_router(crm_router)
+
+            @app.post('/fixture/crm-handoff/{account_id}/{opportunity_id}/{request_id}', include_in_schema=False)
+            async def advance_crm_handoff(account_id: UUID, opportunity_id: UUID, request_id: UUID, request: Request):
+                from buyeros_api.api.deps import get_engine
+                from buyeros_api.services.crm_handoffs import process
+                from tools.crm_connector_fixture import FictionalCrm
+
+                if fake_principal(request).subject != 'admin':
+                    raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
+                params = {'ws': workspace, 'project': project, 'unit': unit, 'connection': connection,
+                          'account': account_id, 'opportunity': opportunity_id}
+                provider = FictionalCrm(owner_dsn, workspace, unit, connection, delay_ack=True)
+                state = await process(get_engine(), provider, params, request_id)
+                return {'fixture_only': True, 'state': state}
         if os.environ.get('BUYEROS_E2E_UNIT_ACCESS') == '1':
             app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_ID)
         payment_source = SyntheticPaymentSource(UUID(WORKSPACE_ID), UUID('e0000000-0000-4000-8000-000000000004'))

@@ -3,6 +3,7 @@ from pathlib import Path
 from uuid import UUID, uuid5
 
 import psycopg
+from psycopg.types.json import Jsonb
 
 from tests.conftest import _require_disposable_test_dsn
 
@@ -33,4 +34,12 @@ def install(dsn, workspace, project, reviewer, memberships):
                                                         ('hk-204','HK-FIXTURE-204','HK','harbour-hk.example.test')):
             db.execute("INSERT INTO crm_pilot.company_snapshots VALUES(%s,%s,%s,'company',%s,1,'2026-11-24T09:00:00+08:00',"
                        "'Harbour Supply',%s,%s,%s)", (workspace,unit,connection,external_id,registry,country,domain))
+        deal = {'name':'Existing wholesale deal', 'offer':'Initial carton samples', 'currency':'SGD',
+                'stage':'Qualification', 'owner':'CRM sales desk'}
+        db.execute('INSERT INTO crm_pilot.deal_snapshots(workspace_id,unit_id,connection_id,external_id,company_external_id,'
+                   'revision,source_at,name,offer,currency,stage,owner) '
+                   "VALUES(%s,%s,%s,'existing-sg','sg-103',1,'2026-11-24T09:00:00+08:00',%s,%s,%s,%s,%s)",
+                   (workspace,unit,connection,*deal.values()))
+        db.execute("INSERT INTO crm_pilot.fake_deals VALUES(%s,%s,%s,'existing-sg','sg-103',%s)",
+                   (workspace,unit,connection,Jsonb(deal)))
     return unit, connection, account

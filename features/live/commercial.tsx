@@ -9,6 +9,7 @@ import {createOperationClient} from '@/services/live/operations';
 import {useWorkspaceSession} from '@/features/providers/workspace-session';
 import {LeadLink} from './lead-workflow/link';
 import {CrmMatch} from './crm-match';
+import {CrmHandoff} from './crm-handoff';
 import {useOwnerDirectory} from './lead-workflow/owner-directory';
 
 type Account=components['schemas']['CommercialAccountView'];
@@ -61,7 +62,7 @@ export function LiveCommercial({buyerId,accountId,opportunityId,locale,canLink,c
         </section>
         {crmMatching&&<CrmMatch key={`crm-${selected.id}`} account={selected.id} canReview={canLink} locale={locale}/>}
          <Opportunities key={selected.id} account={selected} opportunityId={opportunityId} locale={locale}
-          canEdit={canEdit} ownMembershipId={ownMembershipId} t={t}/>
+          canEdit={canEdit} ownMembershipId={ownMembershipId} crmMatching={crmMatching} canReviewCrm={canLink} t={t}/>
       </>:buyerId?<ProspectLink buyerId={buyerId} canLink={canLink} prospect={prospect} t={t}
         onLinked={id=>onNavigate(`/app/accounts?${scope}&account=${id}`)}/>:accountId?
         <p role="status">{t('This account is unavailable in the selected project.')}</p>:
@@ -128,8 +129,8 @@ function ProspectLink({buyerId,canLink,prospect,t,onLinked}:{
   </section>;
 }
 
-function Opportunities({account,opportunityId,locale,canEdit,ownMembershipId,t}:{
-  account:Account;opportunityId:string|null;locale:string;canEdit:boolean;ownMembershipId:string|null;t:Translate;
+function Opportunities({account,opportunityId,locale,canEdit,ownMembershipId,crmMatching,canReviewCrm,t}:{
+  account:Account;opportunityId:string|null;locale:string;canEdit:boolean;ownMembershipId:string|null;crmMatching:boolean;canReviewCrm:boolean;t:Translate;
 }){
   const {client,session}=useWorkspaceSession(),{workspace,project}=session.current();
   const scope=new URLSearchParams({workspace:workspace!,project:project!});
@@ -163,7 +164,7 @@ function Opportunities({account,opportunityId,locale,canEdit,ownMembershipId,t}:
         {!page.items.length&&<p>{t(opportunityId?'This opportunity is unavailable in the selected account.':'No opportunities yet.')}</p>}
         {page.items.map(row=>{
           const handoff=page.accepted_handoffs?.find(item=>item.opportunity_id===row.id);
-          return <article className="activity" key={row.id}>
+          return <div key={row.id}><article className="activity">
             <div><h3>{row.name}</h3><p>{row.offer} · {row.currency} · {t(stages[row.stage])}</p>
               <p>{directory.membershipName(row.owner_membership_id)??t('Owner assigned')}{row.next_action&&` · ${row.next_action}`}</p>
               {handoff&&<div>
@@ -173,7 +174,9 @@ function Opportunities({account,opportunityId,locale,canEdit,ownMembershipId,t}:
               </div>}
             </div>
             {canEdit&&edit===null&&<button type="button" onClick={()=>setEdit(row)}>{t('Edit opportunity')}</button>}
-          </article>;
+             </article>
+             {crmMatching&&<CrmHandoff account={account.id} opportunity={row.id} canReview={canReviewCrm} locale={locale}/>}
+          </div>;
         })}
         {edit===null&&paging(page.offset,page.total,page.limit,readPage,t)}
       </>}
