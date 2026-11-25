@@ -82,6 +82,26 @@ The repository deploys two services, so a `--prebuilt` upload publishes only the
 
 Signing in still needs the pilot identities, and runtime database reachability is only proven once an authenticated read succeeds. [Pilot deployment](https://buyer-os-pilot.vercel.app)
 
+## Authenticated pilot verification
+
+Neon Auth is enabled on the isolated branch, so the pilot deployment can verify real sessions. Three synthetic staging identities exist: `operator@pilot.example.test`, `reviewer@pilot.example.test` and `viewer@pilot.example.test`. Their tokens use EdDSA over the branch JWKS, with issuer and audience equal to the branch auth host. The strict trust settings were recorded for exact issuer, audience and JWKS, `BUYEROS_ENVIRONMENT=preview`, and the pilot origin was added as a trusted auth domain.
+
+The pilot scope was provisioned on the branch: workspace `GTM Northwind Pilot` (`e5688e03-a75c-533f-8375-49fc242c0ab4`), project `Northwind exports` (`49d06464-d594-5170-afa9-fba2ae120af6`), and one active membership per identity with `operator`, `reviewer` and `viewer` roles.
+
+| Check | Result |
+|---|---|
+| Anonymous request | `401 UNAUTHENTICATED` |
+| Authenticated request without membership | `200` with an empty workspace list and `data_mode: live` |
+| Workspace directory per role | `200`, listing `GTM Northwind Pilot` for operator, reviewer and viewer |
+| Project read per role | `200` for the provisioned project |
+
+Two findings matter for hosted activation.
+
+1. The API must connect with the branch runtime role, not the database owner. With the owner DSN the workspace directory function refused the actor (`trusted canonical actor binding required`) and the request failed with `500`. Rotating the branch-local `buyeros_api` credential and pointing `BUYEROS_DATABASE_URL` at that role made the same call succeed.
+2. The marketing, CRM and finance endpoints still return `404`, because their entitlements are only set in process state by the local fixture server. A hosted deployment has no supported way to enable them, so staged bundle activation needs an environment-driven entitlement before hosted verification of those views is possible.
+
+[Auth trust contract](./buyeros/runbooks/auth-trust.md)
+
 ## Pilot selection
 
 Use a protected Vercel preview of the accepted candidate, backed by an isolated staging API and database. Use one staging workspace named **GTM Northwind Pilot**, with one business unit named **Northwind Exports** and redacted Northwind evidence. Begin with core workspace verification and staff baseline tasks. Keep Marketing and Connected sales separately gated until their owners approve the corresponding evidence. Use fictional connectors for the hosted rehearsal.
