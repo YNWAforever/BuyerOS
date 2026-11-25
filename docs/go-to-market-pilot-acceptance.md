@@ -102,6 +102,20 @@ Two findings matter for hosted activation.
 
 [Auth trust contract](./buyeros/runbooks/auth-trust.md)
 
+## Bundle entitling
+
+Optional bundles are enabled by exact configuration instead of fixture-only process state. `BUYEROS_CAMPAIGN_PROJECTS` takes `workspace:project` pairs, `BUYEROS_ORDER_FINANCE_PROJECTS` and `BUYEROS_CRM_PROJECTS` take `workspace:project:unit:connection`, and `BUYEROS_UNIT_ACCESS_WORKSPACES` names the workspaces whose project unit access is served. A malformed or non-UUID entry refuses startup, and each bundle's routes are mounted only when its entitlement is configured, so the default deployment still returns `404` for them.
+
+On the pilot, all three variables point at the provisioned workspace and the synthetic unit and feed connections. Hosted verification as operator and viewer:
+
+| Endpoint | Result |
+|---|---|
+| `GET /projects` | `200`, one project with `email_campaigns: true` |
+| `GET /email-campaigns/overview` | `200`, Singapore period for the current month with zero scheduled messages |
+| `GET /order-finance?summary=true` | `200`, `revision 1`, status `current`, SGD 640.00 and USD 70.00 across two confirmed orders |
+
+The unit grant seed first produced one grant for a single membership, which hid the project from the other roles; issuing one grant per active membership fixed the scoped read. [Entitlement parser](<../../services/api/buyeros_api/services/pilot_entitlements.py>) · [Entitlement tests](<../../services/api/tests/test_pilot_entitlements.py>)
+
 ## Pilot selection
 
 Use a protected Vercel preview of the accepted candidate, backed by an isolated staging API and database. Use one staging workspace named **GTM Northwind Pilot**, with one business unit named **Northwind Exports** and redacted Northwind evidence. Begin with core workspace verification and staff baseline tasks. Keep Marketing and Connected sales separately gated until their owners approve the corresponding evidence. Use fictional connectors for the hosted rehearsal.
