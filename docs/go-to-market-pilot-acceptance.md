@@ -54,6 +54,19 @@ Commit `6ab8688a4` was built locally and deployed as a protection-retained Verce
 
 The preview proves the accepted artifact deploys and serves the new routes on hosted infrastructure, and that fixture routes stay absent. It does not provide authenticated operator, reviewer or viewer evidence, and it serves no live Overview data, because the preview has no isolated staging API and database. Those remain the next hosted step.
 
+## Isolated staging branch
+
+An isolated Neon branch carries the pilot schema without touching the existing staging branch. The source project is `BuyerOS-discussion-QA` (`aged-band-39886771`); the branch is `pilot-0079-20261126` (`br-morning-voice-b3aysyiv`), created 26 November 2026 and kept for the staging API.
+
+| Check | Result |
+|---|---|
+| Migration | `alembic upgrade head` ran from `0072_turn_event_boundaries` to `0079_pilot_bundles` on the branch only |
+| Pilot tables | 14 tenant tables across `campaign_pilot`, `crm_pilot` and `ops_pilot`, every one with row-level security enabled and forced |
+| Fictional stores | absent, and the runtime role holds no grants on the fictional tables |
+| Runtime grants | `buyeros_api` holds grants on all 11 tables the bundles read or write |
+
+Wiring this branch into a staging API needs a Vercel preview environment change, and authenticated verification needs the pilot identities. Both remain open decisions. Drop the branch with `neonctl branches delete pilot-0079-20261126 --project-id aged-band-39886771` when its evidence is no longer needed.
+
 ## Pilot selection
 
 Use a protected Vercel preview of the accepted candidate, backed by an isolated staging API and database. Use one staging workspace named **GTM Northwind Pilot**, with one business unit named **Northwind Exports** and redacted Northwind evidence. Begin with core workspace verification and staff baseline tasks. Keep Marketing and Connected sales separately gated until their owners approve the corresponding evidence. Use fictional connectors for the hosted rehearsal.
