@@ -11,8 +11,16 @@
 | Integrated local regression | Forty-one PostgreSQL tests passed across approvals, dispatch, replies, CRM, finance, commercial records and API boundaries. Eight built Chromium journeys passed on one disposable fixture in this order: campaigns, connected sales and finance, Overview, then rollback. The build, TypeScript and scoped lint passed. |
 | Supplemental browser regression | Four Chromium tests passed on the integrated candidate. They verified mobile reviewer entry, role-specific empty-workspace guidance, bilingual retained-shell navigation, and project search with keyboard focus, scoped results and discussion access revocation. |
 | Rollback rehearsal | `3aba683ac` restored the previous shell through the local capability response, reopened exact saved records, paused both fictional connectors and reconciled their outstanding receipts. The hosted rollback target and owner await confirmation. [Rehearsal](./go-to-market-rollout-rehearsal.md) |
-| Pilot approval | Open. The approved hosted target, pilot workspace and business unit, staff participants and rollout and rollback owners have yet to be recorded. |
+| Pilot approval | Staging scope and role assignments are selected below. The candidate preview URL, provisioned workspace and unit IDs, named staff identities and release approval still need to be recorded. |
 | Staff baseline, follow-up and cohort decision | Open. The local fixtures provide automated checks. Staff completion, elapsed time, support cases and agreed rollout thresholds await measurement. |
+
+## Pilot selection
+
+Use a protected Vercel preview of the accepted candidate, backed by an isolated staging API and database. Use one staging workspace named **GTM Northwind Pilot**, with one business unit named **Northwind Exports** and redacted Northwind evidence. Begin with core workspace verification and staff baseline tasks. Keep Marketing and Connected sales separately gated until their owners approve the corresponding evidence. Use fictional connectors for the hosted rehearsal.
+
+Assign the operator seat to Sales Operations, the reviewer seat to the commercial review lead, and the viewer seat to a read-only pilot participant. Assign rollback ownership to the BuyerOS release lead. These are role assignments. The release lead must record named people and provision their separate staging identities before the run.
+
+The available preview at `f88592a04` returns a redirect to Vercel SSO for `/app/overview`. It can serve as a prior-release reference after the release lead verifies its compatibility and access. The pilot target is a protected preview of the accepted candidate and requires an approved deployment or an existing matching URL. Capture the specific prior release and landing target before changing admission. [Preview deployment](https://github.com/YNWAforever/BuyerOS/deployments)
 
 ## Order of verification on the approved target
 
