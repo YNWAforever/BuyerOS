@@ -76,6 +76,33 @@ def test_default_app_grants_no_bundle(monkeypatch):
         get_settings.cache_clear()
 
 
+def test_configured_bundles_serve_routes(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from buyeros_api.api.app import create_app
+    from buyeros_api.settings import get_settings
+
+    paths = (f'/v1/workspaces/{WS}/projects/{PROJECT}/email-campaigns/overview',
+             f'/v1/workspaces/{WS}/projects/{PROJECT}/order-finance')
+
+    def statuses(app):
+        client = TestClient(app, raise_server_exceptions=False)
+        return tuple(client.get(path).status_code for path in paths)
+
+    monkeypatch.delenv('BUYEROS_CAMPAIGN_PROJECTS', raising=False)
+    monkeypatch.delenv('BUYEROS_ORDER_FINANCE_PROJECTS', raising=False)
+    get_settings.cache_clear()
+    try:
+        # An unmounted route is absent; a mounted route rejects the anonymous caller first.
+        assert statuses(create_app()) == (404, 404)
+        monkeypatch.setenv('BUYEROS_CAMPAIGN_PROJECTS', f'{WS}:{PROJECT}')
+        monkeypatch.setenv('BUYEROS_ORDER_FINANCE_PROJECTS', f'{WS}:{PROJECT}:{UNIT}:{CONNECTION}')
+        get_settings.cache_clear()
+        assert statuses(create_app()) == (401, 401)
+    finally:
+        get_settings.cache_clear()
+
+
 def test_startup_refuses_a_malformed_entitlement(monkeypatch):
     from buyeros_api.api.app import create_app
     from buyeros_api.settings import get_settings

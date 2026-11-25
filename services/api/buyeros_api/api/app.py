@@ -145,6 +145,16 @@ def create_app() -> FastAPI:
             app.state.unit_access_workspaces = pilot_entitlements.workspaces(_settings.unit_access_workspaces)
     except ValueError as error:
         raise RuntimeError(f'pilot entitlement configuration refused: {error}') from error
+    # Optional bundles serve routes only for the workspaces configured for them.
+    if _settings.campaign_projects:
+        from .routes.email_campaigns import router as campaign_router
+        app.include_router(campaign_router)
+    if _settings.crm_projects:
+        from .routes.crm_matching import router as crm_router
+        app.include_router(crm_router)
+    if _settings.order_finance_projects:
+        from .routes.order_finance import router as order_finance_router
+        app.include_router(order_finance_router)
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
