@@ -67,6 +67,21 @@ An isolated Neon branch carries the pilot schema without touching the existing s
 
 Wiring this branch into a staging API needs a Vercel preview environment change, and authenticated verification needs the pilot identities. Both remain open decisions. Drop the branch with `neonctl branches delete pilot-0079-20261126 --project-id aged-band-39886771` when its evidence is no longer needed.
 
+## Pilot deployment
+
+The isolated staging branch is wired to a separate Vercel project, so the shared preview and production projects keep their settings.
+
+| Item | Value |
+|---|---|
+| Project | `buyer-os-pilot` in team `ynwaforevers-projects`, created 26 November 2026 |
+| Stable URL | `https://buyer-os-pilot.vercel.app`, currently the fully built deployment `os751bmka` |
+| Variables | `BUYEROS_DATABASE_URL` (encrypted, isolated branch), `BUYEROS_LIVE_READ_ENABLED=true`, `NEXT_PUBLIC_CONVERSATION_HOME=true`, for this project only |
+| Checks | `/app` and `/app/overview` return `200`; `/v1/workspaces` returns `401 UNAUTHENTICATED` instead of the earlier `503 READ_DISABLED`; `/fixture/frontend` returns `404` |
+
+The repository deploys two services, so a `--prebuilt` upload publishes only the application service and the API answers `SERVICE_UNAVAILABLE`. A full build publishes both services and is the deployment the alias holds. `.vercelignore` now excludes the local runtime store, which had pushed the upload past the 10 MB request limit.
+
+Signing in still needs the pilot identities, and runtime database reachability is only proven once an authenticated read succeeds. [Pilot deployment](https://buyer-os-pilot.vercel.app)
+
 ## Pilot selection
 
 Use a protected Vercel preview of the accepted candidate, backed by an isolated staging API and database. Use one staging workspace named **GTM Northwind Pilot**, with one business unit named **Northwind Exports** and redacted Northwind evidence. Begin with core workspace verification and staff baseline tasks. Keep Marketing and Connected sales separately gated until their owners approve the corresponding evidence. Use fictional connectors for the hosted rehearsal.
