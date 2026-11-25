@@ -74,7 +74,7 @@ The isolated staging branch is wired to a separate Vercel project, so the shared
 | Item | Value |
 |---|---|
 | Project | `buyer-os-pilot` in team `ynwaforevers-projects`, created 26 November 2026 |
-| Stable URL | `https://buyer-os-pilot.vercel.app`, currently the fully built deployment `os751bmka` |
+| Stable URL | `https://buyer-os-pilot.vercel.app`, currently the promoted fully built deployment |
 | Variables | `BUYEROS_DATABASE_URL` (encrypted, isolated branch), `BUYEROS_LIVE_READ_ENABLED=true`, `NEXT_PUBLIC_CONVERSATION_HOME=true`, for this project only |
 | Checks | `/app` and `/app/overview` return `200`; `/v1/workspaces` returns `401 UNAUTHENTICATED` instead of the earlier `503 READ_DISABLED`; `/fixture/frontend` returns `404` |
 
@@ -113,6 +113,8 @@ On the pilot, all three variables point at the provisioned workspace and the syn
 | `GET /projects` | `200`, one project with `email_campaigns: true` |
 | `GET /email-campaigns/overview` | `200`, Singapore period for the current month with zero scheduled messages |
 | `GET /order-finance?summary=true` | `200`, `revision 1`, status `current`, SGD 640.00 and USD 70.00 across two confirmed orders |
+
+Both endpoints also return `200` from the stable pilot URL `https://buyer-os-pilot.vercel.app` after the promoted build finished.
 
 The unit grant seed first produced one grant for a single membership, which hid the project from the other roles; issuing one grant per active membership fixed the scoped read. [Entitlement parser](<../../services/api/buyeros_api/services/pilot_entitlements.py>) · [Entitlement tests](<../../services/api/tests/test_pilot_entitlements.py>)
 
