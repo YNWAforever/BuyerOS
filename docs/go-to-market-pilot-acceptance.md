@@ -14,6 +14,23 @@
 | Pilot approval | Staging scope and role assignments are selected below. The candidate preview URL, provisioned workspace and unit IDs, named staff identities and release approval still need to be recorded. |
 | Staff baseline, follow-up and cohort decision | Open. The local fixtures provide automated checks. Staff completion, elapsed time, support cases and agreed rollout thresholds await measurement. |
 
+## Hosted production check
+
+On 25 November 2026 at approximately 20:45 HKT, anonymous GET requests to `https://buyer-os-nu.vercel.app` returned the results below. The regression suite `tests/deployment/vercel-runtime.mjs` then passed four of four checks. The run used no credentials, wrote no data and called no provider.
+
+| Hosted path | Observed response |
+|---|---|
+| `/` | `307` to `/zh-HK`, the canonical marketing locale |
+| `/zh-HK` and `/en` | `200` marketing pages, no SSR error shell |
+| `/app` | `200` workspace shell |
+| `/app/overview`, `/app/operations`, `/app/settings` | `200` application shell |
+| `/auth/callback` | `200` |
+| `/v1/workspaces` | `401` without a bearer |
+| `/fixture/frontend`, `/fixture/lead-counts`, `/fixture/rollout-rollback` | `404`, so the local fixture server is absent |
+| Campaign overview and order finance for the fixture workspace and project | `404`, so pilot entitlements stay closed on the hosted release |
+
+The deployment regression previously expected the application shell at `/` with the legacy title. The public root now serves the marketing site and redirects to `/zh-HK`, so the suite verifies that redirect and the marketing page, while `/app` and `/auth/callback` keep the application-shell assertion. Authenticated inventory as operator, reviewer and viewer, and any check of the new overview views, still require the candidate deployment and staging identities. [Hosted regression](<./tests/deployment/vercel-runtime.mjs>)
+
 ## Pilot selection
 
 Use a protected Vercel preview of the accepted candidate, backed by an isolated staging API and database. Use one staging workspace named **GTM Northwind Pilot**, with one business unit named **Northwind Exports** and redacted Northwind evidence. Begin with core workspace verification and staff baseline tasks. Keep Marketing and Connected sales separately gated until their owners approve the corresponding evidence. Use fictional connectors for the hosted rehearsal.
