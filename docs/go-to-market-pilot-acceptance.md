@@ -12,6 +12,7 @@
 | Supplemental browser regression | Four Chromium tests passed on the integrated candidate. They verified mobile reviewer entry, role-specific empty-workspace guidance, bilingual retained-shell navigation, and project search with keyboard focus, scoped results and discussion access revocation. |
 | Rollback rehearsal | `3aba683ac` restored the previous shell through the local capability response, reopened exact saved records, paused both fictional connectors and reconciled their outstanding receipts. The hosted rollback target and owner await confirmation. [Rehearsal](./go-to-market-rollout-rehearsal.md) |
 | Pilot approval | Staging scope and role assignments are selected below. The candidate preview URL, provisioned workspace and unit IDs, named staff identities and release approval still need to be recorded. |
+| Candidate preview | `6ab8688a4` is deployed as protection-retained preview `buyer-ppy8udmzg`. Pages return `200`, the API returns `503` without a staging database, and fixture routes return `404`. Authenticated verification still needs an isolated staging API, database and identities. |
 | Staff baseline, follow-up and cohort decision | Open. The local fixtures provide automated checks. Staff completion, elapsed time, support cases and agreed rollout thresholds await measurement. |
 
 ## Hosted production check
@@ -30,6 +31,27 @@ On 25 November 2026 at approximately 20:45 HKT, anonymous GET requests to `https
 | Campaign overview and order finance for the fixture workspace and project | `404`, so pilot entitlements stay closed on the hosted release |
 
 The deployment regression previously expected the application shell at `/` with the legacy title. The public root now serves the marketing site and redirects to `/zh-HK`, so the suite verifies that redirect and the marketing page, while `/app` and `/auth/callback` keep the application-shell assertion. Authenticated inventory as operator, reviewer and viewer, and any check of the new overview views, still require the candidate deployment and staging identities. [Hosted regression](<./tests/deployment/vercel-runtime.mjs>)
+
+## Candidate preview deployment
+
+Commit `6ab8688a4` was built locally and deployed as a protection-retained Vercel preview on 25 November 2026 at approximately 22:17 HKT. The production alias was not changed: `https://buyer-os-nu.vercel.app/` still returns `307` to `/zh-HK` and `/app` still serves the previous shell.
+
+| Item | Value |
+|---|---|
+| Preview | `https://buyer-ppy8udmzg-ynwaforevers-projects.vercel.app` |
+| Deployment | `FNuYq39VNzNFfNgpRQmfR41CfSaA` in project `buyer-os`, team `ynwaforevers-projects` |
+| Source | `6ab8688a4`, built with `node scripts/run-vercel.mjs build` and deployed with `vercel deploy --prebuilt` |
+| Artifact identity | The served chunk `/_next/static/chunks/app-workspace-CQtYzew7.js` has SHA-256 `6D6F404692E42BCA…`, matching the local build output, and contains the Overview view labels. A manual deployment has no git association, so this artifact match stands in for a commit link. |
+| Protection | Anonymous requests to every path return `302` to Vercel SSO. Reads below used the deployment protection bypass. |
+
+| Preview path | Response |
+|---|---|
+| `/zh-HK`, `/en` | `200` marketing pages |
+| `/app`, `/app/overview`, `/app/operations`, `/app/settings`, `/auth/callback` | `200` application shell |
+| `/v1/workspaces` and the campaign and finance endpoints | `503` `READ_DISABLED`, because the preview has no staging database or live-read setting |
+| `/fixture/frontend`, `/fixture/rollout-rollback` | `404` |
+
+The preview proves the accepted artifact deploys and serves the new routes on hosted infrastructure, and that fixture routes stay absent. It does not provide authenticated operator, reviewer or viewer evidence, and it serves no live Overview data, because the preview has no isolated staging API and database. Those remain the next hosted step.
 
 ## Pilot selection
 
