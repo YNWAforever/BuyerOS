@@ -1,11 +1,11 @@
 """Install a sender, two saved audiences and reusable templates on an owned fixture."""
-from pathlib import Path
 from uuid import UUID, uuid5
 
 import psycopg
 from psycopg.types.json import Jsonb
 
 from tests.conftest import _require_disposable_test_dsn
+from tools.pilot_schema import install_schema
 
 
 def install(dsn, workspace_id, project_id, *, simulated_dispatch=False):
@@ -28,7 +28,7 @@ def install(dsn, workspace_id, project_id, *, simulated_dispatch=False):
                         body='Hello {{name}},\n\nWould you like to review our wholesale offer?'),
                    dict(id='followup', version=1, name='Follow-up', subject='Following up', body='Hello {{name}},\n\nMay we follow up?')])
     with psycopg.connect(dsn) as db:
-        db.execute(Path(__file__).with_name('campaign_pilot.sql').read_text(encoding='utf-8'))
+        install_schema(db, 'campaign_pilot', 'campaign_pilot.sql', 'campaign_pilot_fixture.sql')
         db.execute('INSERT INTO campaign_pilot.libraries VALUES (%s,%s,%s)', (workspace_id, project_id, Jsonb(catalog)))
         if simulated_dispatch:
             enable_dispatch(db, workspace_id, project_id)

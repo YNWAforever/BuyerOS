@@ -1,4 +1,4 @@
--- Installed only by the disposable CRM fixture. The runtime cannot change source evidence.
+-- Runtime CRM tables. Migration 0079 creates them; fixtures create them only when absent.
 CREATE SCHEMA crm_pilot;
 GRANT USAGE ON SCHEMA crm_pilot TO buyeros_api;
 
@@ -76,17 +76,3 @@ CREATE POLICY tenant ON crm_pilot.handoffs USING (workspace_id = nullif(current_
 GRANT SELECT ON crm_pilot.deal_snapshots,crm_pilot.handoffs TO buyeros_api;
 GRANT INSERT ON crm_pilot.handoffs TO buyeros_api;
 GRANT UPDATE (state,remote_deal_id,reconciled_at) ON crm_pilot.handoffs TO buyeros_api;
-
--- The fictional remote provider commits independently. The runtime has no privileges here.
-CREATE TABLE crm_pilot.fake_deals (
-    workspace_id uuid NOT NULL, unit_id uuid NOT NULL, connection_id uuid NOT NULL,
-    external_id text NOT NULL, company_external_id text NOT NULL, fields jsonb NOT NULL,
-    PRIMARY KEY (workspace_id,unit_id,connection_id,external_id)
-);
-CREATE TABLE crm_pilot.fake_receipts (
-    workspace_id uuid NOT NULL, unit_id uuid NOT NULL, connection_id uuid NOT NULL,
-    request_id uuid NOT NULL, deal_id text NOT NULL, digest text NOT NULL,
-    PRIMARY KEY (workspace_id,unit_id,connection_id,request_id),
-    UNIQUE (workspace_id,unit_id,connection_id,deal_id),
-    FOREIGN KEY (workspace_id,unit_id,connection_id,deal_id) REFERENCES crm_pilot.fake_deals
-);

@@ -1,6 +1,5 @@
 """Fictional source documents and outage observations for the owned fixture."""
 from datetime import datetime
-from pathlib import Path
 from uuid import UUID, uuid5
 
 import psycopg
@@ -8,6 +7,7 @@ from psycopg.types.json import Jsonb
 
 from buyeros_api.services.order_finance import DOCUMENT_KINDS, Snapshot
 from tests.conftest import _require_disposable_test_dsn
+from tools.pilot_schema import install_schema
 
 CONFIRMED_AT = datetime.fromisoformat('2026-11-24T10:00:00+08:00')
 OUTAGE_AT = datetime.fromisoformat('2026-11-25T09:00:00+08:00')
@@ -48,7 +48,7 @@ def install(dsn, workspace, project, unit, account, *, confirmed=True):
     _require_disposable_test_dsn(dsn)
     connection = uuid5(UUID(str(project)), 'fictional-order-finance-feed')
     with psycopg.connect(dsn) as db:
-        db.execute(Path(__file__).with_name('order_finance_pilot.sql').read_text(encoding='utf-8'))
+        install_schema(db, 'ops_pilot', 'order_finance_pilot.sql')
         db.execute("INSERT INTO ops_pilot.feeds VALUES(%s,%s,%s,%s,%s,'Fictional ERP and finance')",
                    (workspace,project,unit,connection,account))
         if confirmed:

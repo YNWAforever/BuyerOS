@@ -1,11 +1,11 @@
 """Install the owned, fictional CRM matching rehearsal on a disposable database."""
-from pathlib import Path
 from uuid import UUID, uuid5
 
 import psycopg
 from psycopg.types.json import Jsonb
 
 from tests.conftest import _require_disposable_test_dsn
+from tools.pilot_schema import install_schema
 
 
 def install(dsn, workspace, project, reviewer, memberships):
@@ -14,7 +14,7 @@ def install(dsn, workspace, project, reviewer, memberships):
         uuid5(UUID(str(project)), name) for name in ('crm-unit', 'crm-connection', 'crm-company', 'crm-buyer',
                                                      'crm-account', 'crm-account-link', 'crm-project-review'))
     with psycopg.connect(dsn) as db:
-        db.execute(Path(__file__).with_name('crm_matching_pilot.sql').read_text(encoding='utf-8'))
+        install_schema(db, 'crm_pilot', 'crm_matching_pilot.sql', 'crm_matching_pilot_fixture.sql')
         db.execute("INSERT INTO business_units(id,workspace_id,name) VALUES(%s,%s,'Fixture exports')", (unit,workspace))
         db.execute('INSERT INTO project_unit_reviews(id,workspace_id,project_id,unit_id,project_version,version,reviewed_by,reason) '
                    "SELECT %s,%s,id,%s,version,1,%s,'Pilot scope reviewed' FROM projects WHERE workspace_id=%s AND id=%s",

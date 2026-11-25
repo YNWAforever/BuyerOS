@@ -1,4 +1,4 @@
--- Installed by the disposable pilot fixture. Catalog writes belong to the fixture owner.
+-- Runtime marketing tables. Migration 0079 creates them; fixtures create them only when absent.
 CREATE SCHEMA campaign_pilot;
 GRANT USAGE ON SCHEMA campaign_pilot TO buyeros_api;
 CREATE TABLE campaign_pilot.libraries (
@@ -50,11 +50,6 @@ CREATE TABLE campaign_pilot.receipts (
     PRIMARY KEY (connection_id, event_id),
     FOREIGN KEY (workspace_id, project_id, connection_id, request_id)
         REFERENCES campaign_pilot.deliveries(workspace_id, project_id, connection_id, request_id) ON DELETE CASCADE
-);
--- The fictional provider commits independently. The API role has no access to its store.
-CREATE TABLE campaign_pilot.fake_provider_messages (
-    connection_id uuid NOT NULL, request_id uuid NOT NULL, message jsonb NOT NULL,
-    PRIMARY KEY (connection_id, request_id)
 );
 ALTER TABLE campaign_pilot.dispatch_config ENABLE ROW LEVEL SECURITY;
 ALTER TABLE campaign_pilot.deliveries ENABLE ROW LEVEL SECURITY;

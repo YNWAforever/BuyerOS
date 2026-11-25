@@ -1,4 +1,4 @@
--- One approved read-only feed per project in the disposable rehearsal.
+-- Runtime order and finance tables. Migration 0079 creates them; fixtures create them only when absent.
 CREATE SCHEMA ops_pilot;
 GRANT USAGE ON SCHEMA ops_pilot TO buyeros_api;
 
