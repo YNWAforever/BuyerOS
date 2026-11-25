@@ -131,6 +131,21 @@ def create_app() -> FastAPI:
     # This runs inside request correlation and outside route dependencies.
     app.add_middleware(WritePreconditionMiddleware)
 
+    from ..services import pilot_entitlements
+    from ..settings import get_settings as _get_settings
+    _settings = _get_settings()
+    try:
+        if _settings.campaign_projects:
+            app.state.campaign_projects = pilot_entitlements.project_pairs(_settings.campaign_projects)
+        if _settings.crm_projects:
+            app.state.crm_matching_projects = pilot_entitlements.scoped_pairs(_settings.crm_projects)
+        if _settings.order_finance_projects:
+            app.state.order_finance_projects = pilot_entitlements.scoped_pairs(_settings.order_finance_projects)
+        if _settings.unit_access_workspaces:
+            app.state.unit_access_workspaces = pilot_entitlements.workspaces(_settings.unit_access_workspaces)
+    except ValueError as error:
+        raise RuntimeError(f'pilot entitlement configuration refused: {error}') from error
+
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
         from ..services.audit_service import request_correlation
@@ -145,6 +160,15 @@ def create_app() -> FastAPI:
         marker = request_correlation.set(request.state.request_id)
         bucket_marker = request_rate_bucket.set(classify_request(request.method, request.url.path))
         fixture_workspace = getattr(request.app.state, 'unit_scope_fixture_workspace', None)
+        if fixture_workspace is None:
+            # Configured pilot workspaces serve project unit access; nothing else does.
+            parts = request.url.path.split('/')
+            if len(parts) > 3 and parts[1] == 'v1' and parts[2] == 'workspaces':
+                configured = getattr(request.app.state, 'unit_access_workspaces', frozenset())
+                try:
+                    fixture_workspace = uuid.UUID(parts[3]) if uuid.UUID(parts[3]) in configured else None
+                except ValueError:
+                    fixture_workspace = None
         unit_marker = unit_access_fixture.set(fixture_workspace)
         sales_path = '/sales-tasks' in request.url.path or '/sales-outputs' in request.url.path or '/xverum/' in request.url.path or '/conversation-turns' in request.url.path
         try:
