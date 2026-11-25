@@ -1,4 +1,4 @@
-﻿"""Offline boundaries plus PostgreSQL HTTP acceptance (never mock ACL proof)."""
+"""Offline boundaries plus PostgreSQL HTTP acceptance (never mock ACL proof)."""
 import uuid
 import pytest
 from fastapi.testclient import TestClient
@@ -213,7 +213,7 @@ def test_offline_task_input_rejects_oversized_and_nul_before_persistence():
 def test_offline_sales_readiness_requires_exact_head_and_new_relations():
     from buyeros_api.services.schema_readiness import sales_requirements
     required = sales_requirements()
-    assert required['compatible_heads'] == ['0072_turn_event_boundaries','0073_commercial_records','0074_market_plans','0075_plan_accounts','0076_accepted_deals','0077_synthetic_trials','0078_business_unit_review']
+    assert required['compatible_heads'] == ['0072_turn_event_boundaries','0073_commercial_records','0074_market_plans','0075_plan_accounts','0076_accepted_deals','0077_synthetic_trials','0079_pilot_bundles']
     assert required['required_revisions'] == ['0060_sales_tasks','0061_sales_outputs','0062_xverum_credits','0063_xverum_dispatch','0064_xverum_enrichment','0065_sales_lifecycle','0066_conversation_turns','0067_conversation_buyer','0068_conversation_turn_events','0069_turn_reconciliations','0070_turn_rate_windows','0071_conversation_retention','0072_turn_event_boundaries']
     assert set(required['required_relations']) == set(required['required_rls']) == {
         'public.sales_tasks','public.sales_task_events','public.sales_task_dependencies','public.conversation_thread_preferences',

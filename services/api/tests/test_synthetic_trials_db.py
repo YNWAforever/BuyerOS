@@ -152,4 +152,4 @@ def test_downgrade_preserves_synthetic_review_history(trials, monkeypatch):
     with psycopg.connect(dsn) as db:
         assert db.execute("SELECT has_table_privilege('buyeros_api','commercial_synthetic_trial_proposals','UPDATE'),"
                           "has_table_privilege('buyeros_worker','commercial_synthetic_trial_decisions','SELECT')").fetchone() == (False, False)
-        assert db.execute('SELECT version_num FROM alembic_version').fetchone() == ('0078_business_unit_review',)
+        assert db.execute('SELECT version_num FROM alembic_version').fetchone() == ('0079_pilot_bundles',)
