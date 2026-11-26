@@ -118,6 +118,20 @@ Both endpoints also return `200` from the stable pilot URL `https://buyer-os-pil
 
 The unit grant seed first produced one grant for a single membership, which hid the project from the other roles; issuing one grant per active membership fixed the scoped read. [Entitlement parser](<../../services/api/buyeros_api/services/pilot_entitlements.py>) · [Entitlement tests](<../../services/api/tests/test_pilot_entitlements.py>)
 
+## Hosted browser journey
+
+The pilot also passes a real browser journey at 390 px. A staging viewer signs in through the app's own email form, selects the pilot workspace, business unit and project, and reads both bundle views on `https://buyer-os-pilot.vercel.app`.
+
+| Step | Observed |
+|---|---|
+| Sign-in | The app's email and {{PASSWORD_ibpep5hb}} form signs the staging viewer in and returns to `/app` |
+| Scope | Workspace `GTM Northwind Pilot`, business unit `Northwind Exports`, project `Northwind exports` |
+| Marketing | Singapore reporting window with the source line `Fictional email provider` and an empty-period message, because the pilot has no scheduled campaign |
+| Sales & delivery | `Source · Pilot ERP and finance · Last confirmed 11/24/2026, 10:00:00 AM`, SGD 1,800.00 forecast, SGD 1,400.00 booked, SGD 700.00 invoiced, USD row retained, and `Confirmed orders awaiting fulfilment · 2 / 2` |
+| Layout | No horizontal overflow at 390 px |
+
+The run also fixed how the pilot is served: sign-in needed `BUYEROS_NEON_AUTH_ROUTE_ENABLED=1`, `BUYEROS_NEON_ENVIRONMENT`, a cookie secret and the matching public origin, and the new shell needed the sales-skills admission for the pilot workspace. The journey runs from the stable alias because the server refuses any origin other than the configured one. Traditional Chinese on the hosted pilot is still covered only by the local 390 px suites; the mobile account menu keeps the language control out of reach of the automated journey. [Journey](<tests/e2e/gtmos-pilot-hosted.spec.ts>) · [Config](<playwright.gtmos-pilot.config.ts>)
+
 ## Pilot selection
 
 Use a protected Vercel preview of the accepted candidate, backed by an isolated staging API and database. Use one staging workspace named **GTM Northwind Pilot**, with one business unit named **Northwind Exports** and redacted Northwind evidence. Begin with core workspace verification and staff baseline tasks. Keep Marketing and Connected sales separately gated until their owners approve the corresponding evidence. Use fictional connectors for the hosted rehearsal.
