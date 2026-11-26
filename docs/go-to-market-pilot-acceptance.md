@@ -120,7 +120,7 @@ The unit grant seed first produced one grant for a single membership, which hid 
 
 ## Hosted browser journey
 
-The pilot also passes a real browser journey at 390 px. A staging viewer signs in through the app's own email form, selects the pilot workspace, business unit and project, and reads both bundle views on `https://buyer-os-pilot.vercel.app`.
+The pilot also passes real browser journeys at 390 px, in both languages. A staging viewer signs in through the app's own email form, selects the pilot workspace, business unit and project, and reads both bundle views on `https://buyer-os-pilot.vercel.app`.
 
 | Step | Observed |
 |---|---|
@@ -128,9 +128,12 @@ The pilot also passes a real browser journey at 390 px. A staging viewer signs i
 | Scope | Workspace `GTM Northwind Pilot`, business unit `Northwind Exports`, project `Northwind exports` |
 | Marketing | Singapore reporting window with the source line `Fictional email provider` and an empty-period message, because the pilot has no scheduled campaign |
 | Sales & delivery | `Source · Pilot ERP and finance · Last confirmed 11/24/2026, 10:00:00 AM`, SGD 1,800.00 forecast, SGD 1,400.00 booked, SGD 700.00 invoiced, USD row retained, and `Confirmed orders awaiting fulfilment · 2 / 2` |
-| Layout | No horizontal overflow at 390 px |
+| Traditional Chinese | The same scope renders as 市場拓展總覽, with 摘要, 市場推廣 and 銷售及交付, 貨幣/預測/已接單/已開票 columns, 已確認且尚欠交付的訂單 · 2 / 2, and no horizontal overflow |
+| Layout | No horizontal overflow in either language |
 
-The run also fixed how the pilot is served: sign-in needed `BUYEROS_NEON_AUTH_ROUTE_ENABLED=1`, `BUYEROS_NEON_ENVIRONMENT`, a cookie secret and the matching public origin, and the new shell needed the sales-skills admission for the pilot workspace. The journey runs from the stable alias because the server refuses any origin other than the configured one. Traditional Chinese on the hosted pilot is still covered only by the local 390 px suites; the mobile account menu keeps the language control out of reach of the automated journey. [Journey](<tests/e2e/gtmos-pilot-hosted.spec.ts>) · [Config](<playwright.gtmos-pilot.config.ts>)
+Traditional Chinese starts from the stored locale before the session begins, because the mobile account menu keeps the language control out of reach of an automated click.
+
+The run also fixed how the pilot is served: sign-in needed `BUYEROS_NEON_AUTH_ROUTE_ENABLED=1`, `BUYEROS_NEON_ENVIRONMENT`, a cookie secret and the matching public origin, and the new shell needed the sales-skills admission for the pilot workspace. The journey runs from the stable alias because the server refuses any origin other than the configured one. [Journey](<tests/e2e/gtmos-pilot-hosted.spec.ts>) · [Config](<playwright.gtmos-pilot.config.ts>)
 
 ## Pilot selection
 
