@@ -133,7 +133,9 @@ The pilot also passes real browser journeys at 390 px, in both languages. A stag
 
 Traditional Chinese starts from the stored locale before the session begins, because the mobile account menu keeps the language control out of reach of an automated click.
 
-The run also fixed how the pilot is served: sign-in needed `BUYEROS_NEON_AUTH_ROUTE_ENABLED=1`, `BUYEROS_NEON_ENVIRONMENT`, a cookie secret and the matching public origin, and the new shell needed the sales-skills admission for the pilot workspace. The journey runs from the stable alias because the server refuses any origin other than the configured one. [Journey](<tests/e2e/gtmos-pilot-hosted.spec.ts>) · [Config](<playwright.gtmos-pilot.config.ts>)
+The run also fixed how the pilot is served: sign-in needed `BUYEROS_NEON_AUTH_ROUTE_ENABLED=1`, `BUYEROS_NEON_ENVIRONMENT`, a cookie secret and the matching public origin, and the new shell needed the sales-skills admission for the pilot workspace. The journey runs from the stable alias because the server refuses any origin other than the configured one.
+
+Vercel deployment protection stays on for the pilot: anonymous requests receive `302` to the SSO wall. Automated runs supply a 32-character automation bypass through `VERCEL_AUTOMATION_BYPASS_SECRET`, which the config sends as `x-vercel-protection-bypass` with `x-vercel-set-bypass-cookie`. The value lives only in the Vercel project settings and the operator's environment, never in the repository. Both hosted cases still pass with protection enabled. [Journey](<tests/e2e/gtmos-pilot-hosted.spec.ts>) · [Config](<playwright.gtmos-pilot.config.ts>)
 
 ## Pilot selection
 
