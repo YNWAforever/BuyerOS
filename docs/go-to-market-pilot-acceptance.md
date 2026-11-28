@@ -158,6 +158,10 @@ The available preview at `f88592a04` returns a redirect to Vercel SSO for `/app/
 
 ## Staff observation sheet
 
+Use [the baseline workbook](../../go-to-market-baseline-sheet.xlsx) for the staff session: Instructions, Observation log, Measures, Incidents and Approvals. The log has dropdowns for phase, role, task, locale, viewport, input, outcome and abandoned drafts. The Measures sheet counts eligible, completed, completion rate, median seconds, manual lookups, abandoned drafts, support cases and recovered requests per phase, and shows Met or Gap once a target is entered. The Incidents sheet turns any non-zero wrong-record write, duplicate effect, unauthorised disclosure or suppressed-recipient send into a stop signal.
+
+Run `node scripts/pilot-preflight.mjs` first with the pilot URL, automation bypass, scope and one staging identity; it prints eight checks and must show 8/8. Regenerate the workbook with `python scripts/build-baseline-sheet.py` if its columns change.
+
 Duplicate one row per attempt. Use participant aliases and record IDs that the approved workspace may retain. Attach evidence references where an observer needs to explain a decision or recovery outcome.
 
 | Phase | Participant alias and role | Task | Shell, locale, viewport, input | Uncoached outcome | Seconds | Manual lookups | Abandoned draft | Support case | Repeat requests | Result or reconciled request ID | Observed side effects |
