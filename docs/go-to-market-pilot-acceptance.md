@@ -137,6 +137,11 @@ The run also fixed how the pilot is served: sign-in needed `BUYEROS_NEON_AUTH_RO
 
 Vercel deployment protection stays on for the pilot: anonymous requests receive `302` to the SSO wall. Automated runs supply a 32-character automation bypass through `VERCEL_AUTOMATION_BYPASS_SECRET`, which the config sends as `x-vercel-protection-bypass` with `x-vercel-set-bypass-cookie`. The value lives only in the Vercel project settings and the operator's environment, never in the repository. Both hosted cases still pass with protection enabled. [Journey](<tests/e2e/gtmos-pilot-hosted.spec.ts>) · [Config](<playwright.gtmos-pilot.config.ts>)
 
+## Hosted rollback
+
+[The pilot rollback procedure](./go-to-market-pilot-rollback.md) gives the exact hosted order: pause the bundle entitlements, promote the previous deployment, then run `scripts/pilot-rollback-check.mjs`. That check requires eight passes, including `404` on both bundle endpoints, and reports a `401` as a failure because it means a bundle is still mounted. Reconcile unfinished work by original request ID with the read-only queries in the procedure, and keep the stable read routes and migration `0079_pilot_bundles` in place while the shell is rolled back.
+
+The checker was exercised against the live pilot before shipping: with the bundles still open it correctly reported `6/8` and named both endpoints, so a failed rollback cannot pass silently.
 ## Pilot selection
 
 Use a protected Vercel preview of the accepted candidate, backed by an isolated staging API and database. Use one staging workspace named **GTM Northwind Pilot**, with one business unit named **Northwind Exports** and redacted Northwind evidence. Begin with core workspace verification and staff baseline tasks. Keep Marketing and Connected sales separately gated until their owners approve the corresponding evidence. Use fictional connectors for the hosted rehearsal.
