@@ -161,6 +161,9 @@ The available preview at `f88592a04` returns a redirect to Vercel SSO for `/app/
 | 5. Verify rollback | Rollback owner and fixture operator | Restore the previous landing, pause new submissions, reconcile committed requests using their original IDs, and reopen the prior bookmark, exact preparation, pending campaign and CRM handoff. Record unresolved items and their owner. |
 | 6. Decide whether to widen | Release owner and pilot lead | Compare baseline and pilot for the same tasks. Review every safety exception and unresolved request. Record agreed targets, disposition, cohort scope and support readiness. |
 
+## Staff onboarding
+
+[The pilot quick start](./go-to-market-pilot-quick-start.md) gives staff the daily path, how to read each reporting window and currency, the common questions, and what must be reported immediately, in English and Traditional Chinese. The hosted browser suite also proves the views work from the keyboard alone: tab order moves from Summary to Marketing, Enter opens the view, and the active tab carries `aria-current`.
 ## Staff observation sheet
 
 Use [the baseline workbook](../../go-to-market-baseline-sheet.xlsx) for the staff session: Instructions, Observation log, Measures, Incidents and Approvals. The log has dropdowns for phase, role, task, locale, viewport, input, outcome and abandoned drafts. The Measures sheet counts eligible, completed, completion rate, median seconds, manual lookups, abandoned drafts, support cases and recovered requests per phase, and shows Met or Gap once a target is entered. The Incidents sheet turns any non-zero wrong-record write, duplicate effect, unauthorised disclosure or suppressed-recipient send into a stop signal.

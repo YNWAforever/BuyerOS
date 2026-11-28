@@ -54,6 +54,33 @@ test('a pilot identity signs in and reads both bundle views in English and Tradi
   await expect(sales).toContainText(/Confirmed orders awaiting fulfilment|已確認且尚欠交付的訂單/);
 });
 
+test('the overview views work from the keyboard alone',async({page})=>{
+  test.skip(!workspace || !project || !email || !pilotSecret, 'pilot identity and scope are required');
+  test.setTimeout(180_000);
+  await page.addInitScript(()=>{try{localStorage.setItem('buyeros.locale','en');}catch{}});
+
+  await signInAndScope(page);
+  await page.goto(`/app/overview?${scope}`,{waitUntil:'domcontentloaded'});
+  const tabs = page.getByRole('navigation',{name:'Overview views'});
+  const summary = tabs.getByRole('link',{name:'Summary'});
+  const marketing = tabs.getByRole('link',{name:'Marketing'});
+  await expect(summary).toHaveAttribute('aria-current','page',{timeout:90_000});
+
+  await summary.focus();
+  await expect(summary).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(marketing).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region',{name:'Marketing'})).toBeVisible({timeout:60_000});
+  await expect(marketing).toHaveAttribute('aria-current','page');
+
+  const sales = tabs.getByRole('link',{name:'Sales & delivery'});
+  await sales.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region',{name:'Sales & delivery'})).toBeVisible({timeout:60_000});
+  await expect(page).toHaveURL(/view=sales|overview/);
+});
+
 test('the same pilot scope reads the views in Traditional Chinese on a narrow screen',async({page})=>{
   test.skip(!workspace || !project || !email || !pilotSecret, 'pilot identity and scope are required');
   test.setTimeout(180_000);
