@@ -52,6 +52,24 @@ Run the steps in this order. Pausing writes before changing the landing keeps in
 2. Re-run `tests/e2e/gtmos-pilot-hosted.spec.ts` or the bilingual hosted checks before inviting staff back.
 3. Confirm with the pilot lead that no unfinished request was lost, then reopen submissions in the same announcement channel.
 
+## Rehearsal record — 28 November 2026
+
+The procedure was rehearsed end to end on the pilot without staff present. The bundle entitlements were removed, a closed build was deployed and promoted, the check ran, records were reconciled, and the pilot was restored.
+
+| Field | Value |
+|---|---|
+| Window | 28 November 2026, approximately 13:05 to 13:22 UTC |
+| Rollback owner | release lead acting as operator for the rehearsal |
+| Preflight before | `8/8` on the bundle build |
+| Entitlements removed | `BUYEROS_CAMPAIGN_PROJECTS`, `BUYEROS_ORDER_FINANCE_PROJECTS`, `BUYEROS_UNIT_ACCESS_WORKSPACES` for preview and production |
+| Closed build | `buyer-os-pilot-n1w8z4fy4`, promoted to the alias |
+| Rollback check | `8/8` — anonymous `302`, shell `200`, saved overview link `200`, fixtures `404`, campaign `404`, order finance `404`, sign-in OK, workspace read `200` |
+| Reconcile | 1 project, 1 campaign library, 1 dispatch config, 1 operations feed, 1 observation and 3 unit grants intact; 0 deliveries, 0 receipts, 0 CRM handoffs, so no unfinished request needed recovery; schema head `0079_pilot_bundles` |
+| Restore | entitlements re-added for both targets, build `buyer-os-pilot-o7u726hqu` promoted, preflight `8/8` |
+| Unfinished requests | none |
+| Release owner sign-off | pending a real release window; this rehearsal replaced staff downtime |
+
+After the rehearsal the pilot again serves the bundles with the check script reporting `8/8`, and the checker had already shown it fails (`6/8`) when a bundle stays open.
 ## Record
 
 | Field | Value |
