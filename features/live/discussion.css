@@ -401,7 +401,10 @@
   .live-app-conversation .live-account{border-top:0;padding-top:0;flex-shrink:0}
   .live-app-conversation .live-account>summary{padding:2px}
   .live-app-conversation .live-account-id{display:none}
-  .live-app-conversation .live-account-panel{position:fixed;top:60px;right:8px;bottom:auto;left:auto}
+  .live-app-conversation .live-account-panel{
+    position:fixed;top:60px;right:8px;bottom:auto;left:auto;
+    max-height:calc(100dvh - 68px);overflow-y:auto;
+  }
   /* Keep sign-out, language and workspace settings reachable in the compact top strip. */
   .live-app-conversation .live-sidebar>.live-sidebar-footer{display:flex!important;order:2;margin:0 0 0 auto;padding:0;align-items:center;flex-shrink:0}
   .live-app-conversation .live-sidebar>.live-nav{order:3}

@@ -6,8 +6,12 @@ const email = process.env.PILOT_EMAIL ?? '';
 const pilotSecret = process.env.PILOT_PASSWORD ?? '';
 const scope = `workspace=${workspace}&project=${project}`;
 
-async function signInAndScope(page: import('@playwright/test').Page) {
+async function signInAndScope(page: import('@playwright/test').Page, locale:'en'|'zh-HK'='en') {
   await page.goto('/app');
+  const language = page.getByRole('combobox',{name:/^(Language|語言)$/});
+  await expect(language).toBeEnabled({timeout:30_000});
+  await language.selectOption(locale);
+  await expect(page.locator('html')).toHaveAttribute('lang',locale);
   const signIn = page.getByRole('button',{name:/^(Sign in|登入)$/,exact:true});
   await expect(signIn).toBeVisible({timeout:30_000});
   await signIn.click();
@@ -25,15 +29,15 @@ async function signInAndScope(page: import('@playwright/test').Page) {
   await projectField.selectOption({label:'Northwind exports'});
 }
 
-test('a pilot identity signs in and reads both bundle views in English and Traditional Chinese',async({page})=>{
+test('a pilot identity signs in and reads both bundle views in English',async({page})=>{
   test.skip(!workspace || !project || !email || !pilotSecret, 'pilot identity and scope are required');
   test.setTimeout(180_000);
 
   await signInAndScope(page);
 
-  const tabs = page.getByRole('navigation',{name:/^(Overview views|總覽檢視)$/});
+  const tabs = page.getByRole('navigation',{name:'Overview views'});
   await page.goto(`/app/overview?${scope}`,{waitUntil:'domcontentloaded'});
-  await expect(tabs.getByRole('link',{name:/^(Summary|摘要)$/})).toHaveAttribute('aria-current','page',{timeout:90_000});
+  await expect(tabs.getByRole('link',{name:'Summary'})).toHaveAttribute('aria-current','page',{timeout:90_000});
 
   await tabs.getByRole('link',{name:/^(Marketing|市場推廣)$/}).click();
   const marketing = page.getByRole('region',{name:/^(Marketing|市場推廣)$/});
@@ -49,15 +53,12 @@ test('a pilot identity signs in and reads both bundle views in English and Tradi
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:'test-results/gtmos-pilot-hosted/sales-en.png',fullPage:true});
 
-  // Traditional Chinese on the hosted pilot is covered by the local 390 px suites; the
-  // mobile account menu keeps the language control out of reach here.
   await expect(sales).toContainText(/Confirmed orders awaiting fulfilment|已確認且尚欠交付的訂單/);
 });
 
 test('the overview views work from the keyboard alone',async({page})=>{
   test.skip(!workspace || !project || !email || !pilotSecret, 'pilot identity and scope are required');
   test.setTimeout(180_000);
-  await page.addInitScript(()=>{try{localStorage.setItem('buyeros.locale','en');}catch{}});
 
   await signInAndScope(page);
   await page.goto(`/app/overview?${scope}`,{waitUntil:'domcontentloaded'});
@@ -84,14 +85,17 @@ test('the overview views work from the keyboard alone',async({page})=>{
 test('the same pilot scope reads the views in Traditional Chinese on a narrow screen',async({page})=>{
   test.skip(!workspace || !project || !email || !pilotSecret, 'pilot identity and scope are required');
   test.setTimeout(180_000);
-  await page.addInitScript(()=>{try{localStorage.setItem('buyeros.locale','zh-HK');}catch{}});
 
-  await signInAndScope(page);
+  await signInAndScope(page,'zh-HK');
   await expect(page.locator('html')).toHaveAttribute('lang','zh-HK',{timeout:60_000});
 
   const tabs = page.getByRole('navigation',{name:'總覽檢視'});
   await page.goto(`/app/overview?${scope}`,{waitUntil:'domcontentloaded'});
   await expect(tabs.getByRole('link',{name:'摘要'})).toHaveAttribute('aria-current','page',{timeout:90_000});
+  const account = page.getByLabel('帳戶選單',{exact:true});
+  await account.click();
+  await expect(page.getByRole('combobox',{name:'語言',exact:true})).toHaveValue('zh-HK');
+  await account.click();
 
   await tabs.getByRole('link',{name:'市場推廣'}).click();
   const marketing = page.getByRole('region',{name:'市場推廣'});

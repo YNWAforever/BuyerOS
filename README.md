@@ -4,6 +4,14 @@ BuyerOS supports buyer requirements, evidence-backed research, buyer review and 
 contact-lookup quotes, and reviewed outreach drafts. The browser has separate **demo**
 and **live API** adapters. Fixture tests do not establish provider or production readiness.
 
+## Redesigned workspace
+
+Open the [interactive panel design](docs/go-to-market-os.html) in a browser to explore the GTM overview and [Conversation Studio](docs/go-to-market-os.html#studio) with sample records. The implemented views are on the protected pilot. Sign in, select your workspace and project, then open [GTM overview](https://buyer-os-pilot.vercel.app/app/overview) or [Conversation Studio](https://buyer-os-pilot.vercel.app/app).
+
+The [release readiness matrix](docs/go-to-market-release-readiness.md) records the pilot evidence and outstanding staff decisions. The [next development slice](docs/go-to-market-review-panel-plan.md) follows a prospect from the overview queue through a reviewed preparation.
+
+## Developer references
+
 - [Architecture, risk map and next engineering investments](ARCHITECTURE.md)
 - [Run locally, test and update contracts](docs/DEVELOPMENT.md)
 - [Build, stage, promote and roll back](docs/DEPLOYMENT.md)

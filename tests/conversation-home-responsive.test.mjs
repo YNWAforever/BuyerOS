@@ -64,8 +64,24 @@ for(const conversationHome of [false,true])test(`conversation navigation fits de
    assert.ok(pageWidth<=width,`viewport ${width}px overflows to ${pageWidth}px`);
    assert.equal(await page.getByRole('heading',{name:'Workspaces',exact:true}).count(),0,'no repeated selector panel heading');
   }
-  const account=page.locator('summary[aria-label="Account menu"]');
+  const account=page.getByLabel('Account menu',{exact:true});
   assert.equal(await account.count(),1,'one account control in the sidebar');
+  if(conversationHome){
+   for(const viewport of [{width:390,height:844},{width:568,height:240}]){
+    await page.setViewportSize(viewport);
+    await account.focus();
+    await page.keyboard.press('Enter');
+    const language=page.getByRole('combobox',{name:'Language',exact:true});
+    await page.keyboard.press('Tab');
+    assert.ok(await language.evaluate(node=>node===document.activeElement));
+    await language.selectOption('zh-HK');
+    await page.getByText('Access details',{exact:true}).click();
+    await page.getByRole('button',{name:'Sign out',exact:true}).click({timeout:3000});
+    await page.getByText('Access details',{exact:true}).click();
+    await account.click();
+   }
+   await page.setViewportSize({width:1440,height:1000});
+  }
   await account.click();
   const accountPanel=page.locator('.live-account-panel');
   assert.equal(await accountPanel.getByRole('button',{name:'Sign out',exact:true}).isVisible(),true);
