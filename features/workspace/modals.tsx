@@ -122,7 +122,7 @@ export function DemoActionDialog({
         </div>)}
         <div className="usage-row"><span>{t('Maximum cost')}</span><b>{money(eligible.length * (store.contactUnitPrice ?? .3))}</b></div>
         <div className="usage-row"><span>{t('Unreserved contact budget')}</span><b>{money(remainingBudget)}</b></div>
-        {quote ? <p className="muted">{t('Quote')}{quote.id.slice(0, 8)} {t('\u00b7 expires')}{new Date(quote.expiresAt).toLocaleTimeString()} \u00b7 {money(quote.cost)} {t('reserved')}</p>
+        {quote ? <p className="muted">{t('Quote')} {quote.id.slice(0, 8)} {t('\u00b7 expires')} {new Date(quote.expiresAt).toLocaleTimeString()} {' \u00b7 '} {money(quote.cost)} {t('reserved')}</p>
           : <p className="error">{t(eligible.length ? 'Contact budget is insufficient. Review the limit in Settings.' : 'No eligible buyers. Review the blocked reasons above.')}</p>}
         <Button disabled={!quote || quoteExpired} onClick={onConfirmQuote}>{t('Confirm sample lookup')}</Button>
         <Button variant="outline" onClick={onClose}>{t('Cancel')}</Button>
