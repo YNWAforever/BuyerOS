@@ -962,7 +962,8 @@ test('an unavailable workspace thread fails explicitly instead of showing anothe
 
 test('contextual Studio prefills an editable prospect draft and keeps its retry linked',async()=>{
  const base=standardApi({skills:[{id:'sales-followup',languages:['en','zh-HK']}]});
- const start=`/app/discussions/new/prospect/${buyerId}/7`;
+ const reviewQuery=`return_buyer=${buyerId}&return_position=22&return_review=awaiting_review`;
+ const start=`/app/discussions/new/prospect/${buyerId}/7?workspace=${workspace}&project=${project}&${reviewQuery}`;
  const edited='Ask DeltaGrid which week works for the trial.';
   const secondDocument='a3000000-0000-4000-8000-000000000002';
   const secondFact='a4000000-0000-4000-8000-000000000002';
@@ -1052,8 +1053,16 @@ test('contextual Studio prefills an editable prospect draft and keeps its retry 
     assert.equal(payloads[0].body.text,edited);
     assert.equal(payloads[0].body.skill_id,'sales-followup');
     assert.equal(await page.locator('#fixture-path').textContent(),`/app/discussions/s/${buyerThreadId}`);
+    await page.getByRole('button',{name:'Back to review queue',exact:true}).waitFor();
+    const scopePanel=await openContext(page);
+    const scopeRows=scopePanel.locator('.conversation-context-scope > div');
+    assert.equal(await scopeRows.count(),2,'the panel names the plan and the record');
+    await scopeRows.nth(0).getByRole('button',{name:'All market plans',exact:true}).waitFor();
+    assert.match(await scopeRows.nth(1).innerText(),/Prospect record/);
+    assert.match(await scopeRows.nth(1).getByRole('button').innerText(),/DeltaGrid/);
+    assert.equal(await scopeRows.nth(1).getByRole('button').isEnabled(),true);
     await page.getByRole('button',{name:'Open outreach preparations',exact:true}).click();
-    await waitForDestination(page,`/app/outreach?buyer=${buyerId}&discussion=${buyerThreadId}&discussion_version=1&workspace=${workspace}&project=${project}`);
+    await waitForDestination(page,`/app/outreach?buyer=${buyerId}&discussion=${buyerThreadId}&discussion_version=1&${reviewQuery}&workspace=${workspace}&project=${project}`);
     assert.deepEqual(errors,[]);
  }finally{await harness.close();}
 });
@@ -1073,6 +1082,10 @@ test('contextual Studio blocks a stale revision and a different project prospect
    await page.reload();
    await page.getByText('The prospect record is unavailable.',{exact:true}).waitFor();
    assert.equal(await page.getByText('DeltaGrid',{exact:true}).count(),0);
+   const panel=await openContext(page);
+   assert.equal(await panel.getByText('Prospect record',{exact:true}).count(),0);
+   await panel.getByRole('button',{name:'All market plans',exact:true}).click();
+   await waitForDestination(page,`/app/market-plans?workspace=${workspace}&project=${project}`);
    assert.equal(posts.length,0);
  }finally{await harness.close();}
 });
@@ -2228,6 +2241,9 @@ test('conversation studio reflows at the 200% zoom viewport and keeps zh-HK',asy
   await zhPanel.waitFor();
   const zhPanelMetrics=await zhPanel.evaluate(node=>({scroll:node.scrollWidth,client:node.clientWidth}));
   assert.ok(zhPanelMetrics.scroll<=zhPanelMetrics.client,'the zh-HK context panel does not overflow sideways');
+  const zhScope=zhPanel.locator('.conversation-context-scope');
+  await zhScope.getByRole('button',{name:'所有市場計劃',exact:true}).waitFor();
+  assert.equal(await zhScope.getByRole('button').first().isEnabled(),true,'the plan stays reachable in zh-HK');
   await page.getByRole('button',{name:'關閉內容面板',exact:true}).click();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth)<=640,true);
   await page.screenshot({path:shots+'/a11y-zoom-640-zh.png',fullPage:true});

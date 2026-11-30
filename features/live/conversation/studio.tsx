@@ -10,6 +10,7 @@ import {scopedThreadApi,threadNotice,threadNotices,type ServerThread} from '@/se
 import {chatThread,scopedTurns,turnNotice,turnNotices} from '@/services/live/conversation-turn';
 import {askBuyerOS,replyNotices} from '@/services/live/conversation-reply';
 import {citationPath} from '@/services/live/discussion-citations';
+import {reviewOrigin,reviewReturnPath} from '../review-location';
 import {preparationPath} from '@/services/live/lead-preparations';
 import {salesTasks} from '@/services/live/sales-tasks';
 import {DriveConnections} from '../conversation-connections';
@@ -53,6 +54,7 @@ export type ConversationStudioProps={
   /** True when the route explicitly asks for a new discussion. */
   fresh:boolean;
   prospect?:ProspectDiscussion;
+  search?:string;
   /** Device-only notes sit beside the thread list, never under the transcript. */
   threadListFooter?:ReactNode;
   /** Sales admission gate from the scoped capability probe. Older callers default on. */
@@ -159,7 +161,7 @@ function useDebounced<T>(value:T,delay:number):T{
  * parts, and a composer whose text survives navigation and reload. Turn responses are
  * rendered once; reloads rebuild the same transcript from persisted parts.
  */
-export function ConversationStudio({client,session,t,locale,navigate,canViewOffer,threadId,fresh,prospect,threadListFooter,salesAdmissionEnabled=true}:ConversationStudioProps){
+export function ConversationStudio({client,session,t,locale,navigate,canViewOffer,threadId,fresh,prospect,search='',threadListFooter,salesAdmissionEnabled=true}:ConversationStudioProps){
   const identity=session.identity(),scope=session.current();
   const api=useMemo(()=>scopedThreadApi(client,session,identity),[client,session,identity]);
   const turnsApi=useMemo(()=>scopedTurns(client,session,true),[client,session]);
@@ -178,6 +180,7 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
   const prospectReady=prospectRead?.kind==='ready'?prospectRead:null;
   const offerSources=useProspectOfferSources(client,session,canViewOffer&&!!prospectReady,`${prospect?.id??''}:${prospect?.revision??''}`);
   const [loaded,setLoaded]=useState<LoadedThread|null>(null);
+  const origin=salesAdmissionEnabled?reviewOrigin(new URLSearchParams(search),session.current(),prospect?.id??loaded?.chat.buyerId):undefined;
   const [threadState,setThreadState]=useState<ThreadState>('new');
   const [threadNoticeText,setThreadNoticeText]=useState('');
   const [turns,setTurns]=useState<ConversationTurn[]>([]);
@@ -606,7 +609,8 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
       }
       stashPendingStream(session,response.thread.id,response.turn.id);
       carryCreatedThreadDraft(response.thread.id,attempt.text);
-      navigate(`/app/discussions/s/${response.thread.id}`);
+      const query=origin?`?${new URLSearchParams(origin)}`:'';
+      navigate(`/app/discussions/s/${response.thread.id}${query}`);
       return true;
     }
     if(response.thread.id!==expectedThreadId||!routeCurrent(expectedThreadId)){
@@ -1000,6 +1004,9 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
     projectName={projectName} companyName={prospectReady?.name??companyLabel} chips={home?[]:prospect?scopedChips:chips} editChips={!!prospect} initialText={prefill?.prompt??null} initialSkill={prefill?.skillId??null} commands={commands} capability={capability} capabilityNotice={capabilityNotice} onRetryCapability={()=>void probeCapability()}
     sendBlocked={offerSources.needsReview} sendFailed={sendFailed||unresolved!==null} notice={prospectNotice||sendNotice||urlNotice} attachment={attachmentView} onSend={send}
     onRetry={unresolved?()=>{void resolveUnresolvedAttempt(unresolved);}:undefined}/>;
+  // The route knows the exact revision; a saved thread only knows its buyer.
+  const scopeRecord=prospect&&prospectReady?{id:prospect.id,revision:prospect.revision,name:prospectReady.name}:
+    loaded?.chat.buyerId?{id:loaded.chat.buyerId,revision:undefined,name:companyLabel??t('Prospect record')}:null;
   return <div className="conversation-studio" data-mobile-view={mobileView} data-panel={panelOpen?'open':'closed'} aria-label={home?t('Home'):t('Discussion')} tabIndex={-1}>
     <button type="button" className="conversation-drawer-backdrop" aria-label={t('Close discussions')} tabIndex={mobileView==='threads'?0:-1} onClick={()=>closeMobileView('threads')}/>
     <ConversationThreadList t={t} locale={locale} items={visibleThreadRows(list.items,archived)} total={list.total} currentId={loaded?.chat.id??null} fresh={fresh}
@@ -1048,11 +1055,12 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
           </section>}
           {prospectReady&&canViewOffer&&<ProspectOfferPicker value={offerSources} disabled={sending||unresolved!==null}
             locale={locale} t={t} navigate={navigate}/>}
+          {origin&&<button type="button" onClick={()=>navigate(reviewReturnPath(session.current(),origin))}>{t('Back to review queue')}</button>}
           {prospect&&prospectRead?.kind==='changed'&&<button type="button" onClick={()=>navigate(`/app/discover?buyer=${prospect.id}`)}>{t('Open prospect record')}</button>}
           {prospectRead?.kind==='unavailable'&&<button type="button" onClick={()=>setReload(value=>value+1)}>{t('Retry')}</button>}
           {salesAdmissionEnabled&&loaded?.chat.buyerId&&<div className="conversation-prospect-source">
             <button type="button" onClick={()=>navigate(preparationPath(loaded.chat.buyerId!,{
-              discussion:loaded.chat.id,discussion_version:String(loaded.chat.version),
+              discussion:loaded.chat.id,discussion_version:String(loaded.chat.version),...origin,
             }))}>{t('Open outreach preparations')}</button>
           </div>}
           {threadNoticeText&&threadState==='ready'&&<p className="conversation-inline-notice" role="status">{t(threadNoticeText)}</p>}
@@ -1077,6 +1085,10 @@ export function ConversationStudio({client,session,t,locale,navigate,canViewOffe
     </div>
     {!home&&panelOpen&&<div className="conversation-panel-slot" id="conversation-context-panel">
       <ConversationPanel t={t} locale={locale} tab={tab} tabs={panelTabs} onTab={setActiveTab} results={panel.results} runs={loaded?.chat.runs??[]}
+        scope={{projectName,onOpenPlans:()=>navigate('/app/market-plans'),
+          ...(scopeRecord?{record:{label:scopeRecord.revision===undefined?scopeRecord.name:
+            `${scopeRecord.name} · ${t('Revision')} ${scopeRecord.revision}`,
+            onOpen:()=>navigate(`/app/discover?buyer=${scopeRecord.id}`)}}:{})}}
         citations={panel.citations} selectedSources={panel.selectedSources} proposals={panel.proposals} entries={entries} access={loaded?.chat.access??'viewer'}
         threadId={loaded?.chat.id??null} threadVersion={loaded?.chat.version??0} contextRevision={contextRevision} canEdit={!!loaded&&loaded.chat.access!=='viewer'} canViewOffer={canViewOffer}
         client={client} session={session} navigate={navigate} onToggleSource={(source,selected)=>void toggleSource(source,selected)} sourcesBusy={sourcesBusy}

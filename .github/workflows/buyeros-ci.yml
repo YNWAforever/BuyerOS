@@ -1095,6 +1095,59 @@ jobs:
             test-results/cloudflare-continuity-*-fixture.png
           if-no-files-found: error
 
+  gtmos-r1-review-panel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BUYEROS_STRICT_INTEGRATION: '1'
+      BUYEROS_E2E_FRONTEND: vercel-built
+      NEXT_PUBLIC_CONVERSATION_HOME: 'true'
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE: artifacts/gtmos-r1/results.xml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv==0.11.27
+      - run: pnpm install --frozen-lockfile
+      - run: uv sync --frozen
+        working-directory: services/api
+      - run: uv sync --frozen
+        working-directory: services/worker
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node scripts/run-vercel.mjs build
+      - name: Check every R1 case against the emitted build and disposable PostgreSQL
+        shell: bash
+        run: |
+          mkdir -p artifacts/gtmos-r1
+          git rev-parse HEAD > artifacts/gtmos-r1/commit.txt
+          suite=(pnpm exec playwright test --config playwright.gtmos-r1.config.ts --workers=1)
+          discovery=artifacts/gtmos-r1/discovery.json
+          "${suite[@]}" --list --reporter=json > "$discovery"
+          inventory=(--playwright-discovery "$discovery" --expected-count 11)
+          for spec in entry handoff navigation profile reports review-queue run-scope search; do
+            inventory+=(--expected-file "gtmos-r1-$spec.spec.ts")
+          done
+          python scripts/check-required-tests.py "${inventory[@]}" --discovery-only
+          "${suite[@]}" --reporter=line,junit
+          python scripts/check-required-tests.py "${inventory[@]}" --junit "$PLAYWRIGHT_JUNIT_OUTPUT_FILE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gtmos-r1-review-panel-${{ github.sha }}
+          path: |
+            artifacts/gtmos-r1/commit.txt
+            artifacts/gtmos-r1/discovery.json
+            artifacts/gtmos-r1/results.xml
+          if-no-files-found: error
+
   browser-continuity:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

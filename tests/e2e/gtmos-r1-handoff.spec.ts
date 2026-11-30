@@ -22,7 +22,7 @@ async function readData(request:APIRequestContext,path:string,headers=operator){
 test('an operator, reviewer and viewer reopen one exact prospect preparation',async({page,browser,request,baseURL},testInfo)=>{
   // Real role sign-ins, three independent browser sessions and a held save response.
   test.setTimeout(120_000);
-  await resetLead(request);
+  await resetLead(request,{reviewNamesakes:true});
   let secondProject=defaultSecondProject;
   if(testInfo.config.metadata.rolloutRollback){
     // CRM uses the other unit. Keep the preparation's scope-change check within the unassigned directory.
@@ -34,17 +34,33 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
     secondProject=(await comparison.json()).data.id;
   }
   const reviewContext=await browser.newContext({baseURL});
-  const viewContext=await browser.newContext({baseURL,viewport:{width:390,height:844}});
+  const viewContext=await browser.newContext({baseURL,viewport:{width:390,height:844},hasTouch:true});
   try{
     const reviewPage=await reviewContext.newPage();
     const viewerPage=await viewContext.newPage();
-    await signInLead(page,`/app/discover?buyer=${leadBuyer}`,'access');
-    const dossier=page.getByRole('dialog',{name:'Buyer details: Fixture Rice Buyer 01'});
+    await signInLead(page,'/app/overview','access');
+    const reviewCard='[data-work-queue-kind="awaiting_review"]';
+    await expect(page.locator(`${reviewCard} output`)).toHaveText('24');
+    await page.locator(`${reviewCard} button`).press('Enter');
+    const queue=page.getByRole('region',{name:'Awaiting review',exact:true});
+    await queue.getByRole('button',{name:'Next page'}).press('Enter');
+    const row=queue.getByRole('button',{name:'Fixture Rice Buyer 24 buyer1.example.test',exact:true});
+    await expect(queue.getByRole('button',{name:/Fixture Rice Buyer 24 buyer/})).toHaveCount(2);
+    await row.press('Enter');
+    const dossier=page.getByRole('dialog',{name:'Buyer details: Fixture Rice Buyer 24'});
+    await expect(dossier.getByText('Domain: buyer1.example.test',{exact:true})).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`offset=12.*buyer=${leadBuyer}`));
+    await page.goBack();
+    await expect(row).toBeFocused();
+    await row.press('Enter');
+    await expect(dossier).toBeVisible();
+    await page.reload();
+    await expect(dossier.getByRole('heading',{name:'Fixture Rice Buyer 24'})).toBeFocused();
     await dossier.getByRole('button',{name:'Discuss in Studio',exact:true}).click();
     await expect(page).toHaveURL(new RegExp(`/app/discussions/new/prospect/${leadBuyer}/2`));
     await page.getByRole('button',{name:'Prepare a follow-up',exact:true}).click();
     const composer=page.getByRole('textbox',{name:'Message BuyerOS'});
-    await expect(composer).toHaveValue(/Fixture Rice Buyer 01/);
+    await expect(composer).toHaveValue(/Fixture Rice Buyer 24/);
     await composer.fill('Prepare a follow-up about trial quantities and timing.');
     const picker=page.locator('.conversation-prospect-offer');
     await picker.locator('summary').click();
@@ -105,7 +121,11 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
     expect(record).toMatchObject({id:resourceId,buyer_id:leadBuyer,project_id:leadProject,revision_number:1,
       content:{subject:title,body,origin_discussion:{discussion_id:created.thread.id,discussion_version:created.thread.version}}});
     expect(record.blockers).toEqual([]);
-    const reviewPath=`/app/outreach?buyer=${leadBuyer}&preparation=${resourceId}`;
+    const currentLink=new URL(exact!,page.url());
+    expect(currentLink.searchParams.get('return_buyer')).toBe(leadBuyer);
+    expect(currentLink.searchParams.get('return_position')).toBe('22');
+    currentLink.searchParams.delete('revision');
+    const reviewPath=currentLink.pathname+currentLink.search;
     await panel.getByRole('button',{name:'Draft a preparation from this discussion',exact:true}).click();
     await panel.getByRole('textbox',{name:'Preparation subject',exact:true}).fill('Alternative purchasing follow-up');
     await panel.getByRole('textbox',{name:'Preparation body',exact:true}).fill('Could we discuss an alternative quantity?');
@@ -155,6 +175,8 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
     await requestReview.click();
     await expect(panel.getByText('Preparation state: review_requested',{exact:true})).toBeVisible();
 
+    await panel.getByRole('link',{name:'Back to review queue'}).click();
+    await expect(dossier.getByText('Domain: buyer1.example.test',{exact:true})).toBeVisible();
     const privateThread=await request.get(`${apiBase}/conversation-threads/${created.thread.id}`,{headers:viewer});
     expect(privateThread.status()).toBe(404);
     const unsharedPreparation=await readData(request,`/lead-preparations/${resourceId}`,viewer);
@@ -167,8 +189,11 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
       expect(grant.ok(),await grant.text()).toBe(true);
       version=(await grant.json()).data.version;
     }
-    await signInLead(reviewPage,reviewPath,'reviewer');
+    await signInLead(reviewPage,exact!,'reviewer');
     const reviewPanel=panelFor(reviewPage);
+    await expect(reviewPanel.getByRole('heading',{name:'Preparation revision 1',exact:true})).toBeVisible();
+    await expect(reviewPanel.getByText(body,{exact:true})).toBeVisible();
+    await reviewPanel.getByRole('link',{name:'Open current preparation',exact:true}).click();
     await expect(reviewPanel.getByRole('textbox',{name:'Preparation body',exact:true})).toHaveValue(body);
     await expect(reviewPanel.getByRole('button',{name:'Save preparation revision',exact:true})).toHaveCount(0);
     await reviewPanel.getByRole('textbox',{name:'Content review reason',exact:true}).fill('Checked the two approved sources and exact content.');
@@ -178,6 +203,9 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
     const reviewed=await readData(request,`/lead-preparations/${resourceId}`,reviewer);
     expect(reviewed).toMatchObject({state:'reviewed',revision_id:record.revision_id});
 
+    await reviewPanel.getByRole('link',{name:'Back to review queue'}).click();
+    await expect(reviewPage.getByRole('dialog').getByText('Domain: buyer1.example.test',{exact:true})).toBeVisible();
+    await expect(reviewPage.locator(`${reviewCard} output`)).toHaveText('24');
     await signInLead(viewerPage,reviewPath,'viewer');
     const viewerPanel=panelFor(viewerPage);
     await expect(viewerPanel.getByRole('textbox',{name:'Preparation body',exact:true})).toHaveValue(body);
@@ -217,6 +245,12 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
     const translated=viewerPage.getByRole('region',{name:'聯絡準備稿',exact:true});
     await expect(translated.getByRole('heading',{name:'準備版本 1',exact:true})).toBeVisible();
     await expect(translated.getByText(body,{exact:true})).toBeVisible();
+    await translated.getByRole('link',{name:'返回待審核佇列',exact:true}).tap();
+    const mobileDossier=viewerPage.locator('dialog.review-dossier:modal');
+    await expect(mobileDossier).toContainText('buyer1.example.test');
+    await expect(mobileDossier.getByRole('textbox')).toHaveCount(0);
+    expect(await mobileDossier.evaluate(el=>el.getBoundingClientRect().width)).toBe(390);
+    await viewerPage.goto(exact!);
     await translated.getByRole('link',{name:'開啟原始對話',exact:true}).click();
     await expect(viewerPage.locator('.conversation-transcript')).toContainText('Prepare a follow-up about trial quantities and timing.');
     await expect(viewerPage.getByRole('textbox',{name:'向 BuyerOS 傳送訊息'})).toBeDisabled();

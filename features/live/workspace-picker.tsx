@@ -23,6 +23,7 @@ import {CampaignReplies} from './campaign-replies';
 import {LiveOperations} from './operations';
 import {OrderFinance} from './order-finance';
 import {LiveWorkQueue} from './overview';
+import {OverviewReviewQueue} from './overview-review';
 import {OverviewReports} from './overview-reports';
 import {LiveResults,LiveUsage} from './results';
 import {LiveRunProgress} from './run-progress';
@@ -49,7 +50,7 @@ import {cachedWorkspaces, clearScopeCache, rememberProjects, rememberWorkspaces}
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
 const clearedProjectRecords={profile:null,buyer:null,account:null,opportunity:null,plan:null,handoff:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
   discussion:null,discussion_version:null,preparation:null,revision:null,campaign:null,campaign_revision:null,message:null,reply:null,finance_record:null,finance_revision:null,finance_start:null,finance_end:null,view:null,report_start:null,report_end:null,document:null,export:null,list_id:null,run_id:null,
-  owner_membership_id:null,evidence_retrieved_after:null,review:null,research_profile:null,contact_job:null,buyer_import:null,buyer_import_project:null,lead_owner:null};
+  owner_membership_id:null,evidence_retrieved_after:null,review:null,offset:null,position:null,return_buyer:null,return_position:null,research_profile:null,contact_job:null,buyer_import:null,buyer_import_project:null,lead_owner:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
 function updateUrl(router: ReturnType<typeof useRouter>, changes: Record<string, string | null>) {
   const url = new URL(window.location.href);
@@ -409,7 +410,7 @@ export function LiveWorkspace() {
     {authorized && projectKnown && capabilityBlocked && shell==='checking' && <section className="panel" role="status" aria-live="polite"><p>{salesCapabilityText(locale,'checking')}</p></section>}
     {authorized && capabilityBlocked && shell==='unavailable' && <section className="panel" role="alert"><h2>{salesCapabilityText(locale,'unavailable')}</h2><p>{t(capability.reason)}</p><button disabled={capability.refreshing} onClick={()=>capability.retry()}>{salesCapabilityText(locale,'retry')}</button></section>}
     {localeError && <section className="panel" role="alert">{localizeError(localeError)}</section>}
-    {authorized && projectKnown && discussion && <LiveConversation enabled={conversationHome} salesAdmissionEnabled={shell==='conversation'} session={session} client={client} pathname={pathname} locale={locale} t={t} navigate={navigate} canViewOffer={canEdit&&projectActive} canViewResults={true}/>}
+    {authorized && projectKnown && discussion && <LiveConversation search={searchParams.toString()} enabled={conversationHome} salesAdmissionEnabled={shell==='conversation'} session={session} client={client} pathname={pathname} locale={locale} t={t} navigate={navigate} canViewOffer={canEdit&&projectActive} canViewResults={true}/>}
      {authorized&&projectKnown&&documentsForPath(pathname)&&
        <OfferDocumentDetailRoute {...{locale,t}} enabled={conversationHome&&pathname==='/app/documents'} canEdit={canEdit&&projectActive}>
          <SalesDocuments admissionEnabled={conversationHome} key={snapshot.identity+pathname} {...{session,client,t,navigate,pathname,locale}}/>
@@ -420,7 +421,9 @@ export function LiveWorkspace() {
       marketing={pathname==='/app/overview'&&projects.kind==='ready'&&projects.items.some(row=>row.id===project&&row.emailCampaigns===true)}
       sales={pathname==='/app/overview'&&projects.kind==='ready'&&projects.items.some(row=>row.id===project&&row.orderFinance===true)}
       requested={searchParams.get('view')} start={searchParams.get('report_start')} end={searchParams.get('report_end')}>
-      <LiveWorkQueue key={`queue-${workspace}-${project}`} t={t} onNavigate={navigate}/>
+      {shell==='conversation'?<OverviewReviewQueue locale={locale} canEdit={canBuyerEdit&&projectActive} canQuote={canEdit&&projectActive}
+        canReview={canApprove&&projectActive} ownMembershipId={workspaces.kind==='ready'?workspaces.items.find(item=>item.id===workspace)?.membershipId??null:null}
+        t={t} onNavigate={navigate}/>:<LiveWorkQueue key={`queue-${workspace}-${project}`} t={t} onNavigate={navigate}/>}
       <PilotBudgetPanel key={`pilot-summary-${snapshot.identity}`} locale={locale} isAdmin={canArchive} summary/>
       <LeadProgressPanel key={`lead-overview-${snapshot.identity}`} mode="overview" locale={locale} onNavigate={navigate}/>
       <LiveProfilePanel key={`${workspace}-${project}`} canApprove={canApprove&&projectActive} t={t}/>
@@ -456,7 +459,7 @@ export function LiveWorkspace() {
        setupProfile={setupProfile} onReviewProfile={id=>navigate(`/app/overview?${new URLSearchParams({profile:id,review:'1'})}`)} t={t} onOpenBuyers={id=>navigate(`/app/discover?${new URLSearchParams({run_id:id})}`)}/>}
     {authorized && projectKnown && pathname === '/app/outreach' && (()=>{
        const approval=readDraftApproval(searchParams.get('approval'));
-       const preparations=<LeadPreparationsPanel key={`preparations-${workspace}-${project}`} locale={locale} canEdit={canEdit&&projectActive} canReview={canApprove&&projectActive}/>;
+       const preparations=<LeadPreparationsPanel reviewQueue={shell==='conversation'} key={`preparations-${workspace}-${project}`} locale={locale} canEdit={canEdit&&projectActive} canReview={canApprove&&projectActive}/>;
        const drafts=<LiveDraftEditor key={`drafts-${workspace}-${project}`} locale={locale} canGenerate={canEdit&&projectActive}
          canReviewSender={canApprove&&projectActive} canRequestReview={canBuyerEdit&&projectActive} canApprove={canApprove&&projectActive} canExport={canBuyerEdit&&projectActive}/>;
        const campaigns=projects.kind==='ready'&&projects.items.find(item=>item.id===project)?.emailCampaigns

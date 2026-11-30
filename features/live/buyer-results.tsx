@@ -5,8 +5,7 @@ import {LeadLink} from './lead-workflow/link';
 import {useWorkspaceSession,useSessionSnapshot} from '@/features/providers/workspace-session';
 import {LiveCancelled,LiveError,describeLiveError} from '@/services/live/client';
 import {ActionIntent} from '@/services/live/action-intent';
-import {createBuyerSnapshot,loadBuyerPage,readProjectBuyer,readBuyerQuery,writeBuyerQuery,buyerOperationContext,type BuyerFit,type BuyerReview,type BuyerQuery,type BuyerSnapshot} from '@/services/live/buyers';
-import {createOperationClient} from '@/services/live/operations';
+import {createBuyerSnapshot,loadBuyerPage,readProjectBuyer,readBuyerQuery,writeBuyerQuery,submitBuyerReview,type BuyerFit,type BuyerReview,type BuyerQuery,type BuyerSnapshot} from '@/services/live/buyers';
 import type {components} from '@/services/generated/buyeros-api';
 import {explicitSelection,snapshotSelection,type ReviewSelection} from '@/services/live/buyer-selection';
 import {toBuyers,type LiveBuyer,type LiveBuyerPage} from '@/services/live/mapping';
@@ -166,11 +165,7 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
     if(busy||!workspace||!project)return;
     setBusy(true);setError('');
     try{
-      const ctx=buyerOperationContext(session),payload={selection:choice,status,reason:reason.trim()};
-      const result=await reviewIntent.current.run(JSON.stringify({identity:ctx.identity,payload}),key=>
-        createOperationClient(client).requestOperation('reviewBuyers',{
-          path:{workspace_id:workspace,project_id:project},header:{'Idempotency-Key':key},body:payload,
-        },ctx));
+      const result=await submitBuyerReview(client,session,reviewIntent.current,choice,status,reason);
       if(isAsyncJob(result)){onJob(result.id);setReviewResult(null);}
       else{setReviewResult(result);if(result.updated){setReason('');setSelected({});setAllFiltered(false);setExcluded([]);setReload(value=>value+1);}}
     }catch(cause){if(!(cause instanceof LiveCancelled))setError(describeLiveError(cause));}
@@ -180,11 +175,7 @@ export function LiveBuyerResults({canReview=false,canEdit=false,canQuote=false,c
     if(!canReview||busy||!workspace||!project||nextReason.trim().length<3)return false;
     setBusy(true);setError('');
     try{
-      const ctx=buyerOperationContext(session),payload={selection:explicitSelection([{id:buyerId,version:buyerVersion}]),status:nextStatus,reason:nextReason.trim()};
-      const result=await reviewIntent.current.run(JSON.stringify({identity:ctx.identity,payload}),key=>
-        createOperationClient(client).requestOperation('reviewBuyers',{
-          path:{workspace_id:workspace,project_id:project},header:{'Idempotency-Key':key},body:payload,
-        },ctx));
+      const result=await submitBuyerReview(client,session,reviewIntent.current,explicitSelection([{id:buyerId,version:buyerVersion}]),nextStatus,nextReason);
       if(isAsyncJob(result)){onJob(result.id);return false;}
       setReviewResult(result);
       if(result.updated!==1)return false;

@@ -95,6 +95,11 @@
 .conversation-studio{display:grid;grid-template-columns:236px minmax(0,1fr);gap:16px;align-items:start;min-width:0;position:relative}
 .conversation-studio[data-panel="open"]{grid-template-columns:236px minmax(0,1fr) 300px}
 .conversation-studio>.conversation-panel-slot{min-width:0}
+.conversation-context-scope{display:grid;gap:6px;padding:12px 12px 0;min-width:0}
+.conversation-context-scope>div{display:grid;gap:1px;min-width:0}
+.conversation-context-scope small{font-size:11px;color:#606b7d}
+.conversation-context-scope button{text-align:start;padding:0;border:0;background:none;font:inherit;font-weight:600;color:inherit;overflow-wrap:anywhere;cursor:pointer}
+.conversation-context-scope button:hover{text-decoration:underline}
 .conversation-drawer-backdrop{display:none!important}
 .conversation-icon-button{min-height:36px!important;padding:6px!important;border-color:var(--buyeros-border)!important;background:var(--buyeros-surface)!important}
 .conversation-mobile-only{display:none!important}

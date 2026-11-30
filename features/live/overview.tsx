@@ -62,7 +62,8 @@ export function LiveOverview({t=(value:string)=>value}:{t?:(value:string)=>strin
 
 
 /** Navigation cards use exactly the same server filters as Results and Operations. */
-export function LiveWorkQueue({t,onNavigate,variant='panel'}:{t:(value:string)=>string;onNavigate:(path:string)=>void;variant?:'panel'|'summary'}){
+export function LiveWorkQueue({t,onNavigate,openKinds,onOpen,variant='panel'}:{t:(value:string)=>string;onNavigate:(path:string)=>void;
+  openKinds?:ReadonlySet<WorkQueueItem['kind']>;onOpen?:(kind:WorkQueueItem['kind'])=>void;variant?:'panel'|'summary'}){
   const {client,session}=useWorkspaceSession(),snapshot=useSessionSnapshot(),scope=snapshot.scope;
   const [result,setResult]=useState<{identity:string;reload:number;value?:WorkQueue;error?:string}>(),[reload,setReload]=useState(0);
   const current=result?.identity===snapshot.identity&&result.reload===reload?result:undefined;
@@ -94,7 +95,10 @@ export function LiveWorkQueue({t,onNavigate,variant='panel'}:{t:(value:string)=>
       const item=current?.value?.items.find(row=>row.kind===kind);
       return <div className="activity live-queue-card" key={kind} data-work-queue-kind={kind}><div><b>{t(label)}</b><p><output aria-label={t('Count')}>{item?.count??'—'}</output></p>
       {item&&<p>{Object.entries(item.filters).map(([filter,value])=>`${t(filter)}: ${t(value)}`).join(' · ')}</p>}</div>
-      <button type="button" disabled={!item||!scope.workspace||!scope.project} onClick={()=>{if(item&&scope.workspace&&scope.project)onNavigate(workQueueLink(item,{workspaceId:scope.workspace,projectId:scope.project}));}}>{t('Open')}</button></div>;
+      <button type="button" disabled={!item||!scope.workspace||!scope.project} onClick={()=>{
+        if(item&&scope.workspace&&scope.project&&onOpen&&openKinds?.has(kind))onOpen(kind);
+        else if(item&&scope.workspace&&scope.project)onNavigate(workQueueLink(item,{workspaceId:scope.workspace,projectId:scope.project}));
+      }}>{t('Open')}</button></div>;
     })}</div>
     {current?.error&&<p role="alert">{current.error}</p>}
     <button type="button" disabled={!scope.workspace||!scope.project} onClick={()=>setReload(value=>value+1)}>{t('Refresh work queue')}</button>

@@ -125,12 +125,13 @@ const client=createLiveClient();window.fixtureSession=session;
 const initial=new URL(location.href);const enabled=initial.searchParams.get('flag')!=='off';
 function App(){
  const snapshot=useSyncExternalStore(session.subscribe,session.getSnapshot,session.getSnapshot);
- const [path,setPath]=useState(initial.searchParams.get('route')||'/app'),[locale,setLocale]=useState(initial.searchParams.get('locale')==='zh-HK'?'zh-HK':'en'),[offerAccess,setOfferAccess]=useState(true);
+ const initialRoute=new URL(initial.searchParams.get('route')||'/app',location.origin);
+ const [path,setPath]=useState(initialRoute.pathname),[search,setSearch]=useState(initialRoute.search),[locale,setLocale]=useState(initial.searchParams.get('locale')==='zh-HK'?'zh-HK':'en'),[offerAccess,setOfferAccess]=useState(true);
  const t=value=>locale==='zh-HK'?(liveZh[value]||value):value;
  const navigate=path=>{void session.transition(async()=>{
   const target=new URL(path,location.origin);target.searchParams.set('workspace',session.current().workspace);target.searchParams.set('project',session.current().project);
-  window.lastDestination=target.pathname+target.search;setPath(target.pathname);
-  const url=new URL(location.href);url.searchParams.set('route',target.pathname);history.replaceState(null,'',url);
+  window.lastDestination=target.pathname+target.search;setPath(target.pathname);setSearch(target.search);
+  const url=new URL(location.href);url.searchParams.set('route',window.lastDestination);history.replaceState(null,'',url);
  });};
  const shell=initial.searchParams.get('shell')==='1';
  const frame=conversation=><LiveFrame t={t} pathname={path} conversationHome={enabled}
@@ -143,7 +144,7 @@ function App(){
      onRetryAccess={()=>{}} onSignOut={()=>{}}/>}
    header={<LiveTopbar t={t} pathname={path} projectName="Fixture project" conversationHome={enabled} hidePageTitle={path==='/app'||path.startsWith('/app/discussions')}/>}
    hideHeading={path==='/app'||path.startsWith('/app/discussions')}>{conversation}</LiveFrame>;
- const conversation=<><LiveConversation enabled={enabled} session={session} client={client} pathname={path} locale={locale} t={t} navigate={navigate} canViewOffer={offerAccess} canViewResults={true}/></>;
+ const conversation=<><LiveConversation search={search} enabled={enabled} session={session} client={client} pathname={path} locale={locale} t={t} navigate={navigate} canViewOffer={offerAccess} canViewResults={true}/></>;
  if(shell&&enabled)return <>{frame(conversation)}</>;
  return <><label>Fixture project<select aria-label="Fixture project" value={snapshot.scope.project||''} onChange={e=>session.next({project:e.target.value})}><option value="${project}">A</option><option value="project-b">B</option></select></label>
  <button onClick={()=>{session.setToken(undefined);session.next({actor:'actor-b',workspace:'${workspace}',project:'${project}'});session.setToken('browser-second-actor');}}>Second actor</button>

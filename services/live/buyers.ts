@@ -4,6 +4,18 @@ import type {LiveClient} from './client';
 import type {SessionScope} from './session';
 import {toBuyerPage, type LiveBuyerPage} from './mapping';
 
+import type {ActionIntent} from './action-intent';
+import type {ReviewSelection} from './buyer-selection';
+
+export type ReviewResult=components['schemas']['BulkResult']|components['schemas']['AsyncJob'];
+export function submitBuyerReview(client:LiveClient,session:SessionScope,intent:ActionIntent<ReviewResult>,
+  selection:ReviewSelection,status:'accepted'|'rejected'|'needs_information',reason:string){
+  const ctx=buyerOperationContext(session),payload={selection,status,reason:reason.trim()};
+  return intent.run(JSON.stringify({identity:ctx.identity,payload}),key=>createOperationClient(client).requestOperation('reviewBuyers',{
+    path:{workspace_id:ctx.workspace,project_id:ctx.project!},header:{'Idempotency-Key':key},body:payload,
+  },ctx));
+}
+
 type BuyerFilters=components['schemas']['BuyerFilters'];
 export type BuyerSort = 'name_asc'|'best_fit';
 export type BuyerFit = NonNullable<BuyerFilters['fit']>[number];

@@ -3,6 +3,9 @@ import {destinationLabelsZh} from '../workspace/destination-labels';
 /** Live-only system copy; factual source/user text is never translated automatically. */
 export const liveZh: Record<string,string> = {
   ...destinationLabelsZh,
+  'Open full Results':'開啟完整結果','Buyer pages':'買家分頁','No buyers awaiting review.':'沒有待審核的買家。',
+  'No buyers in this queue.':'此佇列沒有買家。',
+  'Back to review queue':'返回待審核佇列',
   'Workspace destinations':'工作區導覽',
   'Project tools':'專案工具',
   'Search project':'搜尋專案',
@@ -671,7 +674,7 @@ export const liveZh: Record<string,string> = {
   'Opportunity owner':'商機負責人','Choose an owner':'選擇負責人','More owners':'更多負責人',
   'Next commitment':'下一項承諾','Save opportunity':'儲存商機',
   'Discovery':'初步了解','Qualified':'已確認資格','Proposal submitted':'已提交提案','Negotiation':'洽商','Won':'已成交','Lost':'未成交',
-  'All market plans':'所有市場計劃','Market plan':'市場計劃','New market plan':'新增市場計劃','Edit market plan':'編輯市場計劃',
+  'All market plans':'所有市場計劃','Market plan':'市場計劃','Prospect record':'潛在客戶記錄','New market plan':'新增市場計劃','Edit market plan':'編輯市場計劃',
   'Open market plan':'開啟市場計劃','No market plans yet.':'尚無市場計劃。','Loading market plans…':'載入市場計劃中…',
   'This market plan is unavailable in the selected project.':'此市場計劃在所選專案中無法使用。',
   'Approve a profile for a project market to create a plan.':'請先批准涵蓋專案市場的輪廓，再建立計劃。',

@@ -614,8 +614,8 @@ def main() -> None:
                 result=apply_lead_fixture_scenario(owner_dsn, scenario)
                 return result or {"fixture_only": True}
             @app.post("/fixture/lead-reset", include_in_schema=False)
-            def reset_lead_fixture():
-                reset_lead_workflow_fixture(owner_dsn)
+            def reset_lead_fixture(review_namesakes: bool = False):
+                reset_lead_workflow_fixture(owner_dsn, review_namesakes=review_namesakes)
                 return {"fixture_only": True, "project_id": LEAD_PROJECT}
 
             @app.post("/fixture/lead-revoke-admin", include_in_schema=False)

@@ -168,7 +168,7 @@ The available preview at `f88592a04` returns a redirect to Vercel SSO for `/app/
 
 Use [the baseline workbook](../../go-to-market-baseline-sheet.xlsx) for the staff session: Instructions, Observation log, Measures, Incidents and Approvals. The log has dropdowns for phase, role, task, locale, viewport, input, outcome and abandoned drafts. The Measures sheet counts eligible, completed, completion rate, median seconds, manual lookups, abandoned drafts, support cases and recovered requests per phase, and shows Met or Gap once a target is entered. The Incidents sheet turns any non-zero wrong-record write, duplicate effect, unauthorised disclosure or suppressed-recipient send into a stop signal.
 
-Run `node scripts/pilot-preflight.mjs` first with the pilot URL, automation bypass, scope and one staging identity; it prints eight checks and must show 8/8. Regenerate the workbook with `python scripts/build-baseline-sheet.py` if its columns change.
+Run `node scripts/pilot-preflight.mjs` first with the pilot URL, automation bypass, scope and one staging identity; it prints eight checks and must show 8/8. Regenerate the workbook with `python scripts/build-baseline-sheet.py` if its columns change; it now carries ten tasks, including the two extra lists, and the queue instruction row.
 
 Duplicate one row per attempt. Use participant aliases and record IDs that the approved workspace may retain. Attach evidence references where an observer needs to explain a decision or recovery outcome.
 
@@ -176,7 +176,7 @@ Duplicate one row per attempt. Use participant aliases and record IDs that the a
 |---|---|---|---|---|---:|---:|---|---|---:|---|---|
 | Baseline or pilot |  |  |  | Complete, incomplete or ineligible |  |  | Yes or no |  |  |  |  |
 
-Core tasks are opening the prior bookmark and scoped queue, selecting the Northwind prospect and two exact sources, saving the reviewed preparation, and reopening the output and origin in a second authorized session. Optional tasks are reviewing campaign exclusions and assigning a reply, matching a same-name CRM company and reconciling an acknowledged handoff, and explaining the partial shipment and credit from source documents. Record ineligible tasks separately from incomplete attempts. Record an attempted recovery once per original request ID.
+Core tasks are opening the prior bookmark and scoped queue, selecting the Northwind prospect and two exact sources, saving the reviewed preparation, and reopening the output and origin in a second authorized session. The two extra lists add clearing an unassigned prospect from its queue and identifying the unknown-fit record that needs assessment; record which list each attempt used in Notes. Optional tasks are reviewing campaign exclusions and assigning a reply, matching a same-name CRM company and reconciling an acknowledged handoff, and explaining the partial shipment and credit from source documents. Record ineligible tasks separately from incomplete attempts. Record an attempted recovery once per original request ID.
 
 | Measure | Baseline | Pilot | Agreed target |
 |---|---|---|---|
@@ -186,6 +186,32 @@ Core tasks are opening the prior bookmark and scoped queue, selecting the Northw
 | Abandoned drafts and support cases | Counts and eligible attempts | Counts and eligible attempts | Pending baseline |
 | Resolved recovery | Original requests reconciled / requests requiring recovery | Original requests reconciled / requests requiring recovery | Pending baseline |
 | Wrong-record writes, duplicate effects, unauthorized disclosures, sends to suppressed recipients | Count each incident type and record the exposed attempts | Count each incident type and record the exposed attempts | Zero observed for each incident type in the release checks |
+
+## Review panel acceptance run
+
+The Overview panel and its three lists are verified without a database by `node --test tests/gtmos-queue-browser.test.mjs`. Their server-side acceptance runs on any host where Docker is reachable **by child processes**, because the local API fixture starts and removes its own disposable `postgres:16` container.
+
+To reproduce the CI run from the repository root on Linux with Node 24, pnpm and uv installed:
+
+```sh
+pnpm install --frozen-lockfile
+uv sync --frozen --project services/api
+uv sync --frozen --project services/worker
+pnpm exec playwright install --with-deps chromium
+export NEXT_PUBLIC_CONVERSATION_HOME=true BUYEROS_STRICT_INTEGRATION=1 BUYEROS_E2E_FRONTEND=vercel-built
+node scripts/run-vercel.mjs build
+pnpm run test:gtmos-r1
+```
+
+Do not set `BUYEROS_TEST_DATABASE_URL`: the fixture refuses an externally supplied database unless it carries its own verified target receipt, and a rejected fixture would make the run look like a product failure. The config supplies the rest of the environment, including the R1 seeding and the reviewer/operator/viewer fixtures.
+
+The R1 suite has eleven cases in eight files. The [R1 CI job](../.github/workflows/buyeros-ci.yml) installs the locked API and worker environments, builds with the redesigned shell enabled, and runs all eleven serially on Ubuntu. Its `gtmos-r1-review-panel-<sha>` artifact contains the checkout commit, discovery inventory and JUnit results. Acceptance requires eleven passing cases with the same identities as discovery.
+
+The [handoff cases](../tests/e2e/gtmos-r1-handoff.spec.ts) check the namesakes on page two, position 22, the pinned preparation revision across three signed-in roles and the count after preparation review. The [queue cases](../tests/e2e/gtmos-r1-review-queue.spec.ts) compare the ordered buyer IDs and total with Results, then check snapshot recovery, cancellation with an unsaved note, focus after review and a project switch during a pending read. A clean workbench fixture has 24 unassigned prospects and 22 with unknown fit. The assignment case reads the starting count and uses the version returned by the assignment to restore the buyer.
+
+The persisted-fit case starts in a separate project with two unassessed buyers. While the operator is in Studio, the [worker fit graph fixture](../services/worker/tests/fixtures/review_queue_fit.py) evaluates stored fictional evidence and reads back the committed verdict, buyer ID and evidence ID. Returning to Overview must lower **Unknown fit** from two to one and focus the adjacent buyer. Full Results must show that same buyer as its only row.
+
+On 2026-12-01, the Ubuntu WSL run passed all eleven discovered cases across eight files against disposable PostgreSQL, with zero failures, errors or skips. The first run identified an assignment test that read the loading indicator before the count arrived. The full rerun passed after the test waited for a numeric count. The [local evidence bundle](../artifacts/gtmos-r1/local-r1-2e0abf7922b8.zip) contains the source fingerprint for the worktree based on `9cde8b251`, runtime versions, Playwright inventory and matching JUnit results. The GitHub CI run for the release candidate and the protected staff comparison remain open.
 
 ## Approvals to record
 

@@ -33,7 +33,7 @@ def _guard(dsn):
         assert db.execute("SELECT name FROM workspaces WHERE id=%s", (WORKSPACE,)).fetchone() == ("E2E fixture workspace",)
 
 
-def reset_lead_workflow_fixture(dsn):
+def reset_lead_workflow_fixture(dsn, *, review_namesakes=False):
     _guard(dsn)
     with psycopg.connect(dsn) as db:
         # A canceled browser can leave an apply request finishing on the server.
@@ -74,6 +74,10 @@ def reset_lead_workflow_fixture(dsn):
         db.execute("UPDATE project_buyers SET owner_user_id=NULL,version=1 "
                    "WHERE workspace_id=%s AND project_id=%s AND id=ANY(%s::uuid[])",
                    (WORKSPACE,PROJECT,BUYERS))
+        # Only the queue rehearsal moves its source-backed buyer beside its namesake on page two.
+        display_name = 'Fixture Rice Buyer 24' if review_namesakes else 'Fixture Rice Buyer 01'
+        db.execute("UPDATE companies SET display_name=%s, legal_name=%s WHERE workspace_id=%s AND id=%s",
+                   (display_name, display_name, WORKSPACE, COMPANIES[0]))
         db.execute("DELETE FROM api_rate_windows WHERE workspace_id=%s", (WORKSPACE,))
         db.execute("UPDATE workspace_preferences SET locale='en' WHERE workspace_id=%s", (WORKSPACE,))
     documents = seed_prospect_handoff_sources(dsn) if os.environ.get('BUYEROS_E2E_GTMOS_R1') == '1' else (DOCUMENT,)

@@ -15,6 +15,7 @@ import {LeadEvidencePanel} from './lead-workflow/evidence-panel';
 import {LeadCasePanel} from './lead-workflow/case-panel';
 import {OutcomeFields,type OutcomeEditor} from './manual-outcome';
 import {useRouter} from 'next/navigation';
+import {reviewOriginQuery,type ReviewKind} from './review-location';
 
 const tabs=['Overview','Evidence','Contacts','Activity'] as const;
 type Tab=typeof tabs[number];
@@ -27,11 +28,11 @@ function permittedUrl(value:string|null):string|null{
   if(!value)return null;
   try{const url=new URL(value);return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&!/\s/.test(value)?url.href:null;}catch{return null;}
 }
-export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMembershipId,contextualStudio=false,outcomeEditor,onReviewAndNext,onChanged,onClose,onPrevious,onNext}:{
+export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMembershipId,contextualStudio=false,reviewPosition,reviewKind,outcomeEditor,onReviewAndNext,onChanged,onClose,onPrevious,onNext}:{
   buyer:LiveBuyer;locale:'en'|'zh-HK';canEdit:boolean;canQuote:boolean;canReview:boolean;ownMembershipId:string|null;
   onReviewAndNext:(version:number,status:'accepted'|'rejected'|'needs_information',reason:string)=>Promise<boolean>;
   onChanged:(buyer:LiveBuyer)=>void;onClose:()=>void;
-  onPrevious?:()=>void;onNext?:()=>void;contextualStudio?:boolean;outcomeEditor?:OutcomeEditor;
+  onPrevious?:()=>void;onNext?:()=>void;contextualStudio?:boolean;reviewPosition?:number;reviewKind?:ReviewKind;outcomeEditor?:OutcomeEditor;
 }) {
   const {session,client}=useWorkspaceSession();
   const router=useRouter();
@@ -75,12 +76,29 @@ export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMemb
     const current=sourceFormState.buyerId===buyer.id?sourceFormState.form:newSourceCheckForm();
     setSourceFormState({buyerId:buyer.id,form:{...current,...patch}});setSourceCheckError('');setSourceCheckSaved(false);
   };
+  const inReviewQueue=reviewPosition!==undefined;
   useLayoutEffect(()=>{
-    const modal=drawer.current;
-    modal?.showModal();titleRef.current?.focus();
-    const previous=document.body.style.overflow;document.body.style.overflow='hidden';
-    return()=>{modal?.close();document.body.style.overflow=previous;};
-  },[]);
+    const dialog=drawer.current!;
+    const compact=window.matchMedia('(max-width: 767px)');
+    const previous=document.body.style.overflow;
+    function display(){
+      dialog.close();
+      if(inReviewQueue&&!compact.matches){dialog.show();document.body.style.overflow=previous;}
+      else{dialog.showModal();document.body.style.overflow='hidden';}
+      titleRef.current?.focus();
+    }
+    display();compact.addEventListener('change',display);
+    return()=>{compact.removeEventListener('change',display);dialog.close();document.body.style.overflow=previous;};
+  },[inReviewQueue]);
+  const dirtyNote=Boolean(canEdit&&full&&note!==(full.note??''));
+  const discardNotePrompt=t('Discard this unsaved buyer note?');
+  useLayoutEffect(()=>{
+    if(!inReviewQueue||!(dirtyNote||saving||sourceNavigationBlocked||outcomeBusy))return;
+    const unload=(event:BeforeUnloadEvent)=>event.preventDefault();
+    window.addEventListener('beforeunload',unload);
+    const unregister=session.registerTransitionGuard(async()=>!saving&&!sourceNavigationBlockedRef.current&&!outcomeBusy&&window.confirm(discardNotePrompt));
+    return()=>{unregister();window.removeEventListener('beforeunload',unload);};
+  },[session,inReviewQueue,dirtyNote,saving,sourceNavigationBlocked,outcomeBusy,discardNotePrompt]);
   useEffect(()=>{
     const own=new AbortController(),identity=session.identity();
     void readProjectBuyer(client,session,buyer.id,own.signal).then(row=>{
@@ -204,20 +222,23 @@ export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMemb
       const applied=await onReviewAndNext(full.version,reviewStatus,reviewReason.trim());
       if(!applied){setSaveError('Review was blocked or conflicted. Refresh the buyer and inspect the assessment.');return;}
       setReviewReason('');
-      if(onNext)onNext();else onClose();
-    }finally{setSaving(false);}
+      if(!inReviewQueue){if(onNext)onNext();else onClose();}
+    }catch(cause){if(!(cause instanceof LiveCancelled))setSaveError(describeLiveError(cause));}
+    finally{setSaving(false);}
   }
   const data=full??buyer;
   function openProspectStudio(){
-    if(!mayLeaveBuyer())return;
+    if(!inReviewQueue&&!mayLeaveBuyer())return;
     const {workspace,project}=session.current();
     if(!workspace||!project)return;
     const path=prospectDiscussionPath({id:data.id,revision:data.version});
     const identity=session.identity();
     void session.transition(async()=>{
       if(!session.isCurrent(identity))return;
-      onClose();
-      router.push(`${path}?${new URLSearchParams({workspace,project})}`);
+      const params=new URLSearchParams({workspace,project});
+      if(reviewPosition!==undefined)for(const [key,value] of Object.entries(reviewOriginQuery(reviewKind??'awaiting_review',data.id,reviewPosition)))params.set(key,value);
+      else onClose();
+      router.push(`${path}?${params}`);
     });
   }
   const sourceFormValid=!!sourceForm.checkedOn&&!!sourceForm.grade&&!!sourceForm.rationale.trim()&&sourceForm.references.length>=1&&sourceForm.references.length<=10&&sourceForm.references.every(reference=>!!reference.title.trim()&&reference.title.trim().length<=300&&isPublicSourceUrl(reference.url.trim())&&reference.url.trim().length<=2048);
@@ -226,7 +247,7 @@ export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMemb
     restoreOutcomeFocus.current=true;
     setOutcomeSaved(saved);setOutcomeOpen(false);
   }
-  return <dialog ref={drawer} className="panel live-buyer-drawer" aria-label={t('Buyer details: {buyer}').replace('{buyer}',buyer.name)}
+  return <dialog ref={drawer} className={`panel live-buyer-drawer${inReviewQueue?' review-dossier':''}`} aria-label={t('Buyer details: {buyer}').replace('{buyer}',buyer.name)}
     onCancel={event=>{if(event.target===event.currentTarget){event.preventDefault();closeDetails();}}}
     onClick={event=>{
       if(event.target!==event.currentTarget)return;
@@ -255,14 +276,14 @@ export function LiveBuyerDetail({buyer,locale,canEdit,canQuote,canReview,ownMemb
     {error?<><p role="alert">{t(error)}</p><button type="button" onClick={()=>{setError('');setBuyerAttempt(value=>value+1);}}>{t('Retry buyer details')}</button></>:
       !full?<p role="status">{t('Loading buyer dossier...')}</p>:<>
       {tab==='Overview'&&<><p>{t('Company')}: {data.name}</p><p>{t('Domain')}: {data.domain??t('Unknown')}</p><p>{t('Fit')}: {t(data.fitVerdict??'Not assessed')}{data.fitFreshness==='stale'&&` · ${t('stale evidence')}`}</p>
-        {data.fitRationale&&<p>{t('Assessment')}: {data.fitRationale}</p>}{canEdit&&data.reviewStatus==='accepted'&&data.fitVerdict==='match'&&data.fitFreshness==='current'&&<button type="button" disabled={navigationBlocked} onClick={()=>{const scope=session.current();if(scope.workspace&&scope.project&&mayLeaveBuyer()){onClose();router.push(`/app/outreach?${new URLSearchParams({workspace:scope.workspace,project:scope.project,buyer:data.id})}`);}}}>{t('Prepare grounded draft')}</button>}<p>{t('Human review')}: {t(data.reviewStatus??'Not reviewed')}</p>
+        {data.fitRationale&&<p>{t('Assessment')}: {data.fitRationale}</p>}{canEdit&&data.reviewStatus==='accepted'&&data.fitVerdict==='match'&&data.fitFreshness==='current'&&<button type="button" disabled={navigationBlocked} onClick={()=>{const scope=session.current();if(scope.workspace&&scope.project&&mayLeaveBuyer()){if(!inReviewQueue)onClose();router.push(`/app/outreach?${new URLSearchParams({workspace:scope.workspace,project:scope.project,buyer:data.id})}`);}}}>{t('Prepare grounded draft')}</button>}<p>{t('Human review')}: {t(data.reviewStatus??'Not reviewed')}</p>
         <p>{t('Owner membership')}: {data.ownerMembershipId??t('Unassigned')}</p><p>{t('Evidence records')}: {data.evidenceCount}</p>
         {contextualStudio?<button type="button" disabled={navigationBlocked} onClick={openProspectStudio}>{t('Discuss in Studio')}</button>:<DiscussCompanyButton client={client} session={session} t={t} locale={locale} buyerId={data.id} buyerName={data.name} beforeStart={mayLeaveBuyer} onStart={onClose}
           navigate={path=>{const scope=session.current();const url=new URL(path,location.origin);if(scope.workspace)url.searchParams.set('workspace',scope.workspace);if(scope.project)url.searchParams.set('project',scope.project);router.push(url.pathname+url.search);}}/>}
         <button type="button" disabled={navigationBlocked} onClick={()=>{
           const scope=session.current();
           if(scope.workspace&&scope.project&&mayLeaveBuyer()){
-            onClose();router.push(`/app/accounts?${new URLSearchParams({workspace:scope.workspace,project:scope.project,buyer:data.id})}`);
+            if(!inReviewQueue)onClose();router.push(`/app/accounts?${new URLSearchParams({workspace:scope.workspace,project:scope.project,buyer:data.id})}`);
           }
         }}>{t('Commercial account')}</button>
         <BuyerImportSourcePanel key={`${session.identity()}:${buyer.id}`} buyerId={buyer.id} t={t}/>

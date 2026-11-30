@@ -8,7 +8,7 @@ and **live API** adapters. Fixture tests do not establish provider or production
 
 Open the [interactive panel design](docs/go-to-market-os.html) in a browser to explore the GTM overview and [Conversation Studio](docs/go-to-market-os.html#studio) with sample records. The implemented views are on the protected pilot. Sign in, select your workspace and project, then open [GTM overview](https://buyer-os-pilot.vercel.app/app/overview) or [Conversation Studio](https://buyer-os-pilot.vercel.app/app).
 
-The [release readiness matrix](docs/go-to-market-release-readiness.md) records the pilot evidence and outstanding staff decisions. The [next development slice](docs/go-to-market-review-panel-plan.md) follows a prospect from the overview queue through a reviewed preparation.
+On the local `codex/go-to-market-os-r1` branch, open **GTM overview → Awaiting review → Open** in a project with the conversation shell enabled. The new panel carries the selected buyer from the queue through Studio and preparation review. See the [panel verification and next development slice](docs/go-to-market-review-panel-plan.md) and the [protected pilot readiness matrix](docs/go-to-market-release-readiness.md).
 
 ## Developer references
 

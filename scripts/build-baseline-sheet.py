@@ -19,6 +19,8 @@ TASKS = [
     'Select the Northwind prospect and two exact sources',
     'Save the reviewed preparation',
     'Reopen preparation and origin in a second authorized session',
+    'Clear an unassigned prospect from the queue',
+    'Identify the unknown-fit record that needs assessment',
     'Review campaign exclusions and assign a reply',
     'Match the same-name CRM company',
     'Reconcile an acknowledged CRM handoff',
@@ -57,6 +59,7 @@ instructions_rows = [
     ('Privacy', 'Use participant aliases and record IDs only. Never paste personal data, message bodies or credentials.'),
     ('Eligibility', 'Record a task the participant could not attempt as Ineligible and leave Seconds empty. Ineligible attempts never count against completion.'),
     ('Recovery', 'Record one row per recovery attempt and reference the original request ID in the row it recovered.'),
+    ('Queues', 'The Awaiting review, Unassigned prospects and Unknown fit cards each open their own list. Record which list the attempt used in Notes, and the row or record ID for an assignment or assessment.'),
     ('Independence', 'Do not coach. If someone needs help, record it in Notes and count the manual lookup.'),
     ('', ''),
     ('Targets', ''),
@@ -78,10 +81,15 @@ for row in instructions.iter_rows(min_row=2):
 
 log = book.create_sheet('Observation log')
 style_headers(log, dict(HEADERS))
+# Excel limits inline validation lists to 255 characters. Keep the task labels
+# on the log sheet so the dropdown can use a range in every supported Excel version.
+for index, task in enumerate(TASKS, start=2):
+    log.cell(row=index, column=19, value=task)
+log.column_dimensions['S'].hidden = True
 lists = {
     'B': '"Baseline,Pilot"',
     'D': '"Operator,Reviewer,Viewer"',
-    'E': '"' + ','.join(TASKS) + '"',
+    'E': f'$S$2:$S${len(TASKS) + 1}',
     'F': '"en,zh-HK"',
     'G': '"Desktop,Mobile"',
     'H': '"Keyboard,Mouse,Touch"',

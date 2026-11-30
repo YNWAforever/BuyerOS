@@ -1,6 +1,7 @@
 'use client';
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {useSearchParams} from 'next/navigation';
+import {reviewOrigin,reviewReturnPath} from '../review-location';
 import {LeadLink} from './link';
 import {PreparationCompanyPicker} from './company-picker';
 import {DraftDirtyDialog,type DirtyDecision} from '../draft-dirty-guard';
@@ -18,11 +19,12 @@ import {useLeadOperation,LeadRecovery} from './operation';
 import {leadText,safeLeadUrl,leadTime,type LeadLocale} from './copy';
 
 const actions=['preparation.create','preparation.revise','preparation.review','preparation.archive','preparation.request_review'] as const;
-export function LeadPreparationsPanel({locale,canEdit,canReview}:{locale:LeadLocale;canEdit:boolean;canReview:boolean}){
+export function LeadPreparationsPanel({locale,canEdit,canReview,reviewQueue=false}:{locale:LeadLocale;canEdit:boolean;canReview:boolean;reviewQueue?:boolean}){
   const {session}=useWorkspaceSession(),snapshot=useSessionSnapshot();
   const locationSearch=useSearchParams().toString();
   const [link,setLink]=useState<ReturnType<typeof readPreparationLink>|null>(null);
   const buyer=link?.buyer??'';
+  const origin=reviewQueue?reviewOrigin(new URLSearchParams(locationSearch),snapshot.scope,buyer):undefined;
   const t=(value:string)=>leadText(locale,value);
   useEffect(()=>{
     const frame=requestAnimationFrame(()=>setLink(readPreparationLink(window.location.search)));
@@ -30,13 +32,15 @@ export function LeadPreparationsPanel({locale,canEdit,canReview}:{locale:LeadLoc
   },[snapshot.identity,locationSearch]);
   function chooseBuyer(id:string){void session.transition(async()=>{
     const url=new URL(window.location.href);
-    for(const key of ['buyer','discussion','discussion_version','preparation','revision'])url.searchParams.delete(key);
+    for(const key of ['buyer','discussion','discussion_version','preparation','revision','return_buyer','return_position'])url.searchParams.delete(key);
     if(id)url.searchParams.set('buyer',id);
     setLink(readPreparationLink(url.search));
     window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);
   });}
   return <section id="outreach-preparations" className="panel" aria-label={t('Lead preparations')}>
-    <h2>{t('Lead preparations')}</h2><p>{t('Sending: disabled')}</p>
+    <h2>{t('Lead preparations')}</h2>
+    {origin&&<LeadLink href={reviewReturnPath(snapshot.scope,origin)}>{preparationText(locale,'Back to review queue')}</LeadLink>}
+    <p>{t('Sending: disabled')}</p>
     <p>{t('Unsubmitted preparation edits are not retained after session expiry. Save your preparation before your session ends.')}</p>
     <p>{t('Content review is separate from formal sending approval.')}</p>
     <PreparationCompanyPicker buyerId={buyer} onSelect={chooseBuyer} locale={locale}/>
@@ -300,23 +304,26 @@ function PreparationEditor({buyerId,locale,canEdit,canReview,origin,discussionId
 }
 
 function preparationText(locale:LeadLocale,value:string){return locale==='zh-HK'?(liveZh[value]??leadText(locale,value)):value;}
-function DiscussionOriginLink({origin,locale}:{origin:LeadPreparationOrigin;locale:LeadLocale}){
+function DiscussionOriginLink({origin,locale,buyerId}:{origin:LeadPreparationOrigin;locale:LeadLocale;buyerId:string}){
   const {session}=useWorkspaceSession();
   const {workspace,project}=session.current();
+  const review=reviewOrigin(useSearchParams(),{workspace,project},buyerId);
   if(!workspace||!project)return null;
-  const scope=new URLSearchParams({workspace,project});
+  const scope=new URLSearchParams({workspace,project,...review});
   return <p><LeadLink href={`/app/discussions/s/${origin.discussion_id}?${scope}`}>{preparationText(locale,'Open originating discussion')}</LeadLink>
     {' '}{preparationText(locale,'Discussion revision')} {origin.discussion_version}</p>;
 }
 function PreparationLinks({preparation,locale}:{preparation:LeadPreparation;locale:LeadLocale}){
   const origin=preparation.content?.origin_discussion;
-  return <>{origin&&<DiscussionOriginLink origin={origin} locale={locale}/>}
-    <LeadLink href={preparationPath(preparation.buyer_id,{workspace:preparation.workspace_id,project:preparation.project_id,
+  const review=reviewOrigin(useSearchParams(),{workspace:preparation.workspace_id,project:preparation.project_id},preparation.buyer_id);
+  return <>{origin&&<DiscussionOriginLink buyerId={preparation.buyer_id} origin={origin} locale={locale}/>}
+    <LeadLink href={preparationPath(preparation.buyer_id,{...review,workspace:preparation.workspace_id,project:preparation.project_id,
       preparation:preparation.id,revision:preparation.revision_id})}>
       {preparationText(locale,'Open this preparation revision')}</LeadLink></>;
 }
 function PinnedPreparation({buyerId,preparationId,revisionId,locale}:{buyerId:string;preparationId:string;revisionId:string;locale:LeadLocale}){
   const {client,session}=useWorkspaceSession();
+  const review=reviewOrigin(useSearchParams(),session.current(),buyerId);
   const [result,setResult]=useState<LeadPreparationRevision|null>();
   const t=(value:string)=>preparationText(locale,value);
   useEffect(()=>{
@@ -335,8 +342,8 @@ function PinnedPreparation({buyerId,preparationId,revisionId,locale}:{buyerId:st
     <h3>{t('Preparation revision')} {result.revision_number}</h3>
     {result.content?<><h4>{result.content.subject}</h4><p style={{whiteSpace:'pre-wrap'}}>{result.content.body}</p></>:
       <p role="alert">{t('Source evidence is unavailable or expired.')}</p>}
-    {result.content?.origin_discussion&&<DiscussionOriginLink origin={result.content.origin_discussion} locale={locale}/>}
-    <LeadLink href={preparationPath(buyerId,{workspace:session.current().workspace??undefined,
+    {result.content?.origin_discussion&&<DiscussionOriginLink buyerId={buyerId} origin={result.content.origin_discussion} locale={locale}/>}
+    <LeadLink href={preparationPath(buyerId,{...review,workspace:session.current().workspace??undefined,
       project:session.current().project??undefined,preparation:preparationId})}>{t('Open current preparation')}</LeadLink>
   </article>;
 }

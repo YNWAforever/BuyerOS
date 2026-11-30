@@ -17,9 +17,12 @@ import type {TranscriptEntry} from './parts';
 import {nextTabIndex,tabSequenceIndex} from './a11y';
 
 export type PanelTab='results'|'sources'|'decisions'|'metrics';
+/** The record the discussion is working on, kept visible above the tabs. */
+export type PanelScope={projectName:string|null;onOpenPlans:()=>void;record?:{label:string;onOpen:()=>void}};
 type Props={
   t:(value:string)=>string;
   locale:'en'|'zh-HK';
+  scope?:PanelScope;
   tab:PanelTab;
   tabs:PanelTab[];
   onTab:(tab:PanelTab)=>void;
@@ -228,7 +231,7 @@ function MetricsTab({t,locale,client,session}:{
 
 /** Right contextual panel. It only renders when the discussion has content for it. */
 export function ConversationPanel(props:Props){
-  const {t,tab,tabs,onTab,results,runs,citations,selectedSources,proposals,entries,access,threadId,contextRevision,canEdit,onDecide,deciding,decisionFor,turnStatusFor,drive,onClose}=props;
+  const {t,tab,tabs,onTab,results,runs,citations,selectedSources,proposals,entries,access,threadId,contextRevision,canEdit,onDecide,deciding,decisionFor,turnStatusFor,drive,onClose,scope}=props;
   const activeIndex=Math.max(0,tabs.indexOf(tab));
   function onTabKeyDown(event:KeyboardEvent<HTMLDivElement>){
     const next=nextTabIndex(event.key,activeIndex,tabs.length);
@@ -240,6 +243,10 @@ export function ConversationPanel(props:Props){
     event.currentTarget.querySelector<HTMLButtonElement>(`#conversation-tab-${nextTab}`)?.focus();
   }
   return <aside className="conversation-panel" aria-label={t('Discussion context')}>
+    {scope&&<div className="conversation-context-scope">
+      <div>{scope.projectName&&<small>{scope.projectName}</small>}<button type="button" onClick={scope.onOpenPlans}>{t('All market plans')}</button></div>
+      {scope.record&&<div><small>{t('Prospect record')}</small><button type="button" onClick={scope.record.onOpen}>{scope.record.label}</button></div>}
+    </div>}
     <div className="conversation-panel-head">
       <div role="tablist" aria-label={t('Discussion context')} aria-orientation="horizontal" className="conversation-panel-tabs" onKeyDown={onTabKeyDown}>
         {tabs.map((item,index)=><button key={item} type="button" role="tab" id={`conversation-tab-${item}`} aria-selected={tab===item} aria-controls={`conversation-panel-${item}`} tabIndex={tabSequenceIndex(activeIndex,index)} onClick={()=>onTab(item)}><PanelLabel tab={item} t={t}/></button>)}
