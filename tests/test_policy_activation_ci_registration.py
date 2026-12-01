@@ -73,7 +73,8 @@ class PolicyActivationCiRegistration(unittest.TestCase):
         self.assertIn("--expected-count 46", native)
         self.assertIn("--run-suite native-browser", native)
         self.assertIn("guided-sales-isolated", self.jobs)
-        self.assertEqual(len(self.jobs), 14)
+        self.assertIn("gtmos-r1-review-panel", self.jobs)
+        self.assertEqual(len(self.jobs), 15)
 
     def test_api_gate_has_no_application_database_url_fallback(self):
         block = self.step("api", "Create verified controlled policy test target")

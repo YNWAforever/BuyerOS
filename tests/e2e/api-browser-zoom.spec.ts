@@ -111,7 +111,7 @@ for (const locale of ['en', 'zh-HK'] as const) {
             .getByRole('option', { name: locale === 'en' ? 'All' : '全部', exact: true })).toHaveCount(1);
         }
         if (section.path === '/app/results') {
-          const usage = page.getByRole('region', { name: locale === 'en' ? 'Usage' : '使用量' });
+          const usage = page.getByRole('region', { name: locale === 'en' ? 'Usage' : '使用量', exact: true });
           await expect(usage).not.toContainText(/Loading usage|載入使用量/, { timeout: 30_000 });
         }
         if (section.path === '/app/operations') {
