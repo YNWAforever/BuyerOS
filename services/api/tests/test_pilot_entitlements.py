@@ -26,13 +26,14 @@ def test_unit_access_workspaces_are_exact_ids():
 
 
 @pytest.mark.parametrize('call,value', [
-    (pilot_entitlements.project_pairs, 'not-a-uuid:also-not'),
-    (pilot_entitlements.project_pairs, f'{WS}'),
-    (pilot_entitlements.project_pairs, f'{WS}:{PROJECT}:{UNIT}'),
-    (pilot_entitlements.scoped_pairs, f'{WS}:{PROJECT}'),
-    (pilot_entitlements.scoped_pairs, f'{WS}:{PROJECT}:{UNIT}:nope'),
-    (pilot_entitlements.scoped_pairs, f'{WS}:{PROJECT}:{UNIT}:{CONNECTION},{WS}:{PROJECT}:{UNIT}:{CONNECTION}'),
-    (pilot_entitlements.workspaces, 'not-a-uuid'),
+    pytest.param(pilot_entitlements.project_pairs, 'not-a-uuid:also-not', id='invalid-project-ids'),
+    pytest.param(pilot_entitlements.project_pairs, f'{WS}', id='missing-project'),
+    pytest.param(pilot_entitlements.project_pairs, f'{WS}:{PROJECT}:{UNIT}', id='extra-project-field'),
+    pytest.param(pilot_entitlements.scoped_pairs, f'{WS}:{PROJECT}', id='missing-unit-and-connection'),
+    pytest.param(pilot_entitlements.scoped_pairs, f'{WS}:{PROJECT}:{UNIT}:nope', id='invalid-connection'),
+    pytest.param(pilot_entitlements.scoped_pairs, f'{WS}:{PROJECT}:{UNIT}:{CONNECTION},{WS}:{PROJECT}:{UNIT}:{CONNECTION}',
+                 id='duplicate-scoped-project'),
+    pytest.param(pilot_entitlements.workspaces, 'not-a-uuid', id='invalid-workspace'),
 ])
 def test_malformed_entitlements_are_refused(call, value):
     with pytest.raises(ValueError):
