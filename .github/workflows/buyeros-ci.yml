@@ -1138,16 +1138,6 @@ jobs:
           python scripts/check-required-tests.py "${inventory[@]}" --discovery-only
           "${suite[@]}" --reporter=line,junit
           python scripts/check-required-tests.py "${inventory[@]}" --junit "$PLAYWRIGHT_JUNIT_OUTPUT_FILE"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: gtmos-r1-review-panel-${{ github.sha }}
-          path: |
-            artifacts/gtmos-r1/commit.txt
-            artifacts/gtmos-r1/discovery.json
-            artifacts/gtmos-r1/results.xml
-          if-no-files-found: error
-
       - name: Verify the reviewed campaign and sales-owner handoff
         shell: bash
         env:
@@ -1162,6 +1152,29 @@ jobs:
           python scripts/check-required-tests.py "${inventory[@]}" --discovery-only
           "${suite[@]}" --reporter=line,junit
           python scripts/check-required-tests.py "${inventory[@]}" --junit "$PLAYWRIGHT_JUNIT_OUTPUT_FILE"
+      - name: Record verified browser results in the job summary
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for suite in ('gtmos-r1', 'reviewed-campaign'):
+              folder = Path('artifacts') / suite
+              cases = ET.parse(folder / 'results.xml').findall('.//testcase')
+              print(f"### {suite} at `{(folder / 'commit.txt').read_text().strip()}`\n")
+              for case in cases:
+                  print(f"- Passed `{case.get('classname')}` — {case.get('name')}")
+              print()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gtmos-r1-review-panel-${{ github.sha }}
+          path: |
+            artifacts/gtmos-r1/commit.txt
+            artifacts/gtmos-r1/discovery.json
+            artifacts/gtmos-r1/results.xml
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
