@@ -1,4 +1,4 @@
-﻿"""Guard: Alembic revision ids must fit ``alembic_version.version_num``.
+"""Guard: Alembic revision ids must fit ``alembic_version.version_num``.
 
 Alembic creates ``alembic_version.version_num`` as ``VARCHAR(32)``. A revision id
 longer than 32 characters makes every migration fail at start-up with
@@ -72,7 +72,7 @@ def test_owned_readback_fixture_pins_the_current_head():
         return  # fixture only exists in the repository root, not in a packaged service
     text = fixture.read_text(encoding='utf-8')
     head = list(scripts().get_revisions('heads'))[0].revision
-    pinned = _re.search(r"assert schema=='([^']+)'", text)
+    pinned = _re.search(r"assert\s+schema\s*==\s*'([^']+)'", text)
     assert pinned is not None, 'readback fixture no longer pins a schema head'
     assert pinned.group(1) == head, (
         f'readback fixture pins {pinned.group(1)} but the alembic head is {head}')
