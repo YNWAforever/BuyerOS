@@ -227,7 +227,15 @@ test(`${transport==='cloudflare'?'CF07':'T30'} ${inputMode==='keyboard'?'keyboar
   await expect(page.getByText('T30 Fictional Industrial Buyer',{exact:true})).toBeVisible({timeout:30_000});
   await input.activate(page.getByRole('button',{name:ui('Details')}).first());
   const dossier=page.getByRole('dialog',{name:ui('Buyer details: T30 Fictional Industrial Buyer')});
-  await input.activate(dossier.getByRole('tab',{name:ui('Evidence')}));
+  const evidenceTab=dossier.getByRole('tab',{name:ui('Evidence'),exact:true});
+  if(inputMode==='keyboard'){
+    await input.focus(dossier.getByRole('tab',{name:ui('Overview'),selected:true}));
+    await page.keyboard.press('ArrowRight');
+    await expect(evidenceTab).toBeFocused();
+  }else{
+    await input.activate(evidenceTab);
+  }
+  await expect(evidenceTab).toHaveAttribute('aria-selected','true');
   await expect(dossier).toContainText('Fictional distributor lists industrial sensors');
   await fits(page);
   await input.activate(reviewer.getByRole('button',{name:ui('Prospect review'),exact:true}));

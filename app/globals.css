@@ -328,7 +328,8 @@ body{margin:0;background:var(--buyeros-background);color:var(--buyeros-ink);font
 @media(max-width:1023px){
   .live-app{flex-direction:column;background: var(--buyeros-background)}
   .live-sidebar{position:sticky;top:0;z-index:30;width:100%;height:auto;flex-direction:row;align-items:center;gap:10px;padding:8px 12px;border-right:0;border-bottom:1px solid var(--buyeros-border);overflow:visible}
-  .live-sidebar .brand{padding:0;flex-shrink:0}
+  .live-sidebar .brand{padding:0;min-width:0;max-width:50%}
+  .live-sidebar .brand b{min-width:0;overflow-wrap:anywhere}
   .live-sidebar .brand b span{display:none}
   .live-sidebar .brand-icon{width:30px;height:30px;font-size:24px}
   .live-nav{flex-direction:row;overflow-x:auto;min-width:0;flex:1;gap:2px;scrollbar-width:thin}
