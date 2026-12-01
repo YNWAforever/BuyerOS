@@ -34,7 +34,7 @@ test('empty catalog and a project switch during a library read leave usable navi
     await page.goto(entry(source),{waitUntil:'domcontentloaded'});await loading;
     await page.getByRole('combobox',{name:'Project',exact:true}).selectOption(otherProject);
     await expect(page).toHaveURL(new RegExp(`project=${otherProject}`));
-  }finally{release();}
+  }finally{release();await page.unrouteAll({behavior:'wait'});}
   await expect(editor).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has('source_preparation')).toBe(false);
   expect(new URL(page.url()).searchParams.has('source_revision')).toBe(false);
