@@ -80,13 +80,17 @@ def test_actual_approved_source_resolver_excludes_sibling_facts(monkeypatch):
     project=SimpleNamespace(status='active',active_icp_version_id=profile_id,offer_revision=1)
     queries=[]
     class Session:
-        async def scalar(self, statement, params):
+        async def scalar(self, statement, params=None):
+            if params is None:
+                assert statement.column_descriptions[0]['entity'] is conversation_reply.Project
+                queries.append(str(statement))
+                return project
             assert params['ws'] == SCOPE.workspace_id and params['ids'] == [selected_id]
             return False  # Lifecycle gate has separate real PostgreSQL coverage.
         async def execute(self, statement):
+            assert statement.column_descriptions[0]['entity'] is conversation_reply.IcpVersion
             queries.append(str(statement))
-            value=project if len(queries)==1 else profile
-            return SimpleNamespace(scalar_one_or_none=lambda:value)
+            return SimpleNamespace(scalar_one_or_none=lambda:profile)
     async def authority(*args): pass
     async def document_check(*args, **kwargs): assert kwargs['document_ids']==[]
     monkeypatch.setattr(context,'require_scope',authority)
