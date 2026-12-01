@@ -14,7 +14,7 @@ export async function exerciseReviewedCampaign(operator:Page,reviewer:Page,reque
   await expect(campaign.getByRole('textbox',{name:'Message',exact:true})).toHaveValue(/Hello \{\{name\}\}/);
   const invalid=new URL(launch,operator.url());invalid.searchParams.delete('source_revision');
   await operator.goto(invalid.href);
-  await expect(campaign.getByText('Reviewed preparation unavailable',{exact:false})).toBeVisible();
+  await expect(campaign.getByRole('alert')).toContainText('Reviewed preparation unavailable');
   await expect(campaign.getByRole('button',{name:'Save draft'})).toHaveCount(0);
   await campaign.getByRole('link',{name:'Open current preparation'}).click();
   await expect(operator.getByRole('textbox',{name:'Preparation subject',exact:true})).toHaveValue('Trial lot purchasing follow-up');
