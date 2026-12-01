@@ -14,7 +14,7 @@ Every row names the check that proves it and where the evidence lives. `Open` ro
 
 ## Overview review panel
 
-The [panel delivery and verification record](./go-to-market-review-panel-plan.md) covers the new entry from GTM overview. Awaiting review, Unassigned prospects and Unknown fit all open in the panel. The built UI passed a synthetic Chromium rehearsal across operator, reviewer and viewer role views. All eleven R1 browser cases passed locally against disposable PostgreSQL, including the three-role handoff and the worker-persisted fit assessment. The [local run record](./go-to-market-pilot-acceptance.md#review-panel-acceptance-run) identifies the tested worktree. CI verification on the release revision, the protected-pilot run and the uncoached staff comparison are open for this increment.
+The [panel delivery and verification record](./go-to-market-review-panel-plan.md) covers the new entry from GTM overview. Awaiting review, Unassigned prospects and Unknown fit all open in the panel. The built UI passed a synthetic Chromium rehearsal across operator, reviewer and viewer role views. All eleven R1 browser cases passed locally against disposable PostgreSQL, including the three-role handoff and the worker-persisted fit assessment. The same eleven cases passed on GitHub-hosted Ubuntu. The [acceptance record](./go-to-market-pilot-acceptance.md#review-panel-acceptance-run) identifies the tested revision and matching SSO-protected preview. Authenticated pilot verification and the uncoached staff comparison are open for this increment.
 
 ## Bigger releases
 

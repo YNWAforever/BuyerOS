@@ -29,9 +29,9 @@ Open the [interactive design](go-to-market-os.html) to explore the panel prototy
 
 ## Remaining work
 
-The built panel passed both the synthetic browser journeys and the local PostgreSQL suite. CI verification on the release revision and the protected staff comparison remain open.
+The built panel passed the synthetic browser journeys and all eleven PostgreSQL cases locally and on GitHub. The [review panel acceptance record](./go-to-market-pilot-acceptance.md#review-panel-acceptance-run) links the CI artifact and the protected preview of the same source tree.
 
-1. Run the R1 CI job on the candidate revision. Its eleven cases include a worker-persisted fit assessment while Studio is open, queue recovery and the three-role preparation handoff. The [review panel acceptance run](./go-to-market-pilot-acceptance.md#review-panel-acceptance-run) records the expected counts, results and artifact.
+1. Confirm the approved staging API, worker, workspace, unit and rollback target for that preview. Record the release and rollback owners and the three participants’ staging identities.
 2. On the protected pilot, give an operator two same-name prospects and a domain to identify, a reviewer the resulting revision link, and a viewer the shared result. Use the [baseline workbook](go-to-market-baseline-sheet.xlsx) to compare uncoached completion, time, extra lookups, and wrong or duplicate selections against the current route. The pilot lead sets targets from the baseline. The release owner reviews the results before widening access.
 3. Repeat the same uncoached comparison on **Unassigned prospects** and **Unknown fit**, and confirm against real research output that a new fit assessment clears a buyer from Unknown fit.
 
