@@ -24,6 +24,7 @@ from ..execution.config import get_settings as dispatch_settings
 from ..execution.external_runner import input_digest
 from ..providers import conversation_route
 from ..providers.base import ProviderIntent, activation_blockers
+from ..providers.registry import ProviderRegistration
 from ..providers.live_model import ModelRequest, LiveModelAdapter, canonical_json
 from ..providers.model_receipts import PostgresModelReceipts
 from ..settings import get_settings
@@ -76,7 +77,7 @@ def unavailable():
     return ApiError(503, 'CONVERSATION_MODEL_UNAVAILABLE', 'conversation model admission is unavailable')
 
 
-def selected_configuration(market, language, *, workspace_id=None, project_id=None):
+def selected_configuration(market, language, workspace_id=None, project_id=None):
     """Select the dedicated conversation route only for its exact explicit scope.
 
     The route is absent unless every reviewed nonsecret fact is present and the
@@ -140,8 +141,8 @@ def configured_for(project, language, *, workspace_id=None, project_id=None):
     capability question; it never starts an external call.
     """
     market = sorted(project.markets)[0] if project.markets else ''
-    return selected_configuration(market, language, workspace_id=workspace_id,
-        project_id=project_id) is not None
+    return isinstance(selected_configuration(market, language, workspace_id,
+        project_id), ProviderRegistration)
 
 
 async def require_current_basis(session, request, capability, *, readonly=False):
@@ -150,7 +151,9 @@ async def require_current_basis(session, request, capability, *, readonly=False)
     ws, project_id, actor = (uuid.UUID(basis[key]) for key in ('workspace_id', 'project_id', 'actor_id'))
     await require_project_access(session, ws, project_id, actor, write=not readonly)
     item = selected_configuration(request.market, request.language,
-        workspace_id=ws, project_id=project_id)
+        ws, project_id)
+    if item is not None and not isinstance(item, ProviderRegistration):
+        raise ApiError(409, 'POLICY_BLOCKED', 'selected conversation configuration is invalid')
     if item is None or (item.capability, item.model_route, item.model_id) != (capability, request.route, request.model_id):
         raise unavailable()
     member_query = select(Membership).where(Membership.workspace_id == ws, Membership.user_id == actor)
@@ -215,9 +218,11 @@ async def prepare_conversation(session, *, workspace_id, project_id, actor_id, q
                                history=None, thread_id=None, thread_version=None):
     project = (await session.execute(select(Project).where(Project.workspace_id == workspace_id, Project.id == project_id))).scalar_one()
     market = sorted(project.markets)[0] if project.markets else ''
-    item = selected_configuration(market, language, workspace_id=workspace_id, project_id=project_id)
+    item = selected_configuration(market, language, workspace_id, project_id)
     if item is None:
         return None
+    if not isinstance(item, ProviderRegistration):
+        raise ApiError(409, 'POLICY_BLOCKED', 'selected conversation configuration is invalid')
     if not grounding.paid_eligible:
         raise ApiError(409, 'POLICY_BLOCKED', 'every selected fact needs an approved document policy scope')
     if not isinstance(key, str) or not key.strip() or len(key) > 200:
