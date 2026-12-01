@@ -28,8 +28,9 @@ test('review five recipients, approve the exact email and reopen the original re
   const picker=panel.getByRole('combobox',{name:'Campaign',exact:true});
   const campaignId=await picker.inputValue();
   expect(campaignId).toBeTruthy();
+  await expect(page).toHaveURL(url=>url.searchParams.get('campaign')===campaignId);
   await page.reload();
-  await picker.selectOption(campaignId);
+  await expect(picker).toHaveValue(campaignId);
   await expect(panel.getByLabel('Subject',{exact:true})).toHaveValue('Updated introduction');
   await page.getByLabel('Account menu',{exact:true}).click();
   await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('zh-HK');

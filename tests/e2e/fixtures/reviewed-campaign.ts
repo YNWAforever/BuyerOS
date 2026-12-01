@@ -44,6 +44,17 @@ export async function exerciseReviewedCampaign(operator:Page,reviewer:Page,reque
   const saved=await detail();expect(saved.history).toHaveLength(1);
   expect(saved.history[0].snapshot.source).toMatchObject({buyer_id:leadBuyer,preparation_id:source.searchParams.get('preparation'),revision_id:source.searchParams.get('revision')});
   const library=await request.get(api,{headers:admin});expect((await library.json()).data.items).toHaveLength(1);
+  const picker=campaign.getByRole('combobox',{name:'Campaign',exact:true});
+  await picker.selectOption('');
+  await expect(operator).toHaveURL(url=>!url.searchParams.has('campaign'));
+  await expect(campaign.getByLabel('Planned local time')).toHaveValue('');
+  await operator.reload();
+  await expect(picker).toHaveValue('');
+  await expect(campaign.getByLabel('Planned local time')).toHaveValue('');
+  await picker.selectOption(savedId);
+  await expect(operator).toHaveURL(url=>url.searchParams.get('campaign')===savedId);
+  await operator.reload();
+  await expect(picker).toHaveValue(savedId);
   await campaign.getByRole('button',{name:'Request review'}).click();
   await expect(campaign.getByLabel('Revision history').locator('option:checked')).toHaveText(/in review/);
   const destination=operator.url();await reviewer.goto(destination);

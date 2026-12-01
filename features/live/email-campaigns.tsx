@@ -52,9 +52,10 @@ function readCreation(storageKey:string):Creation|null{
   const [id,key]=raw.split('/');
   return reviewBuyerId(id)&&reviewBuyerId(key)?{id,key}:null;
 }
-function showSavedCampaign(id:string){
+function setCampaignLocation(id:string){
   const url=new URL(window.location.href);
-  url.searchParams.set('campaign',id);
+  if(id)url.searchParams.set('campaign',id);
+  else url.searchParams.delete('campaign');
   for(const key of ['source_preparation','source_revision','campaign_revision','message'])url.searchParams.delete(key);
   url.hash='email-campaigns';
   window.history.replaceState(window.history.state,'',url);
@@ -106,7 +107,7 @@ export function EmailCampaigns({locale,canEdit,canReview,initialCampaign,initial
         catch(cause){if(!creation||!(cause instanceof LiveError)||cause.status!==404)throw cause;}
       }
       if(own.signal.aborted)return;
-      if(creation&&saved){showSavedCampaign(saved.id);sessionStorage.removeItem(storageKey);setSelected(saved.id);}
+      if(creation&&saved){setCampaignLocation(saved.id);sessionStorage.removeItem(storageKey);setSelected(saved.id);}
       let next=initialDraft(lib);
       let message='';
       if(handoff&&!saved){
@@ -140,7 +141,10 @@ export function EmailCampaigns({locale,canEdit,canReview,initialCampaign,initial
     void load().catch(cause=>{if(!own.signal.aborted&&!(cause instanceof LiveCancelled)){setDraft(null);setError(describeLiveError(cause));setBusy(false);}});
     return ()=>own.abort();
   },[request,selected,refresh,handoff,canEdit,storageKey,sourcePreparation,sourceRevision,client,session,workspace,project]);
-  function choose(id:string){refreshingVersion.current=null;setBusy(true);setSelected(id);setRecord(null);setDraft(null);pending.current=null;}
+  function choose(id:string){
+    setCampaignLocation(id);
+    refreshingVersion.current=null;setBusy(true);setSelected(id);setRecord(null);setDraft(null);pending.current=null;
+  }
   function edit(partial:Partial<Draft>){if(draft){setDraft({...draft,...partial});setDirty(true);}}
   const head=record?.history[0];
   async function act(action:'save'|'submit'|'approve'|'return'|'schedule'){
@@ -154,7 +158,8 @@ export function EmailCampaigns({locale,canEdit,canReview,initialCampaign,initial
       const {id,key}=(creating&&readCreation(storageKey))||pending.current;
       if(creating)sessionStorage.setItem(storageKey,`${id}/${key}`);
       await request(`/${id}`,undefined,body,key);
-      if(creating){showSavedCampaign(id);sessionStorage.removeItem(storageKey);}
+      if(!selected&&action==='save')setCampaignLocation(id);
+      if(creating)sessionStorage.removeItem(storageKey);
       setSelected(id);setRefresh(n=>n+1);pending.current=null;
     }catch(cause){if(cause instanceof LiveCancelled)return;
       if(creating&&cause instanceof LiveError&&cause.status>=400&&cause.status<500&&cause.status!==409){sessionStorage.removeItem(storageKey);pending.current=null;}
