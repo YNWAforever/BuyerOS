@@ -49,7 +49,7 @@ import {cachedWorkspaces, clearScopeCache, rememberProjects, rememberWorkspaces}
 
 type LoadState<T> = {kind:'loading'} | {kind:'ready'; items:T[]} | {kind:'error'; message:string};
 const clearedProjectRecords={profile:null,buyer:null,account:null,opportunity:null,plan:null,handoff:null,draft:null,draft_job:null,approval:null,bulk_job:null,bulk_manifest:null,
-  discussion:null,discussion_version:null,preparation:null,revision:null,campaign:null,campaign_revision:null,message:null,reply:null,finance_record:null,finance_revision:null,finance_start:null,finance_end:null,view:null,report_start:null,report_end:null,document:null,export:null,list_id:null,run_id:null,
+  discussion:null,discussion_version:null,preparation:null,revision:null,source_preparation:null,source_revision:null,campaign:null,campaign_revision:null,message:null,reply:null,finance_record:null,finance_revision:null,finance_start:null,finance_end:null,view:null,report_start:null,report_end:null,document:null,export:null,list_id:null,run_id:null,
   owner_membership_id:null,evidence_retrieved_after:null,review:null,offset:null,position:null,return_buyer:null,return_position:null,research_profile:null,contact_job:null,buyer_import:null,buyer_import_project:null,lead_owner:null};
 function requested(key: string): string | null {return new URLSearchParams(window.location.search).get(key);}
 function updateUrl(router: ReturnType<typeof useRouter>, changes: Record<string, string | null>) {
@@ -459,13 +459,16 @@ export function LiveWorkspace() {
        setupProfile={setupProfile} onReviewProfile={id=>navigate(`/app/overview?${new URLSearchParams({profile:id,review:'1'})}`)} t={t} onOpenBuyers={id=>navigate(`/app/discover?${new URLSearchParams({run_id:id})}`)}/>}
     {authorized && projectKnown && pathname === '/app/outreach' && (()=>{
        const approval=readDraftApproval(searchParams.get('approval'));
-       const preparations=<LeadPreparationsPanel reviewQueue={shell==='conversation'} key={`preparations-${workspace}-${project}`} locale={locale} canEdit={canEdit&&projectActive} canReview={canApprove&&projectActive}/>;
+       const campaignsEnabled=projects.kind==='ready'&&projects.items.find(item=>item.id===project)?.emailCampaigns===true;
+        const sourcePreparation=searchParams.get('source_preparation'),sourceRevision=searchParams.get('source_revision');
+        const preparations=<LeadPreparationsPanel canStartCampaign={campaignsEnabled&&canBuyerEdit&&projectActive} reviewQueue={shell==='conversation'} key={`preparations-${workspace}-${project}`} locale={locale} canEdit={canEdit&&projectActive} canReview={canApprove&&projectActive}/>;
        const drafts=<LiveDraftEditor key={`drafts-${workspace}-${project}`} locale={locale} canGenerate={canEdit&&projectActive}
          canReviewSender={canApprove&&projectActive} canRequestReview={canBuyerEdit&&projectActive} canApprove={canApprove&&projectActive} canExport={canBuyerEdit&&projectActive}/>;
-       const campaigns=projects.kind==='ready'&&projects.items.find(item=>item.id===project)?.emailCampaigns
+       const campaigns=campaignsEnabled
          ?<div key={`campaign-tools-${snapshot.identity}`}><CampaignReplies key={`replies-${snapshot.identity}-${searchParams.get('reply')}`} locale={locale} queue={false} selected={searchParams.get('reply')}
               canAssign={canBuyerEdit&&projectActive} canAccept={canEdit&&projectActive}/>
-            <EmailCampaigns key={`campaigns-${snapshot.identity}-${searchParams.get('campaign')}-${searchParams.get('campaign_revision')}-${searchParams.get('message')}`} locale={locale}
+            <EmailCampaigns key={`campaigns-${snapshot.identity}-${searchParams.get('campaign')}-${searchParams.get('campaign_revision')}-${searchParams.get('message')}-${JSON.stringify([sourcePreparation,sourceRevision])}`} locale={locale}
+               sourcePreparation={sourcePreparation} sourceRevision={sourceRevision}
               initialCampaign={searchParams.get('campaign')} initialRevision={Number(searchParams.get('campaign_revision'))} originalMessage={searchParams.get('message')}
               canEdit={canBuyerEdit&&projectActive} canReview={canApprove&&projectActive}/></div>:null;
        return approval?[drafts,preparations,campaigns]:[campaigns,preparations,drafts];

@@ -1148,6 +1148,27 @@ jobs:
             artifacts/gtmos-r1/results.xml
           if-no-files-found: error
 
+      - name: Verify the reviewed campaign and sales-owner handoff
+        shell: bash
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: artifacts/reviewed-campaign/results.xml
+        run: |
+          mkdir -p artifacts/reviewed-campaign
+          git rev-parse HEAD > artifacts/reviewed-campaign/commit.txt
+          suite=(pnpm exec playwright test --config playwright.reviewed-campaign.config.ts --workers=1)
+          discovery=artifacts/reviewed-campaign/discovery.json
+          "${suite[@]}" --list --reporter=json > "$discovery"
+          inventory=(--playwright-discovery "$discovery" --expected-count 3 --expected-file gtmos-r1-handoff.spec.ts --expected-file reviewed-campaign-access.spec.ts)
+          python scripts/check-required-tests.py "${inventory[@]}" --discovery-only
+          "${suite[@]}" --reporter=line,junit
+          python scripts/check-required-tests.py "${inventory[@]}" --junit "$PLAYWRIGHT_JUNIT_OUTPUT_FILE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reviewed-campaign-${{ github.sha }}
+          path: artifacts/reviewed-campaign/
+          if-no-files-found: error
+
   browser-continuity:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

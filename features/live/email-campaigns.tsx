@@ -3,7 +3,10 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {useWorkspaceSession} from '@/features/providers/workspace-session';
 import {describeLiveError,LiveCancelled,LiveError} from '@/services/live/client';
 import {leadContext} from '@/services/live/lead-context';
-import {preparationPath} from '@/services/live/lead-preparations';
+import {getLeadPreparation,preparationPath} from '@/services/live/lead-preparations';
+import {readProjectBuyer} from '@/services/live/buyers';
+import {reviewBuyerId,reviewOrigin} from './review-location';
+import {LeadLink} from './lead-workflow/link';
 
 type Item={id:string;name:string;version:number};
 type Template=Item&{subject:string;body:string};
@@ -31,22 +34,56 @@ const zh:Record<string,string>={
   'authorization_revoked':'授權已撤銷','revision_changed':'修訂已變更','purpose_changed':'許可用途已變更','sender_changed':'寄件人已變更','recipient_changed':'收件人已變更',
   'Confirm schedule':'確認排程','Singapore time':'新加坡時間','Request ID':'請求編號','Receipt':'回條','Direct buyers':'直接買家','Introduction':'首次聯絡','Follow-up':'跟進','Pilot team':'試行團隊',
   'Choose the earlier or later occurrence.':'請選擇較早或較後時段。','This local time does not exist.':'此當地時間不存在。',
+  'Discard unsaved campaign changes?':'捨棄未儲存的推廣活動變更？','Open current preparation':'開啟目前的準備稿','Choose a preparation':'選擇準備稿',
+  'Reviewed preparation unavailable':'已審核的準備稿無法使用','Campaign setup incomplete':'推廣活動設定未完成','Campaign editing access required':'需要推廣活動編輯權限',
   'Use a valid date and time zone.':'請輸入有效日期及時區。','Use {{name}} or {{company}} for personalization.':'請使用 {{name}} 或 {{company}} 加入個人化內容。',
 };
-function initialDraft(library:Library):Draft{
+function initialDraft(library:Library):Draft|null{
+  if(!library.templates.length||!library.audiences.length||!library.senders.length)return null;
   const template=library.templates[0];
   return {audience:library.audiences[0].id,sender:library.senders[0].id,template:template.id,subject:template.subject,
     body:template.body,local_time:'',zone:'Asia/Singapore',occurrence:null,preparation:null};
 }
 
-export function EmailCampaigns({locale,canEdit,canReview,initialCampaign,initialRevision,originalMessage}:{locale:string;canEdit:boolean;canReview:boolean;
-  initialCampaign:string|null;initialRevision:number;originalMessage:string|null}){
+type Creation={id:string;key:string};
+function readCreation(storageKey:string):Creation|null{
+  const raw=sessionStorage.getItem(storageKey);
+  if(!raw)return null;
+  const [id,key]=raw.split('/');
+  return reviewBuyerId(id)&&reviewBuyerId(key)?{id,key}:null;
+}
+function showSavedCampaign(id:string){
+  const url=new URL(window.location.href);
+  url.searchParams.set('campaign',id);
+  for(const key of ['source_preparation','source_revision','campaign_revision','message'])url.searchParams.delete(key);
+  url.hash='email-campaigns';
+  window.history.replaceState(window.history.state,'',url);
+}
+
+export function EmailCampaigns({locale,canEdit,canReview,initialCampaign,initialRevision,originalMessage,sourcePreparation,sourceRevision}:{locale:string;canEdit:boolean;canReview:boolean;
+  initialCampaign:string|null;initialRevision:number;originalMessage:string|null;sourcePreparation:string|null;sourceRevision:string|null}){
   const {client,session}=useWorkspaceSession();
   const t=(text:string)=>locale==='zh-HK'?(zh[text]??text):text.replaceAll('_',' ');
   const [library,setLibrary]=useState<Library|null>(null),[record,setRecord]=useState<Campaign|null>(null);
   const [selected,setSelected]=useState(initialCampaign??''),[draft,setDraft]=useState<Draft|null>(null),[dirty,setDirty]=useState(false);
   const [revision,setRevision]=useState(0),[refresh,setRefresh]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const pending=useRef<{fingerprint:string;id:string;key:string}|null>(null);
+  const {actor,workspace,project}=session.current();
+  const handoff=!selected&&!initialCampaign&&(sourcePreparation!==null||sourceRevision!==null);
+  const storageKey=JSON.stringify(['campaign-create',actor,workspace,project,sourcePreparation,sourceRevision]);
+  const [buyerLabel,setBuyerLabel]=useState(''),[sourcePath,setSourcePath]=useState('');
+  const audience=useRef<HTMLSelectElement>(null);
+  const focusAudience=useRef(handoff);
+  useEffect(()=>{
+    if(draft&&audience.current&&focusAudience.current){audience.current.focus();focusAudience.current=false;}
+  },[draft]);
+  useEffect(()=>{
+    if(!dirty&&!busy)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);
+    const unregister=session.registerTransitionGuard(async()=>!busy&&window.confirm(locale==='zh-HK'?zh['Discard unsaved campaign changes?']:'Discard unsaved campaign changes?'));
+    return()=>{unregister();window.removeEventListener('beforeunload',warn);};
+  },[session,dirty,busy,locale]);
   const refreshingVersion=useRef<number|null>(null);
   const linkedRevision=useRef(initialRevision);
   const request=useCallback(async <T,>(suffix:string,signal?:AbortSignal,body?:unknown,key?:string)=>{
@@ -58,19 +95,51 @@ export function EmailCampaigns({locale,canEdit,canReview,initialCampaign,initial
   },[client,session]);
   useEffect(()=>{
     const own=new AbortController();
-    void Promise.all([request<Library>('',own.signal),selected?request<Campaign>(`/${selected}`,own.signal):null]).then(([lib,saved])=>{
+    async function load(){
+      const lib=await request<Library>('',own.signal);
+      let id=selected;
+      const creation=handoff&&canEdit&&!id?readCreation(storageKey):null;
+      let saved:Campaign|null=null;
+      if(id||creation){
+        id=id||creation!.id;
+        try{saved=await request<Campaign>(`/${id}`,own.signal);}
+        catch(cause){if(!creation||!(cause instanceof LiveError)||cause.status!==404)throw cause;}
+      }
       if(own.signal.aborted)return;
+      if(creation&&saved){showSavedCampaign(saved.id);sessionStorage.removeItem(storageKey);setSelected(saved.id);}
+      let next=initialDraft(lib);
+      let message='';
+      if(handoff&&!saved){
+        const match=lib.preparations.find(p=>p.preparation_id===sourcePreparation&&p.revision_id===sourceRevision);
+        const params=new URLSearchParams(window.location.search);
+        const buyerId=reviewBuyerId(params.get('buyer'));
+        const linked=reviewBuyerId(sourcePreparation);
+        const root=canEdit&&linked?await getLeadPreparation(client,session,linked,own.signal).catch(()=>null):null;
+        if(own.signal.aborted)return;
+        const review=reviewOrigin(params,{workspace,project},root?.buyer_id);
+        setSourcePath(root?preparationPath(root.buyer_id,{workspace:workspace!,project:project!,preparation:root.id,...review}):'');
+        if(!canEdit||!match||!root||root.state!=='reviewed'||!root.context_current||!root.content||root.revision_id!==sourceRevision||root.buyer_id!==match.buyer_id||(params.has('buyer')&&buyerId!==match.buyer_id)){
+          next=null;message=canEdit?'Reviewed preparation unavailable':'Campaign editing access required';
+        }else if(next){
+          const buyer=await readProjectBuyer(client,session,match.buyer_id,own.signal);
+          if(own.signal.aborted)return;
+          setBuyerLabel([buyer.name,buyer.normalized_domain].filter(Boolean).join(' · '));
+          next={...next,preparation:{preparation_id:match.preparation_id,revision_id:match.revision_id}};
+        }
+      }
+      if(!saved&&!next&&!message)message='Campaign setup incomplete';
       const head=saved?.history[0],snap=saved?.history.find(row=>row.version===head?.revision)?.snapshot;
       const pinned=linkedRevision.current?saved?.history.find(r=>r.revision===linkedRevision.current&&r.state==='approved'):null;
       const showVersion=refreshingVersion.current??(linkedRevision.current?pinned?.version??0:head?.version??0);
       const shown=saved?.history.find(r=>r.version===showVersion);
       const shownSnapshot=saved?.history.find(r=>r.version===shown?.revision)?.snapshot;
-      setLibrary(lib);setRecord(saved);setDraft(shownSnapshot?.draft??snap?.draft??initialDraft(lib));setRevision(showVersion);
+      setLibrary(lib);setRecord(saved);setDraft(shownSnapshot?.draft??snap?.draft??next);setRevision(showVersion);
       const missing=linkedRevision.current&&!pinned;linkedRevision.current=0;refreshingVersion.current=null;
-      setDirty(false);setError(missing?'Campaign revision unavailable':'');setBusy(false);
-    }).catch(cause=>{if(!own.signal.aborted&&!(cause instanceof LiveCancelled)){setError(describeLiveError(cause));setBusy(false);}});
+      setDirty(false);setError(missing?'Campaign revision unavailable':message);setBusy(false);
+    }
+    void load().catch(cause=>{if(!own.signal.aborted&&!(cause instanceof LiveCancelled)){setDraft(null);setError(describeLiveError(cause));setBusy(false);}});
     return ()=>own.abort();
-  },[request,selected,refresh]);
+  },[request,selected,refresh,handoff,canEdit,storageKey,sourcePreparation,sourceRevision,client,session,workspace,project]);
   function choose(id:string){refreshingVersion.current=null;setBusy(true);setSelected(id);setRecord(null);setDraft(null);pending.current=null;}
   function edit(partial:Partial<Draft>){if(draft){setDraft({...draft,...partial});setDirty(true);}}
   const head=record?.history[0];
@@ -79,34 +148,42 @@ export function EmailCampaigns({locale,canEdit,canReview,initialCampaign,initial
     const body={action,expected_version:head?.version??0,digest:head?.digest??null,draft:action==='save'?draft:null};
     const fingerprint=JSON.stringify([selected,body]);
     if(pending.current?.fingerprint!==fingerprint)pending.current={fingerprint,id:selected||crypto.randomUUID(),key:crypto.randomUUID()};
-    const {id,key}=pending.current;
+    const creating=handoff&&!selected&&action==='save';
     setBusy(true);setError('');
     try{
+      const {id,key}=(creating&&readCreation(storageKey))||pending.current;
+      if(creating)sessionStorage.setItem(storageKey,`${id}/${key}`);
       await request(`/${id}`,undefined,body,key);
+      if(creating){showSavedCampaign(id);sessionStorage.removeItem(storageKey);}
       setSelected(id);setRefresh(n=>n+1);pending.current=null;
     }catch(cause){if(cause instanceof LiveCancelled)return;
+      if(creating&&cause instanceof LiveError&&cause.status>=400&&cause.status<500&&cause.status!==409){sessionStorage.removeItem(storageKey);pending.current=null;}
+      if(cause instanceof LiveError&&cause.code==='STALE_PREPARATION'){setDraft(null);setDirty(false);setError('Reviewed preparation unavailable');setBusy(false);return;}
       const messages:Record<string,string>={AMBIGUOUS_LOCAL_TIME:'Choose the earlier or later occurrence.',NONEXISTENT_LOCAL_TIME:'This local time does not exist.',
         INVALID_LOCAL_TIME:'Use a valid date and time zone.',INVALID_PERSONALIZATION:'Use {{name}} or {{company}} for personalization.'};
       setError(cause instanceof LiveError&&messages[cause.code]?messages[cause.code]:describeLiveError(cause));setBusy(false);
     }
   }
   const entry=record?.history.find(row=>row.version===revision),snapshot=record?.history.find(row=>row.version===entry?.revision)?.snapshot;
-  const scope=session.current();
-  return <section className="panel" aria-label={t('Email campaigns')}><h2>{t('Email campaigns')}</h2><p>{t(library?.simulated_dispatch?(library.simulation_paused?'Simulated dispatch paused':'Fictional provider'):'Dispatch disabled')}</p>
+  const returnScope={workspace:workspace!,project:project!};
+  const review=snapshot?.source?reviewOrigin(new URLSearchParams(window.location.search),returnScope,snapshot.source.buyer_id):undefined;
+  return <section id="email-campaigns" className="panel" aria-label={t('Email campaigns')}><h2>{t('Email campaigns')}</h2><p>{t(library?.simulated_dispatch?(library.simulation_paused?'Simulated dispatch paused':'Fictional provider'):'Dispatch disabled')}</p>
     {error&&<p role="alert">{t(error)} <button type="button" onClick={()=>{setBusy(true);setRefresh(n=>n+1);}}>{t('Refresh')}</button></p>}
+    {handoff&&<p><LeadLink href={sourcePath||`/app/outreach?${new URLSearchParams(returnScope)}#outreach-preparations`}>{t(sourcePath?'Open current preparation':'Choose a preparation')}</LeadLink></p>}
     {!library&&!error&&<p role="status">{t('Loading…')}</p>}
-    {library&&<label>{t('Campaign')} <select value={selected} disabled={busy} onChange={e=>choose(e.target.value)}>
+    {library&&!handoff&&<label>{t('Campaign')} <select value={selected} disabled={busy} onChange={e=>{const id=e.target.value;void session.transition(async()=>choose(id));}}>
       <option value="">{t('New campaign')}</option>{library.items.map(c=><option key={c.id} value={c.id}>{c.subject} · {t(c.state)}</option>)}
     </select></label>}
     {library&&draft&&canEdit&&<form onSubmit={e=>{e.preventDefault();void act('save');}}><fieldset disabled={busy||!!head&&revision!==head.version}>
-      <label>{t('Audience')} <select value={draft.audience} onChange={e=>edit({audience:e.target.value})}>{library.audiences.map(a=><option key={a.id} value={a.id}>{t(a.name)}</option>)}</select></label>
+      <label>{t('Audience')} <select ref={audience} value={draft.audience} onChange={e=>edit({audience:e.target.value})}>{library.audiences.map(a=><option key={a.id} value={a.id}>{t(a.name)}</option>)}</select></label>
       <label>{t('Email template')} <select value={draft.template} onChange={e=>{const v=library.templates.find(i=>i.id===e.target.value)!;edit({template:v.id,subject:v.subject,body:v.body});}}>{library.templates.map(a=><option key={a.id} value={a.id}>{t(a.name)}</option>)}</select></label>
       <label>{t('Sender')} <select value={draft.sender} onChange={e=>edit({sender:e.target.value})}>{library.senders.map(a=><option key={a.id} value={a.id}>{t(a.name)}</option>)}</select></label>
-      {(library.preparations.length>0||draft.preparation)&&<label>{t('Reviewed preparation')} <select value={draft.preparation?.revision_id??''} onChange={e=>{
+      {(library.preparations.length>0||draft.preparation)&&<label>{t('Reviewed preparation')} <select disabled={handoff} value={draft.preparation?.revision_id??''} onChange={e=>{
         const prep=library.preparations.find(p=>p.revision_id===e.target.value);edit({preparation:prep?{preparation_id:prep.preparation_id,revision_id:prep.revision_id}:null});}}>
         <option value="">{t('None')}</option>{library.preparations.map(p=><option key={p.revision_id} value={p.revision_id}>{p.label}</option>)}
       </select></label>}
-      {draft.preparation&&<blockquote>{library.preparations.find(p=>p.revision_id===draft.preparation?.revision_id)?.brief}</blockquote>}
+      {handoff&&buyerLabel&&<p>{buyerLabel}</p>}
+      {!handoff&&draft.preparation&&<blockquote>{library.preparations.find(p=>p.revision_id===draft.preparation?.revision_id)?.brief}</blockquote>}
       <label>{t('Subject')} <input required maxLength={300} value={draft.subject} onChange={e=>edit({subject:e.target.value})}/></label>
       <label>{t('Message')} <textarea required rows={4} maxLength={12000} value={draft.body} onChange={e=>edit({body:e.target.value})}/></label>
       <label>{t('Planned local time')} <input required type="datetime-local" value={draft.local_time} onChange={e=>edit({local_time:e.target.value})}/></label>
@@ -134,8 +211,8 @@ export function EmailCampaigns({locale,canEdit,canReview,initialCampaign,initial
     {snapshot&&entry&&<section id="campaign-preview" aria-label={t('Saved preview')}><h3>{snapshot.draft.subject}</h3>
       <p>{snapshot.sender.name} &lt;{snapshot.sender.email}&gt; · {snapshot.draft.local_time.replace('T',' ')} {snapshot.draft.zone} · <time dateTime={snapshot.send_at}>{snapshot.send_at}</time></p>
       {entry.state==='approved'&&<p>{t('Reviewer')} {entry.actor_id} · {new Date(entry.recorded_at).toLocaleString(locale)}</p>}
-      {snapshot.source&&<p><a href={preparationPath(snapshot.source.buyer_id,{workspace:scope.workspace!,project:scope.project!,preparation:snapshot.source.preparation_id,revision:snapshot.source.revision_id})}>{t('Preparation revision')}</a>
-        {snapshot.source.origin&&<> · <a href={`/app/discussions/s/${snapshot.source.origin.discussion_id}?${new URLSearchParams({workspace:scope.workspace!,project:scope.project!})}`}>{t('Originating discussion')} · {snapshot.source.origin.discussion_version}</a></>}</p>}
+      {snapshot.source&&<p><a href={preparationPath(snapshot.source.buyer_id,{...returnScope,...review,preparation:snapshot.source.preparation_id,revision:snapshot.source.revision_id})}>{t('Preparation revision')}</a>
+        {snapshot.source.origin&&<> · <a href={`/app/discussions/s/${snapshot.source.origin.discussion_id}?${new URLSearchParams({workspace:workspace!,project:project!})}`}>{t('Originating discussion')} · {snapshot.source.origin.discussion_version}</a></>}</p>}
       <p>{snapshot.recipients.filter(r=>!r.exclusion).length} {t('eligible')} · {snapshot.recipients.filter(r=>r.exclusion).length} {t('excluded')}</p>
       {snapshot.recipients.map(r=><details key={r.id} open={originalMessage&&record?.deliveries.some(d=>d.revision===entry.revision&&d.request_id===originalMessage&&d.recipient_id===r.id)?true:undefined}><summary>{r.name} · {r.company} · {t(r.exclusion??'Eligible')}</summary><p>{r.email}</p><strong>{r.subject}</strong><p style={{whiteSpace:'pre-wrap'}}>{r.body}</p></details>)}
     </section>}

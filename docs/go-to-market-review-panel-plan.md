@@ -36,3 +36,11 @@ The built panel passed the synthetic browser journeys and all eleven PostgreSQL 
 3. Repeat the same uncoached comparison on **Unassigned prospects** and **Unknown fit**, and confirm against real research output that a new fit assessment clears a buyer from Unknown fit.
 
 The [readiness matrix](go-to-market-release-readiness.md) tracks the protected pilot and the separate decisions on campaign delivery, CRM, finance and production migration.
+
+## From a reviewed preparation to an accepted sales follow-up
+
+In a project with campaigns enabled, an editor can open **Start campaign draft** from a current reviewed preparation. The composer shows the buyer and domain, selects the reviewed revision, and starts the outgoing email from the campaign template. The first write is **Save draft**. A stale or archived preparation requires the operator to reopen the source. A saved campaign includes a link to the exact preparation revision.
+
+Run the [joined browser suite](../playwright.reviewed-campaign.config.ts) with the same emitted build and disposable PostgreSQL environment as R1. It puts the source-backed review buyer and the fictional recipient's commercial account in the same project. The rehearsal interrupts a committed campaign save, reopens it, reviews the campaign, delivers a simulated reply and follows the original message through acceptance by the assigned sales owner. The additional browser cases exercise an empty catalog, scope changes and read-only access. CI records the tested revision, Playwright discovery and JUnit in the reviewed-campaign artifact.
+
+The staff comparison still uses the two R1 deployments in the [pilot record](go-to-market-pilot-acceptance.md#review-panel-acceptance-run). A signed-in pilot operator, reviewer and viewer must complete the original comparison before the release lead widens the cohort. Live delivery and CRM activation have separate owners and approval gates in the readiness matrix.
