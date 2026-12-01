@@ -3,7 +3,6 @@ from pathlib import Path
 from runpy import run_path
 
 from alembic import op
-from sqlalchemy import text
 
 revision = '0079_pilot_bundles'
 down_revision = '0078_business_unit_review'
@@ -241,18 +240,12 @@ def _fences(head):
 
 def upgrade():
     for schema, ddl in BUNDLES:
-        present = op.get_bind().execute(text('SELECT to_regnamespace(:name) IS NOT NULL'),
-                                        {'name': schema}).scalar_one()
-        if not present:
-            op.execute(ddl)
+        # Evaluate the guard on the target database, including in offline upgrade scripts.
+        op.execute(f"DO $pilot$ BEGIN IF to_regnamespace('{schema}') IS NULL THEN\n{ddl}\nEND IF; END $pilot$")
     _fences(revision)
 
 
 def downgrade():
     for schema, _ in BUNDLES:
-        present = op.get_bind().execute(text('SELECT to_regnamespace(:name) IS NOT NULL'),
-                                        {'name': schema}).scalar_one()
-        if present:
-            op.execute(f'REVOKE ALL ON SCHEMA {schema} FROM buyeros_api')
-            op.execute(f'DROP SCHEMA {schema} CASCADE')
+        op.execute(f'DROP SCHEMA IF EXISTS {schema} CASCADE')
     _fences(down_revision)

@@ -22,6 +22,7 @@ from tests.test_run_search_preparation_db import admission_case, migrated, prepa
 
 @pytest.fixture
 def reviewed_unit(run_case):
+    approve_page_license_fixture(run_case['dsn'], run_case['workspace'], run_case['project'], URL)
     with reviewed_project_unit(run_case) as revoke:
         yield revoke
 
@@ -31,7 +32,6 @@ def reviewed_unit(run_case):
 def test_native_search_revocation(run_case, reviewed_unit, monkeypatch, boundary):
     c, revoke = run_case, reviewed_unit
     ws = c['workspace']
-    approve_page_license_fixture(c['dsn'], ws, c['project'], URL)
     if boundary == 'reserved':
         prepare(c)
     if boundary in {'queued', 'reserved'}:
