@@ -387,7 +387,7 @@ body{margin:0;background:var(--buyeros-background);color:var(--buyeros-ink);font
   .live-sidebar{position:static;flex-wrap:wrap}
   .live-nav{flex:1 1 100%;flex-wrap:wrap;overflow-x:visible}
   .live-nav-group{flex-wrap:wrap;min-width:0;flex-shrink:1}
-  .live-nav-item{min-width:0}
+  .live-nav-item{min-width:0;max-width:100%;height:auto;min-height:36px;white-space:normal;overflow-wrap:anywhere}
 }
 @media(max-width:767px){.live-topbar .top-right{justify-content:flex-start}}
 .live-account-email { overflow-wrap: anywhere; }

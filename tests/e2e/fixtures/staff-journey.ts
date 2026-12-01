@@ -49,6 +49,7 @@ const journeyZh:Record<string,string>={
   "Draft list": "草稿列表",
   "Outreach preparations": "聯絡準備",
   "Edit offer": "編輯產品資料",
+  "Overview": "總覽",
   "Evidence": "證據",
   "Exact revision review": "精確版本審核",
   "Generate addressed draft": "產生已指定收件人的草稿",
