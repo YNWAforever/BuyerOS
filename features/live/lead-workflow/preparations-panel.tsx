@@ -303,7 +303,7 @@ function PreparationEditor({buyerId,locale,canEdit,canReview,origin,discussionId
   </>;
 }
 
-function preparationText(locale:LeadLocale,value:string){return locale==='zh-HK'?(liveZh[value]??leadText(locale,value)):value;}
+function preparationText(locale:LeadLocale,value:string){return (locale==='zh-HK'?liveZh[value]:undefined)??leadText(locale,value);}
 function DiscussionOriginLink({origin,locale,buyerId}:{origin:LeadPreparationOrigin;locale:LeadLocale;buyerId:string}){
   const {session}=useWorkspaceSession();
   const {workspace,project}=session.current();
