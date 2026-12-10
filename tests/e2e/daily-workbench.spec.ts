@@ -9,7 +9,7 @@ test('T27 usage, queue filters and manual outcome history survive refresh in bot
   await expect(page.locator('header select')).toBeEnabled({timeout:30_000});
   await page.locator('header select').selectOption('en');
   await expect(page.locator('html')).toHaveAttribute('lang','en');
-  const usage=page.getByRole('region',{name:'Usage'});
+  const usage=page.getByRole('region',{name:'Usage',exact:true});
   await expect(usage).toContainText('New accepted companies');
   await expect(usage).toContainText('1');
   await expect(page.getByRole('region',{name:'Daily work queue'})).toBeVisible();
@@ -48,7 +48,7 @@ test('T27 usage, queue filters and manual outcome history survive refresh in bot
   await page.route(usagePath,route=>route.fulfill({status:503,contentType:'application/json',
     headers:{'Access-Control-Allow-Origin':'http://localhost:5173'},
     body:JSON.stringify({code:'METRIC_UNAVAILABLE',message:'fixture outage',request_id:'11111111-1111-4111-8111-111111111111',retryable:true})}));
-  const zhUsage=page.getByRole('region',{name:'使用量'});
+  const zhUsage=page.getByRole('region',{name:'使用量',exact:true});
   await zhUsage.getByRole('button',{name:'更新使用量'}).click();
   await expect(zhUsage.getByRole('alert')).toContainText('Request ID: 11111111-1111-4111-8111-111111111111');
   await expect(zhUsage).not.toContainText('新接納公司');
@@ -227,7 +227,7 @@ test('T29 live operations and results text meets measured AA contrast in both lo
       await expect.poll(()=>new URL(page.url()).pathname).toBe(path);
       const routeRegion=path==='/app'?(locale==='en'?'Daily work queue':'每日工作佇列')
         :path==='/app/results'?(locale==='en'?'Usage':'使用量'):(locale==='en'?'Work queue':'工作佇列');
-      const region=page.getByRole('region',{name:routeRegion});
+      const region=page.getByRole('region',{name:routeRegion,exact:true});
       await expect(region).toBeVisible({timeout:30_000});
       if(path==='/app/results')await expect(region).not.toContainText(/Loading usage|載入使用量/,{timeout:30_000});
       if(path==='/app/operations')await expect(region).not.toContainText(/Loading|載入中/,{timeout:30_000});
