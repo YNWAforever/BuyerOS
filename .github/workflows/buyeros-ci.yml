@@ -1251,12 +1251,12 @@ jobs:
         run: |
           mkdir -p test-results artifacts/c61
           pnpm exec playwright test --config playwright.buyer.config.ts tests/e2e/buyer-results.spec.ts --workers=1 --list --reporter=json > artifacts/c61/buyers-discovery.json
-          python scripts/check-required-tests.py --playwright-discovery artifacts/c61/buyers-discovery.json --expected-count 1 --expected-file buyer-results.spec.ts --discovery-only
+          python scripts/check-required-tests.py --playwright-discovery artifacts/c61/buyers-discovery.json --expected-count 3 --expected-file buyer-results.spec.ts --discovery-only
       - run: pnpm exec playwright test --config playwright.buyer.config.ts tests/e2e/buyer-results.spec.ts --workers=1 --reporter=line,junit
         env:
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: test-results/buyers.xml
       - run: |
-          python scripts/check-required-tests.py --playwright-discovery artifacts/c61/buyers-discovery.json --expected-count 1 --expected-file buyer-results.spec.ts --junit test-results/buyers.xml
+          python scripts/check-required-tests.py --playwright-discovery artifacts/c61/buyers-discovery.json --expected-count 3 --expected-file buyer-results.spec.ts --junit test-results/buyers.xml
           mkdir -p artifacts/ci-t30/buyers
           cp artifacts/c61/buyers-discovery.json artifacts/ci-t30/buyers/discovery.json
           cp -r test-results/. artifacts/ci-t30/buyers/

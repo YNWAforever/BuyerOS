@@ -1,5 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {signInWorkbench as signIn,resetWorkbenchFixtureRateWindows,workspace,project} from './fixtures/workbench-auth';
+import {observeWorkspaceLocale} from './fixtures/journey-input';
 const browserApiOrigin=process.env.BUYEROS_E2E_FRONTEND==='vercel-built'?'http://localhost:5173':'http://127.0.0.1:8000';
 
 test.beforeEach(async()=>{await resetWorkbenchFixtureRateWindows();});
@@ -163,13 +164,15 @@ test('T29 manual locale remains usable while preference loads and saves with its
   const savedVersion=(await savedResponse.json()).data.version;
   expect(preferenceWrites).toEqual([`"${loaded.version}"`,`"${resetVersion}"`]);
   await expect(page.locator('html')).toHaveAttribute('lang','zh-HK');
-  const restoredPreference=page.waitForResponse(response=>isPreference(response)&&response.request().method()==='GET'&&response.status()===200,{timeout:30_000});
-  await page.reload();
-  await expect(page.getByRole('combobox',{name:/^(Project|專案)$/}))
-    .toHaveValue(project,{timeout:30_000});
-  const restored=(await (await restoredPreference).json()).data;
-  expect(restored.locale).toBe('zh-HK');
-  expect(restored.version).toBe(savedVersion);
+  const restoredPreference=observeWorkspaceLocale(page,workspace);
+  try{
+    await page.reload();
+    await expect(page.getByRole('combobox',{name:/^(Project|專案)$/}))
+      .toHaveValue(project,{timeout:30_000});
+    const restored=await restoredPreference.settle();
+    expect(restored.locale).toBe('zh-HK');
+    expect(restored.version).toBe(savedVersion);
+  }finally{restoredPreference.dispose();}
   await expect(page.locator('header select')).toHaveValue('zh-HK',{timeout:30_000});
   await expect(page.locator('html')).toHaveAttribute('lang','zh-HK');
   await page.screenshot({path:'test-results/pr11-ci-followup-20261006/locale-restored-zh.png',fullPage:true});
