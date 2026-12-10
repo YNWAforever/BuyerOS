@@ -38,7 +38,7 @@ export function BulkManifestMaintenance({query,canAssign,canReview,canManage,own
  },[manifest?.id,manifest?.status,manifest?.expires_at]);
  useEffect(()=>{if(!manifest&&!pending&&restorePreviewFocus.current){restorePreviewFocus.current=false;previewButton.current?.focus();}},[manifest,pending]);
  useEffect(()=>{let active=true;const identity=session.identity();if(!canAssign||sourceJobId)return;
-  const ctx=buyerOperationContext(session);void createOperationClient(client).requestOperation('listEligibleAssignees',{path:{workspace_id:ctx.workspace},query:{q,offset,limit:20}},ctx).then(value=>{if(active&&session.isCurrent(identity))setColleagues(value);}).catch(cause=>{if(active&&!(cause instanceof LiveCancelled))setError(describeLiveError(cause));});return()=>{active=false;};
+  const ctx=buyerOperationContext(session);void createOperationClient(client).requestOperation('listEligibleAssignees',{path:{workspace_id:ctx.workspace},query:{q,offset,limit:20,project_id:ctx.project??undefined}},ctx).then(value=>{if(active&&session.isCurrent(identity))setColleagues(value);}).catch(cause=>{if(active&&!(cause instanceof LiveCancelled))setError(describeLiveError(cause));});return()=>{active=false;};
  },[client,session,canAssign,q,offset,sourceJobId]);
  useEffect(()=>{let active=true;const identity=session.identity();const id=sourceJob?.manifest_id??new URLSearchParams(window.location.search).get('bulk_manifest');if(!id)return;
   void readManifest(client,session,id).then(value=>{if(!active||!session.isCurrent(identity))return;

@@ -65,7 +65,7 @@ jobs:
           mkdir -p test-results
           pnpm test:core --test-reporter=junit --test-reporter-destination=test-results/core-client.xml --test-reporter=spec --test-reporter-destination=stdout
           python scripts/check-required-tests.py --junit test-results/core-client.xml
-          python -c "import xml.etree.ElementTree as E; cases=list(E.parse('test-results/core-client.xml').getroot().iter('testcase')); names={c.get('name') for c in cases}; assert len(cases)==len(names)==212, 'missing, duplicate or file-only core client execution'"
+          python -c "import xml.etree.ElementTree as E; cases=list(E.parse('test-results/core-client.xml').getroot().iter('testcase')); names={c.get('name') for c in cases}; assert len(cases)==len(names)==221, 'missing, duplicate or file-only core client execution'"
       - run: node tests/domain-checks.mjs
       - run: node tests/live-adapter-checks.mjs
       - run: node tests/buyer-import-checks.mjs
@@ -75,7 +75,7 @@ jobs:
           mkdir -p artifacts/lead-workflow
           node --test --test-reporter=junit --test-reporter-destination=artifacts/lead-workflow/lead-client.xml tests/lead-intents.test.mjs
           python scripts/check-required-tests.py --junit artifacts/lead-workflow/lead-client.xml
-          python -c "import xml.etree.ElementTree as E; cases=list(E.parse('artifacts/lead-workflow/lead-client.xml').getroot().iter('testcase')); names={(c.get('classname'),c.get('name')) for c in cases}; assert len(cases)==len(names)==6, 'missing, duplicate or file-only lead client execution'"
+          python -c "import xml.etree.ElementTree as E; cases=list(E.parse('artifacts/lead-workflow/lead-client.xml').getroot().iter('testcase')); names={(c.get('classname'),c.get('name')) for c in cases}; assert len(cases)==len(names)==7, 'missing, duplicate or file-only lead client execution'"
           python -m unittest discover -s tests -p test_lead_workflow_ci_registration.py -v
       - name: Verify controlled policy client recovery
         run: |
@@ -127,7 +127,7 @@ jobs:
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('test-results/conversation-studio.xml').getroot().iter('testcase'))
           names = {case.get('name') for case in cases}
-          assert len(cases) == len(names) == 40, (len(cases), sorted(names))
+          assert len(cases) == len(names) == 42, (len(cases), sorted(names))
           assert not [c.get('name') for c in cases if any(c.find(tag) is not None for tag in ('skipped', 'failure', 'error'))]
           required = {
               'turn metrics dashboard shows bounded project aggregates and fails closed',
@@ -692,13 +692,13 @@ jobs:
         working-directory: services/api
         run: |
           uv run --frozen pytest tests --collect-only -q > artifacts/c61-full-discovery.txt
-          python ../../scripts/check-required-tests.py --pytest-discovery artifacts/c61-full-discovery.txt --expected-count 4117 --discovery-only
+          python ../../scripts/check-required-tests.py --pytest-discovery artifacts/c61-full-discovery.txt --expected-count 4284 --discovery-only
       - name: Prepare owned marketing intake fixture
         working-directory: services/api
         run: uv run --frozen python tools/run_marketing_intake.py --github-env --receipt artifacts/marketing-api.target.json
       - run: uv run --frozen pytest tests -q --junitxml=artifacts/tests.xml
         working-directory: services/api
-      - run: python scripts/check-required-tests.py --pytest-discovery services/api/artifacts/c61-full-discovery.txt --expected-count 4117 --junit services/api/artifacts/tests.xml
+      - run: python scripts/check-required-tests.py --pytest-discovery services/api/artifacts/c61-full-discovery.txt --expected-count 4284 --junit services/api/artifacts/tests.xml
       - name: Clean owned marketing intake fixture
         if: ${{ always() && hashFiles('services/api/artifacts/marketing-api.target.json') != '' }}
         working-directory: services/api
@@ -1095,6 +1095,93 @@ jobs:
             test-results/cloudflare-continuity-*-fixture.png
           if-no-files-found: error
 
+  gtmos-r1-review-panel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BUYEROS_STRICT_INTEGRATION: '1'
+      BUYEROS_E2E_FRONTEND: vercel-built
+      NEXT_PUBLIC_CONVERSATION_HOME: 'true'
+      PLAYWRIGHT_JUNIT_OUTPUT_FILE: artifacts/gtmos-r1/results.xml
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv==0.11.27
+      - run: pnpm install --frozen-lockfile
+      - run: uv sync --frozen
+        working-directory: services/api
+      - run: uv sync --frozen
+        working-directory: services/worker
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node scripts/run-vercel.mjs build
+      - name: Check every R1 case against the emitted build and disposable PostgreSQL
+        shell: bash
+        run: |
+          mkdir -p artifacts/gtmos-r1
+          git rev-parse HEAD > artifacts/gtmos-r1/commit.txt
+          suite=(pnpm exec playwright test --config playwright.gtmos-r1.config.ts --workers=1)
+          discovery=artifacts/gtmos-r1/discovery.json
+          "${suite[@]}" --list --reporter=json > "$discovery"
+          inventory=(--playwright-discovery "$discovery" --expected-count 11)
+          for spec in entry handoff navigation profile reports review-queue run-scope search; do
+            inventory+=(--expected-file "gtmos-r1-$spec.spec.ts")
+          done
+          python scripts/check-required-tests.py "${inventory[@]}" --discovery-only
+          "${suite[@]}" --reporter=line,junit
+          python scripts/check-required-tests.py "${inventory[@]}" --junit "$PLAYWRIGHT_JUNIT_OUTPUT_FILE"
+      - name: Verify the reviewed campaign and sales-owner handoff
+        shell: bash
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: artifacts/reviewed-campaign/results.xml
+        run: |
+          mkdir -p artifacts/reviewed-campaign
+          git rev-parse HEAD > artifacts/reviewed-campaign/commit.txt
+          suite=(pnpm exec playwright test --config playwright.reviewed-campaign.config.ts --workers=1)
+          discovery=artifacts/reviewed-campaign/discovery.json
+          "${suite[@]}" --list --reporter=json > "$discovery"
+          inventory=(--playwright-discovery "$discovery" --expected-count 3 --expected-file gtmos-r1-handoff.spec.ts --expected-file reviewed-campaign-access.spec.ts)
+          python scripts/check-required-tests.py "${inventory[@]}" --discovery-only
+          "${suite[@]}" --reporter=line,junit
+          python scripts/check-required-tests.py "${inventory[@]}" --junit "$PLAYWRIGHT_JUNIT_OUTPUT_FILE"
+      - name: Record verified browser results in the job summary
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          for suite in ('gtmos-r1', 'reviewed-campaign'):
+              folder = Path('artifacts') / suite
+              cases = ET.parse(folder / 'results.xml').findall('.//testcase')
+              print(f"### {suite} at `{(folder / 'commit.txt').read_text().strip()}`\n")
+              for case in cases:
+                  print(f"- Passed `{case.get('classname')}` — {case.get('name')}")
+              print()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gtmos-r1-review-panel-${{ github.sha }}
+          path: |
+            artifacts/gtmos-r1/commit.txt
+            artifacts/gtmos-r1/discovery.json
+            artifacts/gtmos-r1/results.xml
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reviewed-campaign-${{ github.sha }}
+          path: artifacts/reviewed-campaign/
+          if-no-files-found: error
+
   browser-continuity:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -1164,12 +1251,12 @@ jobs:
         run: |
           mkdir -p test-results artifacts/c61
           pnpm exec playwright test --config playwright.buyer.config.ts tests/e2e/buyer-results.spec.ts --workers=1 --list --reporter=json > artifacts/c61/buyers-discovery.json
-          python scripts/check-required-tests.py --playwright-discovery artifacts/c61/buyers-discovery.json --expected-count 1 --expected-file buyer-results.spec.ts --discovery-only
+          python scripts/check-required-tests.py --playwright-discovery artifacts/c61/buyers-discovery.json --expected-count 3 --expected-file buyer-results.spec.ts --discovery-only
       - run: pnpm exec playwright test --config playwright.buyer.config.ts tests/e2e/buyer-results.spec.ts --workers=1 --reporter=line,junit
         env:
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: test-results/buyers.xml
       - run: |
-          python scripts/check-required-tests.py --playwright-discovery artifacts/c61/buyers-discovery.json --expected-count 1 --expected-file buyer-results.spec.ts --junit test-results/buyers.xml
+          python scripts/check-required-tests.py --playwright-discovery artifacts/c61/buyers-discovery.json --expected-count 3 --expected-file buyer-results.spec.ts --junit test-results/buyers.xml
           mkdir -p artifacts/ci-t30/buyers
           cp artifacts/c61/buyers-discovery.json artifacts/ci-t30/buyers/discovery.json
           cp -r test-results/. artifacts/ci-t30/buyers/
@@ -1191,9 +1278,9 @@ jobs:
         run: |
           mkdir -p artifacts/lead-workflow
           pnpm exec playwright test --config playwright.lead-workflow.config.ts --list --reporter=json > artifacts/lead-workflow/discovery.json
-          python scripts/check-required-tests.py --playwright-discovery artifacts/lead-workflow/discovery.json --expected-count 46 --expected-file lead-evidence.spec.ts --expected-file lead-preparations.spec.ts --expected-file lead-workflow.spec.ts --expected-file pilot-budget.spec.ts --expected-file t21-daily.spec.ts --expected-file t21-scale.spec.ts --discovery-only
+          python scripts/check-required-tests.py --playwright-discovery artifacts/lead-workflow/discovery.json --expected-count 47 --expected-file lead-evidence.spec.ts --expected-file lead-preparations.spec.ts --expected-file lead-workflow.spec.ts --expected-file pilot-budget.spec.ts --expected-file t21-daily.spec.ts --expected-file t21-scale.spec.ts --discovery-only
           services/api/.venv/bin/python services/api/tools/create_policy_test_target.py --receipt artifacts/lead-workflow/policy-browser.target.json --run-suite native-browser
-          python scripts/check-required-tests.py --playwright-discovery artifacts/lead-workflow/discovery.json --expected-count 46 --expected-file lead-evidence.spec.ts --expected-file lead-preparations.spec.ts --expected-file lead-workflow.spec.ts --expected-file pilot-budget.spec.ts --expected-file t21-daily.spec.ts --expected-file t21-scale.spec.ts --junit test-results/lead-workflow.xml
+          python scripts/check-required-tests.py --playwright-discovery artifacts/lead-workflow/discovery.json --expected-count 47 --expected-file lead-evidence.spec.ts --expected-file lead-preparations.spec.ts --expected-file lead-workflow.spec.ts --expected-file pilot-budget.spec.ts --expected-file t21-daily.spec.ts --expected-file t21-scale.spec.ts --junit test-results/lead-workflow.xml
           cp test-results/lead-workflow.xml artifacts/lead-workflow/lead-workflow.xml
       - name: Verify controlled policy activation without external work
         env:

@@ -161,7 +161,29 @@ def _seed_buyers(conn) -> None:
                     ("e8000000-0000-4000-8000-000000000001", WORKSPACE_ID, buyer, fit,
                      "e0000000-0000-4000-8000-000000000004"),
                 )
+    if os.environ.get("BUYEROS_E2E_GTMOS_R1") == "1" and buyer_count >= 2:
+        _seed_run_buyer_scope(conn, project, icp)
 
+
+def _seed_run_buyer_scope(conn, project: str, icp: str) -> None:
+    """Distinct buyers, repeated observations and an unmapped candidate across runs."""
+    import uuid
+
+    for suffix, candidates in ((1, [1, 1, None]), (2, [2]), (3, [])):
+        run_id = f"e9710000-0000-4000-8000-{suffix:012x}"
+        conn.execute(
+            "INSERT INTO search_runs(id, workspace_id, project_id, icp_version_id, status, stage, "
+            "target_companies, raw_result_count) VALUES (%s, %s, %s, %s, 'completed', 'review', 1, %s)",
+            (run_id, WORKSPACE_ID, project, icp, len(candidates)),
+        )
+        for ordinal, company_index in enumerate(candidates):
+            company_id = f"e3000000-0000-4000-8000-{company_index:012x}" if company_index else None
+            url = f"https://run-{suffix}.example.test/observation-{ordinal}"
+            conn.execute(
+                "INSERT INTO raw_candidates(id, workspace_id, run_id, source_url, normalized_url, "
+                "canonical_company_id, merge_state) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (uuid.uuid4(), WORKSPACE_ID, run_id, url, url, company_id, "created" if company_id else "unmapped"),
+            )
 
 
 def _seed_quote_context(conn) -> None:
@@ -465,6 +487,111 @@ def main() -> None:
         get_settings.cache_clear()
         app = create_app()
         app.dependency_overrides[get_principal] = fake_principal
+        from uuid import UUID
+        from buyeros_api.services.synthetic_trials import SyntheticPaymentSource, selected_synthetic_payment_source
+
+        if os.environ.get('BUYEROS_E2E_CAMPAIGNS') == '1':
+            from buyeros_api.api.routes.email_campaigns import router as campaign_router
+            from tools.seed_campaign_pilot import install
+            reviewed_buyers = None
+            pilot_project = UUID('e1000000-0000-4000-8000-000000000001')
+            if os.environ.get('BUYEROS_E2E_REVIEWED_CAMPAIGN') == '1':
+                from tools.seed_lead_workflow_fixture import BUYERS, PROJECT, reset_lead_workflow_fixture
+                reset_lead_workflow_fixture(owner_dsn, review_namesakes=True)
+                pilot_project = UUID(PROJECT)
+                reviewed_buyers = BUYERS[:2]
+            install(owner_dsn, UUID(WORKSPACE_ID), pilot_project,
+                    simulated_dispatch=os.environ.get('BUYEROS_E2E_CAMPAIGN_DISPATCH') == '1')
+            app.state.campaign_projects = {(UUID(WORKSPACE_ID), pilot_project)}
+            app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_ID)
+            app.include_router(campaign_router)
+            if os.environ.get('BUYEROS_E2E_CAMPAIGN_DISPATCH') == '1':
+                from datetime import datetime, timezone
+                from pydantic import AwareDatetime
+                from tools.campaign_dispatch_fixture import FictionalProvider, run as run_campaign_batch
+                with psycopg.connect(owner_dsn) as db:
+                    connection_id = db.execute('SELECT connection_id FROM campaign_pilot.dispatch_config '
+                        'WHERE workspace_id=%s AND project_id=%s', (WORKSPACE_ID, pilot_project)).fetchone()[0]
+                fake_email = FictionalProvider(owner_dsn, connection_id)
+                from tools.campaign_reply_fixture import deliver_sample_reply, seed_accounts
+                from buyeros_api.api.deps import tenant_scoped
+                with psycopg.connect(owner_dsn) as db:
+                    seed_accounts(db, UUID(WORKSPACE_ID), pilot_project, UUID('e0000000-0000-4000-8000-000000000005'), UUID(MEMBERSHIP_ID), reviewed_buyers=reviewed_buyers)
+
+                @app.post('/fixture/campaign-reply/{request_id}', include_in_schema=False)
+                async def receive_fictional_reply(request_id: UUID, request: Request):
+                    if fake_principal(request).subject != 'admin':
+                        raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
+                    async with tenant_scoped(UUID(WORKSPACE_ID)) as session:
+                        reply_id = await deliver_sample_reply(session, UUID(WORKSPACE_ID), pilot_project, connection_id, request_id)
+                    return {'fixture_only': True, 'id': reply_id}
+
+                @app.post('/fixture/advance-campaign-dispatch', include_in_schema=False)
+                async def advance_campaign_dispatch(request: Request, at: AwareDatetime | None = None, delay_ack: bool = False):
+                    if fake_principal(request).subject != 'admin':
+                        raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
+                    provider = FictionalProvider(owner_dsn, connection_id, delay_ack=True) if delay_ack else fake_email
+                    results = await run_campaign_batch(owner_dsn, UUID(WORKSPACE_ID), pilot_project, provider,
+                                                       at or datetime.now(timezone.utc))
+                    return {'fixture_only': True, 'results': results}
+        if os.environ.get('BUYEROS_E2E_CRM_MATCHING') == '1':
+            from buyeros_api.api.routes.crm_matching import router as crm_router
+            from tools.seed_crm_matching import install as install_crm_matching
+
+            workspace = UUID(WORKSPACE_ID)
+            project = UUID('e1000000-0000-4000-8000-000000000001')
+            reviewer = UUID('e0000000-0000-4000-8000-000000000004')
+            members = [UUID(f'e0000000-0000-4000-8000-{suffix:012d}') for suffix in (5, 3, 7, 9)]
+            unit, connection, finance_account = install_crm_matching(owner_dsn, workspace, project, reviewer, members)
+            app.state.unit_scope_fixture_workspace = workspace
+            app.state.crm_matching_projects = {(workspace, project): (unit, connection)}
+            app.include_router(crm_router)
+            if os.environ.get('BUYEROS_E2E_ORDER_FINANCE') == '1':
+                from buyeros_api.api.routes.order_finance import router as order_finance_router
+                from tools.seed_order_finance import install as install_order_finance, simulate_outage
+
+                operational_feed = install_order_finance(owner_dsn, workspace, project, unit, finance_account)
+                app.state.order_finance_projects = {(workspace, project): (unit, operational_feed)}
+                app.include_router(order_finance_router)
+
+                @app.post('/fixture/order-finance-outage', include_in_schema=False)
+                def order_finance_outage(request: Request):
+                    if fake_principal(request).subject != 'admin':
+                        raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
+                    simulate_outage(owner_dsn, workspace, unit, operational_feed)
+                    return {'fixture_only': True}
+
+            @app.post('/fixture/crm-handoff/{account_id}/{opportunity_id}/{request_id}', include_in_schema=False)
+            async def advance_crm_handoff(account_id: UUID, opportunity_id: UUID, request_id: UUID, request: Request):
+                from buyeros_api.api.deps import get_engine
+                from buyeros_api.services.crm_handoffs import process
+                from tools.crm_connector_fixture import FictionalCrm
+
+                if fake_principal(request).subject != 'admin':
+                    raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
+                params = {'ws': workspace, 'project': project, 'unit': unit, 'connection': connection,
+                          'account': account_id, 'opportunity': opportunity_id}
+                provider = FictionalCrm(owner_dsn, workspace, unit, connection, delay_ack=True)
+                state = await process(get_engine(), provider, params, request_id)
+                return {'fixture_only': True, 'state': state}
+        if os.environ.get('BUYEROS_E2E_ROLLOUT_ROLLBACK') == '1':
+            from tools.rollout_rollback_fixture import pause_connectors
+
+            if any(os.environ.get(flag) != '1' for flag in ('BUYEROS_E2E_CAMPAIGNS', 'BUYEROS_E2E_CAMPAIGN_DISPATCH', 'BUYEROS_E2E_CRM_MATCHING')):
+                raise RuntimeError('Rollback rehearsal requires both fictional connectors')
+
+            @app.post('/fixture/rollout-rollback', include_in_schema=False)
+            def rollback_rollout(request: Request):
+                if fake_principal(request).subject != 'admin':
+                    raise ApiError(403, 'PERMISSION_DENIED', 'fixture administrator required')
+                pause_connectors(owner_dsn, workspace, project, unit, connection)
+                admitted = os.environ.get('BUYEROS_SALES_WORKSPACE_IDS', '').split(',')
+                os.environ['BUYEROS_SALES_WORKSPACE_IDS'] = ','.join(item for item in admitted if item.strip() != WORKSPACE_ID)
+                return {'fixture_only': True}
+        if os.environ.get('BUYEROS_E2E_UNIT_ACCESS') == '1':
+            app.state.unit_scope_fixture_workspace = UUID(WORKSPACE_ID)
+        payment_source = SyntheticPaymentSource(UUID(WORKSPACE_ID), UUID('e0000000-0000-4000-8000-000000000004'))
+        app.dependency_overrides[selected_synthetic_payment_source] = lambda: payment_source
         if os.environ.get("BUYEROS_E2E_POLICY_ACTIVATION") == "1":
             @app.post("/fixture/policy-reset", include_in_schema=False)
             def reset_policy():
@@ -488,13 +615,13 @@ def main() -> None:
             from fastapi import Body
             @app.post("/fixture/lead-scenario", include_in_schema=False)
             def lead_fixture_scenario(scenario: str = Body(embed=True)):
-                if scenario not in {"expire_channel", "product_caveat", "second_purchaser", "t21_named_members"}:
+                if scenario not in {"expire_channel", "expire_employment_source", "product_caveat", "second_purchaser", "t21_named_members", "paged_owners"}:
                     raise ApiError(422, "INVALID_REQUEST", "unsupported fixture scenario")
                 result=apply_lead_fixture_scenario(owner_dsn, scenario)
                 return result or {"fixture_only": True}
             @app.post("/fixture/lead-reset", include_in_schema=False)
-            def reset_lead_fixture():
-                reset_lead_workflow_fixture(owner_dsn)
+            def reset_lead_fixture(review_namesakes: bool = False):
+                reset_lead_workflow_fixture(owner_dsn, review_namesakes=review_namesakes)
                 return {"fixture_only": True, "project_id": LEAD_PROJECT}
 
             @app.post("/fixture/lead-revoke-admin", include_in_schema=False)

@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import json
+import os
 import uuid
 from datetime import datetime, timezone, timedelta
 
@@ -32,7 +33,7 @@ def _guard(dsn):
         assert db.execute("SELECT name FROM workspaces WHERE id=%s", (WORKSPACE,)).fetchone() == ("E2E fixture workspace",)
 
 
-def reset_lead_workflow_fixture(dsn):
+def reset_lead_workflow_fixture(dsn, *, review_namesakes=False):
     _guard(dsn)
     with psycopg.connect(dsn) as db:
         # A canceled browser can leave an apply request finishing on the server.
@@ -73,12 +74,17 @@ def reset_lead_workflow_fixture(dsn):
         db.execute("UPDATE project_buyers SET owner_user_id=NULL,version=1 "
                    "WHERE workspace_id=%s AND project_id=%s AND id=ANY(%s::uuid[])",
                    (WORKSPACE,PROJECT,BUYERS))
+        # Only the queue rehearsal moves its source-backed buyer beside its namesake on page two.
+        display_name = 'Fixture Rice Buyer 24' if review_namesakes else 'Fixture Rice Buyer 01'
+        db.execute("UPDATE companies SET display_name=%s, legal_name=%s WHERE workspace_id=%s AND id=%s",
+                   (display_name, display_name, WORKSPACE, COMPANIES[0]))
         db.execute("DELETE FROM api_rate_windows WHERE workspace_id=%s", (WORKSPACE,))
         db.execute("UPDATE workspace_preferences SET locale='en' WHERE workspace_id=%s", (WORKSPACE,))
+    documents = seed_prospect_handoff_sources(dsn) if os.environ.get('BUYEROS_E2E_GTMOS_R1') == '1' else (DOCUMENT,)
     from tests.policy_activation_fixtures import approve_native_fixture
     approve_native_fixture(dsn, WORKSPACE, PROJECT, ADMIN,
-                           domains=tuple(f"buyer{index+1}.example.test" for index in range(24)),
-                           documents=(DOCUMENT,))
+                            domains=tuple(f"buyer{index+1}.example.test" for index in range(24)),
+                            documents=documents)
     asyncio.run(_seed_records(dsn))
 
 
@@ -118,6 +124,34 @@ def seed_lead_workflow_fixture(dsn):
     reset_lead_workflow_fixture(dsn)
 
 
+def seed_prospect_handoff_sources(dsn):
+    """Two approved, dated offer revisions for the isolated R1 browser journey."""
+    _guard(dsn)
+    alternate = "e3600000-0000-4000-8000-000000000002"
+    alternate_fact = "e3500000-0000-4000-8000-000000000002"
+    first = {"id": FACT, "field": "product", "value": "Thai jasmine rice", "provenance": "document_excerpt",
+             "approved": False, "source_document_id": DOCUMENT, "excerpt": "Thai jasmine rice. Fictional fixture source."}
+    second = {"id": alternate_fact, "field": "value_proposition", "value": "Trial lots are available",
+              "provenance": "document_excerpt", "approved": False, "source_document_id": alternate,
+              "excerpt": "Trial lots are available. Fictional fixture source."}
+    with psycopg.connect(dsn) as db:
+        db.execute("UPDATE project_buyers SET version=version+1 WHERE id=%s", (BUYERS[0],))
+        db.execute("UPDATE projects SET language_preferences=ARRAY['en','zh-HK'] WHERE id=%s", (PROJECT,))
+        db.execute("UPDATE offer_documents SET fact_candidates=%s::jsonb,version=2 WHERE id=%s",
+                   (json.dumps([first]), DOCUMENT))
+        db.execute("INSERT INTO offer_documents(id,workspace_id,project_id,kind,filename,media_type,status,version,"
+                   "sha256,retention_until,fact_candidates) VALUES (%s,%s,%s,'upload','Fixture trial terms.txt',"
+                   "'text/plain','ready',4,%s,now()+interval '90 days',%s::jsonb) "
+                   "ON CONFLICT(id) DO UPDATE SET status=EXCLUDED.status,version=EXCLUDED.version, "
+                   "retention_until=EXCLUDED.retention_until,fact_candidates=EXCLUDED.fact_candidates,deleted_at=NULL",
+                   (alternate, WORKSPACE, PROJECT, "a"*64, json.dumps([second])))
+        content = db.execute("SELECT content FROM icp_versions WHERE id=%s", (ICP,)).fetchone()[0]
+        content.update(offer_facts=[first, second], offer_document_ids=[DOCUMENT, alternate])
+        db.execute("UPDATE icp_versions SET content=%s::jsonb,content_hash=%s WHERE id=%s",
+                   (json.dumps(content), canonical_hash(content), ICP))
+    return DOCUMENT, alternate
+
+
 def apply_lead_fixture_scenario(dsn, scenario):
     _guard(dsn)
     if scenario == "second_purchaser":
@@ -127,6 +161,15 @@ def apply_lead_fixture_scenario(dsn, scenario):
             db.execute("UPDATE contact_points SET retention_expires_at=now()-interval '1 second' "
                        "WHERE workspace_id=%s AND company_id=ANY(%s::uuid[])",
                        (WORKSPACE, COMPANIES))
+        elif scenario == "expire_employment_source":
+            expired = db.execute("UPDATE lead_private_payloads AS payload "
+                                 "SET retention_expires_at=now()-interval '1 second' "
+                                 "FROM lead_observations AS observation "
+                                 "WHERE payload.id=observation.payload_id AND payload.workspace_id=observation.workspace_id "
+                                 "AND observation.workspace_id=%s AND observation.project_id=%s AND observation.buyer_id=%s "
+                                 "AND observation.claim='employment'", (WORKSPACE, PROJECT, BUYERS[0]))
+            if expired.rowcount != 1:
+                raise ValueError("expected one original employment observation after fixture reset")
         elif scenario == "t21_named_members":
             # Only the verified disposable E2E workspace and its existing actors.
             names = {
@@ -142,6 +185,20 @@ def apply_lead_fixture_scenario(dsn, scenario):
                 db.execute("UPDATE project_buyers SET owner_user_id=%s,version=version+1 "
                            "WHERE id=%s AND workspace_id=%s AND project_id=%s",
                            (actor,buyer,WORKSPACE,PROJECT))
+        elif scenario == "paged_owners":
+            owner_id = "e3700000-0000-4000-8000-000000000017"
+            for number in range(1, 18):
+                user = f"e3700000-0000-4000-8000-{number:012d}"
+                membership = f"e3800000-0000-4000-8000-{number:012d}"
+                name = "Fixture Morgan Chan" if user == owner_id else f"Fixture Queue Colleague {number:02d}"
+                db.execute("INSERT INTO users(id,issuer,subject,display_name) VALUES (%s,'urn:buyeros:e2e',%s,%s) "
+                           "ON CONFLICT(id) DO UPDATE SET display_name=EXCLUDED.display_name",
+                           (user, f"queue-colleague-{number}", name))
+                db.execute("INSERT INTO memberships(id,workspace_id,user_id,roles,active) "
+                           "VALUES (%s,%s,%s,ARRAY['operator'],true) ON CONFLICT(id) DO UPDATE SET active=true",
+                           (membership, WORKSPACE, user))
+            db.execute("UPDATE project_buyers SET owner_user_id=%s,version=version+1 "
+                       "WHERE id=%s AND workspace_id=%s AND project_id=%s", (owner_id, BUYERS[1], WORKSPACE, PROJECT))
         elif scenario == "product_caveat":
             content = db.execute("SELECT content FROM icp_versions WHERE id=%s", (ICP,)).fetchone()[0]
             content["offer_facts"] = []

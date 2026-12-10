@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     worker_current_secret: SecretStr | None = Field(default=None, repr=False, exclude=True)
     worker_previous_key_id: str | None = None
     worker_previous_secret: SecretStr | None = Field(default=None, repr=False, exclude=True)
+    # Optional pilot bundles. Each value is an exact identifier list; see pilot_entitlements.
+    campaign_projects: str | None = None
+    crm_projects: str | None = None
+    order_finance_projects: str | None = None
+    unit_access_workspaces: str | None = None
 
     @field_validator("execution_database_url")
     @classmethod

@@ -35,6 +35,11 @@ export type MessagePart=TextPart|CitationsPart|ToolActivityPart|ProposalPart|Out
 export type TurnNotice={code:string;message:string;recovery?:Recovery};
 export type ConversationTurn={id:string;status:TurnStatus;parts:MessagePart[];notices:TurnNotice[]};
 export type SelectedSource={id:string;label:string};
+export function pinnedOfferDocument(id:string){
+  const match=/^document:([a-f0-9-]{36}):v([1-9][0-9]{0,15}):profile:([a-f0-9-]{36})$/.exec(id);
+  if(!match||!isUuid(match[1])||!isUuid(match[3])||!Number.isSafeInteger(Number(match[2])))return null;
+  return {id:`document:${match[1]}`,version:Number(match[2])};
+}
 export type ChatRunReference={id:string;label:string;status:string};
 export type ChatMessage={id:string;text:string;role:MessageRole;seq:number|null;clientMessageId:string|null;
   createdAt:number|null;parts:MessagePart[];turnId:string|null};

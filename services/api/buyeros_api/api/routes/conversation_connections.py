@@ -12,6 +12,7 @@ from ..errors import ApiError, envelope
 from ..idempotency import begin_idempotency, complete_idempotency, if_match_version
 from ...db.icp import Project
 from ...db.conversation_connections import DriveConnection
+from ...services.project_access import require_project_access
 from ...services import drive_mcp
 from ...services.conversation_connections import load
 from ...services.audit_service import append_audit
@@ -50,12 +51,15 @@ async def access(workspace_id, project_id, principal, *, admin=False, write=Fals
         operation = 'connectConversationDrive' if admin else 'getConversationDrive'
         if not permission_for_roles(member['roles'], operation):
             raise not_found()
+        await require_project_access(session, workspace_id, project_id, member['user_id'], write=write)
         query = select(Project).where(Project.workspace_id == workspace_id, Project.id == project_id, Project.status == 'active')
         # Serializes first connect as well as updates; members only acquire a shared lock.
         query = query.with_for_update() if write else query.with_for_update(read=True)
         if (await session.execute(query)).scalar_one_or_none() is None:
             raise not_found()
         yield session, member
+        if not write:
+            await require_project_access(session, workspace_id, project_id, member['user_id'])
 
 
 def data(row, member):

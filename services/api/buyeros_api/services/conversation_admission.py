@@ -29,6 +29,7 @@ from ..providers.live_model import ModelRequest, LiveModelAdapter, canonical_jso
 from ..providers.model_receipts import PostgresModelReceipts
 from ..settings import get_settings
 from .budget_service import lock_budget_workspace, reserve_operation
+from .project_access import require_project_access
 from .conversation_reply import ROUTE, resolve_sources
 from .policy_service import evaluate_current_policy, evaluate_current_policy_readonly
 from .research_policy_context import research_use
@@ -148,6 +149,7 @@ async def require_current_basis(session, request, capability, *, readonly=False)
     """Receipt claims and reads require current permission, sources and exact policy."""
     basis = request.basis
     ws, project_id, actor = (uuid.UUID(basis[key]) for key in ('workspace_id', 'project_id', 'actor_id'))
+    await require_project_access(session, ws, project_id, actor, write=not readonly)
     item = selected_configuration(request.market, request.language,
         ws, project_id)
     if item is not None and not isinstance(item, ProviderRegistration):
@@ -186,7 +188,7 @@ async def require_current_basis(session, request, capability, *, readonly=False)
             await session.execute(select(OfferDocument.id).where(OfferDocument.id.in_(
                 [uuid.UUID(value) for value in basis['document_ids']])).order_by(OfferDocument.id).with_for_update(read=True))
     grounding = await resolve_sources(session, workspace_id=ws, project_id=project_id,
-        source_ids=[source['citation']['id'] for source in basis['sources']], readonly=readonly)
+        source_ids=[source['citation']['id'] for source in basis['sources']], readonly=readonly, actor_id=actor)
     if not grounding.paid_eligible:
         raise ApiError(409, 'POLICY_BLOCKED', 'every selected fact needs an approved document policy scope')
     if make_basis(grounding, workspace_id=ws, project_id=project_id, actor_id=actor, question=basis['question'],
@@ -304,7 +306,7 @@ async def complete_conversation(engine, workspace_id, prepared):
                     raise ApiError(503, 'CONVERSATION_MODEL_QA_VERIFICATION', f'QA verification failed at {stage}.')
                 raise unavailable()
             saved = await store.get(ref)
-            if saved is None or saved['state'] != 'received':
+            if saved is None or saved['state'] != 'received' or not saved.get('response'):
                 raise unavailable()
             return saved['response']['assessment']
         except (ValueError, TimeoutError, asyncio.CancelledError) as exc:

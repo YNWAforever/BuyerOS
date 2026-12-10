@@ -2406,6 +2406,11 @@ export interface components {
         /** OutputVersion */
         OutputVersion: {
             /**
+             * Saved At
+             * @default null
+             */
+            saved_at: string | null;
+            /**
              * Id
              * Format: uuid
              */

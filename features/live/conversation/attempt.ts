@@ -8,6 +8,7 @@
  * new attempt.
  */
 import type {ChatThread} from './types';
+import {readTurnOfferSources,type TurnOfferSources} from '../../../services/live/conversation-turn';
 
 export type TurnAttempt={
   threadId:string|null;
@@ -16,6 +17,9 @@ export type TurnAttempt={
   skillId:string|null;
   language:'en'|'zh-HK';
   expectedVersion:number|null;
+  buyerId?:string;
+  buyerVersion?:number;
+  offerSources?:TurnOfferSources;
 };
 export type UnresolvedAttempt=TurnAttempt&{savedAt:number;routeKey:string};
 export function retryAttempt(previous:TurnAttempt|null,next:TurnAttempt):TurnAttempt{
@@ -30,7 +34,7 @@ export function messageHasAttempt(chat:ChatThread,clientMessageId:string):boolea
   return chat.messages.some(message=>message.clientMessageId===clientMessageId);
 }
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const routeKeyPattern=/^(new|home|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/i;
+const routeKeyPattern=/^(new|home|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|prospect:[a-f0-9-]{36}:[1-9][0-9]{0,15})$/i;
 const skill=/^[a-z0-9][a-z0-9-]{0,79}$/;
 export function readAttempt(value:unknown,expectedRouteKey?:string):UnresolvedAttempt|null{
   if(!value||typeof value!=='object')return null;
@@ -45,5 +49,12 @@ export function readAttempt(value:unknown,expectedRouteKey?:string):UnresolvedAt
   const routeKey=typeof row.routeKey==='string'&&routeKeyPattern.test(row.routeKey)?row.routeKey:null;
   if(threadId===undefined||!clientMessageId||!text||skillId===undefined||!language||expectedVersion===undefined||savedAt===null||!routeKey)return null;
   if(expectedRouteKey!==undefined&&routeKey!==expectedRouteKey)return null;
-  return {threadId,clientMessageId,text,skillId,language,expectedVersion,savedAt,routeKey};
+  const prospect=routeKey.startsWith('prospect:')?routeKey.split(':'):null;
+  const buyerId=prospect?.[1],buyerVersion=prospect?Number(prospect[2]):undefined;
+  if(row.buyerId!==buyerId||row.buyerVersion!==buyerVersion||
+    (buyerId&&(!uuid.test(buyerId)||!Number.isSafeInteger(buyerVersion)||threadId!==null)))return null;
+  const offerSources=readTurnOfferSources(row.offerSources);
+  if(row.offerSources!==undefined&&(!buyerId||!offerSources))return null;
+  return {threadId,clientMessageId,text,skillId,language,expectedVersion,savedAt,routeKey,
+    ...(buyerId?{buyerId,buyerVersion}:{}),...(offerSources?{offerSources}:{})};
 }

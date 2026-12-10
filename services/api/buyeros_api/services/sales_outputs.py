@@ -325,7 +325,7 @@ async def get_output(session,scope,output_id,revision=None,*,_seen=frozenset(),_
         await load(session,scope.workspace_id,scope.project_id,output.thread_id,scope.actor_id,lock=True)
     identity=(output.id,version.revision)
     if version.candidate.get('purged') is True:
-        return OutputVersion(id=output.id,revision=version.revision,visibility=version.visibility,
+        return OutputVersion(id=output.id,revision=version.revision,saved_at=version.created_at,visibility=version.visibility,
             availability='unavailable',kind=version.candidate['kind'],content=None,citations=[],dependencies=[],native_refs=[])
     candidate=OutputCandidate.model_validate(version.candidate)
     available=True
@@ -354,7 +354,7 @@ async def get_output(session,scope,output_id,revision=None,*,_seen=frozenset(),_
     except (ValueError,ApiError): available=False
     data=candidate.model_dump(mode='json') if available else dict(kind=candidate.kind,content=None,citations=[],dependencies=[],native_refs=[])
     # Never return task/thread identifiers or transcript backlinks, even for project shares.
-    return OutputVersion(id=output.id,revision=version.revision,visibility=version.visibility,
+    return OutputVersion(id=output.id,revision=version.revision,saved_at=version.created_at,visibility=version.visibility,
         availability='available' if available else 'unavailable',**data)
 
 

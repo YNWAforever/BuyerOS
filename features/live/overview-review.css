@@ -1,0 +1,13 @@
+.overview-review-queue {display:grid;gap:1rem;min-width:0}
+.overview-review {min-width:0}
+.overview-review .review-columns {display:grid;grid-template-columns:minmax(13rem,1fr) minmax(0,1.7fr);gap:1rem;align-items:start}
+.review-rows {list-style:none;margin:0;padding:0}
+.review-rows button {display:grid;gap:.2rem;width:100%;padding:.65rem .8rem;text-align:start;border-radius:0;overflow-wrap:anywhere}
+.review-rows button[aria-current] {border-inline-start:4px solid currentColor;background:var(--surface-muted,#f0f4f8)}
+.review-rows span {font-size:.875rem}
+.review-pagination {flex-wrap:wrap;margin-top:.75rem}
+.overview-review .review-dossier {position:static;inset:auto;width:100%;height:auto;min-width:0;max-height:80dvh;margin:0;padding:1rem;box-shadow:none;overflow:auto;overflow-wrap:anywhere}
+@media (max-width:767px) {
+  .overview-review .review-columns {grid-template-columns:minmax(0,1fr)}
+  .overview-review .review-dossier {position:fixed;inset:0;width:100%;height:100dvh;max-height:100dvh}
+}

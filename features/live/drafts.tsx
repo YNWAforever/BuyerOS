@@ -96,7 +96,7 @@ const words:Record<string,string>={
   'Pending approvals':'待批准草稿','Loading drafts…':'正在載入草稿…','Refresh draft list':'重新整理草稿列表',
   'Refresh job':'重新整理工作','Draft list':'草稿列表','Previous page':'上一頁','Next page':'下一頁',
   'Open draft':'開啟草稿','Subject':'主旨','Body':'內容','Save revision':'儲存修訂',
-  'Revision':'版本','Claims and sources':'陳述及來源','No drafts yet.':'尚未有草稿。',
+  'Revision':'版本','Claims and sources':'陳述及來源','No drafts yet.':'尚未有草稿。','No drafts awaiting approval.':'沒有待批准的草稿。',
   'Prepare follow-up':'準備跟進草稿','Follow-up':'跟進','Initial':'首次聯絡',
   'accepted':'已接納','queued':'已列隊','draft':'草稿',
   'Unaddressed preparation only; delivery is disabled.':'只可準備未指定收件人的草稿；發送功能已停用。',
@@ -115,27 +115,38 @@ function eligibleEvidence(row:Evidence){
   return row.status==='available'&&row.relationship==='supports'&&row.kind==='observation'
     &&Boolean(row.retention_until)&&Date.parse(row.retention_until!)>Date.now();
 }
-async function loadDraftListPage(client:LiveClient,session:SessionScope,approval:ApprovalFilter|undefined,listSequence:{current:number},nextOffset:number,setListLoading:(loading:boolean)=>void,setListError:(message:string)=>void,setDrafts:(items:Draft[])=>void,setTotal:(total:number)=>void,setOffset:(offset:number)=>void){
-  const sequence=++listSequence.current,identity=session.identity();setListLoading(true);setListError('');
-  try{const page=await listDrafts(client,session,nextOffset,8,approval);if(sequence===listSequence.current&&session.isCurrent(identity)){setDrafts(page.items);setTotal(page.total);setOffset(nextOffset);}}
-  catch(cause){if(sequence===listSequence.current&&session.isCurrent(identity)&&!(cause instanceof LiveCancelled)){setDrafts([]);setListError(describeLiveError(cause));}}
-  finally{if(sequence===listSequence.current&&session.isCurrent(identity))setListLoading(false);}
+type DraftListRead={identity:string;approval:ApprovalFilter;offset:number;page?:Awaited<ReturnType<typeof listDrafts>>;error?:string};
+async function loadDraftListPage(client:LiveClient,session:SessionScope,approval:ApprovalFilter,listSequence:{current:number},offset:number,setList:(value:DraftListRead)=>void){
+  const sequence=++listSequence.current,identity=session.identity();
+  const read={identity,approval,offset};
+  const isCurrent=()=>sequence===listSequence.current&&session.isCurrent(identity);
+  setList(read);
+  try{
+    const page=await listDrafts(client,session,offset,8,approval);
+    if(isCurrent())setList({...read,page});
+  }catch(cause){
+    if(isCurrent()&&!(cause instanceof LiveCancelled))setList({...read,error:describeLiveError(cause)});
+  }
 }
 export function LiveDraftEditor({locale,canGenerate,canReviewSender,canRequestReview,canApprove,canExport}:{locale:'en'|'zh-HK';canGenerate:boolean;canReviewSender:boolean;canRequestReview:boolean;canApprove:boolean;canExport:boolean}){
   const {client,session,draftRecovery}=useWorkspaceSession(),snapshot=useSessionSnapshot();
   const t=(value:string)=>locale==='zh-HK'?(words[value]||value):value;
   const searchParams=useSearchParams(),approval=readDraftApproval(searchParams.get('approval'));
-  const listSequence=useRef(0),[listLoading,setListLoading]=useState(true),[listError,setListError]=useState('');
+  const listSequence=useRef(0),[listRead,setListRead]=useState<DraftListRead>();
+  const currentList=listRead?.identity===snapshot.identity&&listRead.approval===approval?listRead:undefined;
+  const {items:drafts,total}=currentList?.page??{items:[],total:0};
+  const offset=currentList?.offset??0,listError=currentList?.error??'';
+  const listLoading=!currentList?.page&&!listError;
   const [project,setProject]=useState<Project|null>(null),[context,setContext]=useState<Context|null>(null);
   const [choosing,setChoosing]=useState(false),[conflict,setConflict]=useState<Draft|null>(null);
   const transition=useRef(false),choice=useRef<((decision:DirtyDecision)=>void)|null>(null),returnFocus=useRef<HTMLElement|null>(null);
   const [job,setJob]=useState<DraftJob|null>(null);
-  const [draft,setDraft]=useState<Draft|null>(null),[drafts,setDrafts]=useState<Draft[]>([]);
-  const [total,setTotal]=useState(0),[offset,setOffset]=useState(0);
+  const [draft,setDraft]=useState<Draft|null>(null);
   const [selectedFacts,setSelectedFacts]=useState<string[]>([]),[selectedEvidence,setSelectedEvidence]=useState<string[]>([]);
   const [objective,setObjective]=useState('Introduce the approved offer');
   const [recipient,setRecipient]=useState('');
   const [draftKind,setDraftKind]=useState<'initial'|'follow_up'>('initial'),[parentDraftId,setParentDraftId]=useState<string|null>(null);
+  const [templateLanguage,setTemplateLanguage]=useState<'en'|'zh-HK'>('en');
   const [subject,setSubject]=useState(''),[body,setBody]=useState(''),[draftLanguage,setDraftLanguage]=useState<'en'|'zh-HK'>('en');
   const [senderName,setSenderName]=useState(''),[senderRole,setSenderRole]=useState(''),[senderOrg,setSenderOrg]=useState('');
   const [senderEmail,setSenderEmail]=useState(''),[senderCountry,setSenderCountry]=useState('US');
@@ -206,11 +217,12 @@ export function LiveDraftEditor({locale,canGenerate,canReviewSender,canRequestRe
     return()=>{active=false;};
   },[client,session,scopeKey,scope.workspace,scope.project]);
   useEffect(()=>{
-    if(scope.workspace&&scope.project)void loadDraftListPage(client,session,approval,listSequence,0,setListLoading,setListError,setDrafts,setTotal,setOffset);
+    if(scope.workspace&&scope.project)void loadDraftListPage(client,session,approval,listSequence,0,setListRead);
     return()=>{listSequence.current+=1;};
   },[approval,client,scope.project,scope.workspace,scopeKey,session]);
   function refreshList(nextOffset:number){
-    return loadDraftListPage(client,session,approval,listSequence,nextOffset,setListLoading,setListError,setDrafts,setTotal,setOffset);
+    if(!session.isCurrent(scopeKey)||readDraftApproval(new URLSearchParams(window.location.search).get('approval'))!==approval)return;
+    return loadDraftListPage(client,session,approval,listSequence,nextOffset,setListRead);
   }
   async function persistSender(){
     if(!project||!canReviewSender||busy||!senderConfirmed)return;
@@ -229,13 +241,13 @@ export function LiveDraftEditor({locale,canGenerate,canReviewSender,canRequestRe
     setBusy(true);setError('');setNotice('');
     const bodyRequest={buyer_id:context.buyer.id,buyer_version:context.buyer.version,
       recipient_contact_id:recipient||undefined,
-      objective:objective.trim(),tone:'professional' as const,language:draftLanguage,approved_offer_fact_ids:selectedFacts,
+      objective:objective.trim(),tone:'professional' as const,language:templateLanguage,approved_offer_fact_ids:selectedFacts,
       evidence_refs:context.evidence.filter(e=>selectedEvidence.includes(e.id)).map(e=>({id:e.id,version:e.version})),
       kind:draftKind,parent_draft_id:draftKind==='follow_up'?parentDraftId||undefined:undefined,
       max_cost:{amount:'0.000000',currency:'USD' as const}};
     try{const accepted=await generateIntent.current.run(JSON.stringify({scopeKey,bodyRequest}),
       key=>generateDraft(client,session,bodyRequest,key));
-      setJob(accepted);replaceQuery({draft_job:accepted.id,draft:null});
+      setJob(accepted);replaceQuery({draft_job:accepted.id,...(draftKind==='initial'?{draft:null}:{})});
     }catch(cause){if(!(cause instanceof LiveCancelled))setError(describeLiveError(cause));}
     finally{setBusy(false);}
   }
@@ -295,6 +307,7 @@ export function LiveDraftEditor({locale,canGenerate,canReviewSender,canRequestRe
     try{const loaded=await loadDraftContext(client,session,draft.buyer_id);setContext(loaded);setRecipient('');
       setSelectedFacts((loaded.icp?.offer_facts||[]).filter(f=>f.approved).map(f=>f.id));
       setSelectedEvidence(loaded.evidence.filter(eligibleEvidence).map(e=>e.id));
+      setTemplateLanguage(draft.language==='zh-HK'?'zh-HK':'en');
       setDraftKind('follow_up');setParentDraftId(draft.id);replaceQuery({buyer:draft.buyer_id});
     }catch(cause){if(!(cause instanceof LiveCancelled))setError(describeLiveError(cause));}
     finally{setBusy(false);}
@@ -341,12 +354,21 @@ export function LiveDraftEditor({locale,canGenerate,canReviewSender,canRequestRe
   const availableEvidence=useMemo(()=>context?.evidence.filter(eligibleEvidence)||[],[context]);
   const recipients=context?.buyer.contacts.filter(contact=>contact.access_state==='visible'&&contact.value
     &&contact.validity==='provider_marked_valid'&&contact.checked_at&&contact.retention_until)||[];
+  const draftList=project&&<section className="panel" aria-label={t('Draft list')}>
+    <h3>{t(approval?'Pending approvals':'Draft list')}</h3>
+    {listError?<p role="alert">{listError}</p>:listLoading?<p role="status">{t('Loading drafts…')}</p>:<p>{total?offset+1:0}–{Math.min(offset+8,total)} / {total}</p>}
+    <button type="button" disabled={listLoading} onClick={()=>void refreshList(offset)}>{t('Refresh draft list')}</button>
+    {!listLoading&&!listError&&drafts.length===0&&<p>{t(approval?'No drafts awaiting approval.':'No drafts yet.')}</p>}
+    {drafts.map(item=><div className="inline" key={item.id}><span>{item.subject} · {t(item.status)} · v{item.version}</span><button type="button" disabled={busy} onClick={()=>void openDraft(item.id)}>{t('Open draft')}</button></div>)}
+    <div className="inline"><button type="button" disabled={listLoading||Boolean(listError)||offset===0} onClick={()=>void refreshList(Math.max(0,offset-8))}>{t('Previous page')}</button><button type="button" disabled={listLoading||Boolean(listError)||offset+8>=total} onClick={()=>void refreshList(offset+8)}>{t('Next page')}</button></div>
+  </section>;
   return <section className="panel live-draft-editor" aria-label={t('Drafts')}>
     {draft&&<NativeSalesLinks surface="draft" id={draft.id} revision={draft.version} locale={locale}/>}
     {choosing&&<DraftDirtyDialog decide={decide} canSave={canGenerate} t={t}/>}
     <h2>{t('Drafts')}</h2><p>{t('Prepare a grounded draft; delivery is disabled.')}</p>
     {error&&<p ref={errorRef} tabIndex={-1} role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
     {!project&&<p role="status">Loading draft workspace...</p>}
+    {approval&&draftList}
     {project&&<section className="panel" aria-label={t('Sender identity')}><h3>{t('Sender identity')}</h3>
       {project.sender_identity?<p>{t('Reviewed sender')}: {project.sender_identity.display_name} · {project.sender_identity.organization} · {project.sender_identity.business_email} · {project.sender_identity.version_key}</p>
         :<p>{t('No reviewed sender. A reviewer must save one before drafting.')}</p>}
@@ -375,14 +397,11 @@ export function LiveDraftEditor({locale,canGenerate,canReviewSender,canRequestRe
         {recipients.map(contact=><option key={contact.id} value={contact.id}>{contact.value} · v{contact.version}</option>)}
       </select></label>
       <div className="live-draft-fields"><label>{t('Internal work objective — does not change the template body')} <input value={objective} maxLength={1000} onChange={e=>setObjective(e.target.value)}/></label>
-        <label>{t('Template language')} <select value={draftLanguage} onChange={e=>setDraftLanguage(e.target.value as typeof draftLanguage)} disabled={busy||!canGenerate}><option value="en">English</option><option value="zh-HK">繁體中文</option></select></label></div>
+        <label>{t('Template language')} <select value={templateLanguage} onChange={e=>setTemplateLanguage(e.target.value as typeof templateLanguage)} disabled={busy||!canGenerate}><option value="en">English</option><option value="zh-HK">繁體中文</option></select></label></div>
       <button type="button" disabled={busy||!canGenerate||!project?.sender_identity||!context.icp||(recipient!==''&&!recipients.some(contact=>contact.id===recipient))||(draftKind==='follow_up'&&!parentDraftId)||selectedFacts.length===0||selectedEvidence.length===0||objective.trim().length<3} onClick={()=>void startDraft()}>{t(recipient?'Generate addressed draft':'Generate unaddressed draft')}</button>
     </section>}
     {job&&<section className="panel" role="status"><h3>{t('Job status')}</h3><p>{job.id} · {t(job.status)}</p><button type="button" disabled={busy} onClick={()=>void refreshJob()}>{t('Refresh job')}</button></section>}
-    {project&&<section className="panel" aria-label={t('Draft list')}><h3>{t('Draft list')}</h3>{approval&&<p>{t('Pending approvals')} · approval: pending</p>}{listError?<p role="alert">{listError}</p>:listLoading?<p role="status">{t('Loading drafts…')}</p>:<p>{total?offset+1:0}–{Math.min(offset+8,total)} / {total}</p>}<button type="button" disabled={listLoading} onClick={()=>void refreshList(offset)}>{t('Refresh draft list')}</button>
-      {!listLoading&&!listError&&drafts.length===0&&<p>{t('No drafts yet.')}</p>}{drafts.map(item=><div className="inline" key={item.id}><span>{item.subject} · {t(item.status)} · v{item.version}</span><button type="button" disabled={busy} onClick={()=>void openDraft(item.id)}>{t('Open draft')}</button></div>)}
-      <div className="inline"><button type="button" disabled={listLoading||Boolean(listError)||offset===0} onClick={()=>void refreshList(Math.max(0,offset-8))}>{t('Previous page')}</button><button type="button" disabled={listLoading||Boolean(listError)||offset+8>=total} onClick={()=>void refreshList(offset+8)}>{t('Next page')}</button></div>
-    </section>}
+    {!approval&&draftList}
     {draft&&<section className="panel" aria-label={t('Open draft')} data-live-unsaved={unsaved?'true':undefined} data-baseline-revision={draft.revision_id} data-baseline-version={draft.version}>
       <h3>{draft.subject}</h3><p>{t('Revision')}: {draft.revision_number} · {t(draft.status)} · {draft.language}</p>
       <nav aria-label={t('Draft workflow')}><ol><li>{t('1. Edit and save')}</li><li>{t('2. Review current sources')}</li><li>{t('3. Approve this exact revision')}</li><li>{t('4. Prepare approved export')}</li></ol></nav><p>{t('Delivery is disabled.')}</p>

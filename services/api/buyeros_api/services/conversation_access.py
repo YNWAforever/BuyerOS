@@ -4,9 +4,12 @@ from contextlib import asynccontextmanager
 from sqlalchemy import exists, or_, select
 from ..api.deps import load_membership, permission_for_roles, tenant_scoped
 from ..api.errors import ApiError
-from ..db.conversation_threads import ConversationThread as Thread, ConversationThreadShare as Share
+from ..db.conversation_threads import (
+    ConversationThread as Thread, ConversationThreadMessage as Message, ConversationThreadShare as Share,
+)
 from ..db.icp import Project
 from ..settings import get_settings
+from .project_access import require_project_access
 
 
 def not_found():
@@ -19,7 +22,7 @@ def sales_enabled(workspace_id):
 
 
 @asynccontextmanager
-async def access(workspace_id, project_id, principal, *, lock_project=False, sales=False, admission=True, locks=None):
+async def access(workspace_id, project_id, principal, *, lock_project=False, sales=False, admission=True, locks=None, write=False):
     """Resolve current access before any workspace advisory lock.
 
     ``locks`` is explicit serialization intent for sales surfaces. Admission,
@@ -45,6 +48,8 @@ async def access(workspace_id, project_id, principal, *, lock_project=False, sal
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member['roles'], 'getProject'):
             raise not_found()
+        await require_project_access(session, workspace_id, project_id, member['user_id'],
+                                     write=write or lock_project or (sales and locks is not False))
         if sales and locks is not False:
             from .xverum_dispatch import gates
             await gates(session,workspace_id)
@@ -58,6 +63,12 @@ async def access(workspace_id, project_id, principal, *, lock_project=False, sal
 
 def thread_scope(workspace_id, project_id):
     return (Thread.workspace_id == workspace_id, Thread.project_id == project_id)
+
+
+def thread_text_matches(query):
+    return or_(Thread.title.icontains(query, autoescape=True), exists(select(Message.id).where(
+        Message.workspace_id == Thread.workspace_id, Message.project_id == Thread.project_id,
+        Message.thread_id == Thread.id, Message.text.icontains(query, autoescape=True))))
 
 
 def shared(actor):

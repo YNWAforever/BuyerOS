@@ -3,6 +3,7 @@ import uuid
 from ...services.membership_directory import eligible_owner_predicate
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
+from ...services.project_access import require_project_access, require_record_project
 from ..auth import Principal, get_principal
 from ..errors import ApiError, envelope
 from ..schemas import BuyerSourceCheckCreate, BuyerUpdate, SnapshotCreate
@@ -32,6 +33,7 @@ async def list_buyers(
         raise ApiError(422, "INVALID_REQUEST", "create a new snapshot when filters change")
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_project_access(session, workspace_id, project_id, membership["user_id"])
         if not permission_for_roles(membership["roles"], "listBuyers"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         # The contract reads a page from a server-owned immutable snapshot, not a live query.
@@ -102,6 +104,7 @@ async def get_buyer(
 
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, ProjectBuyer, buyer_id, membership["user_id"])
         if not permission_for_roles(membership["roles"], "getBuyer"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         row = (
@@ -154,6 +157,7 @@ async def create_buyer_snapshot(
 
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_project_access(session, workspace_id, project_id, membership["user_id"], write=True)
         if not permission_for_roles(membership["roles"], "createBuyerSnapshot"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         project = (
@@ -220,6 +224,7 @@ async def update_buyer(
 
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, ProjectBuyer, buyer_id, membership["user_id"], write=True)
         if not permission_for_roles(membership["roles"], "updateBuyer"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         outcome = await begin_idempotency(
@@ -295,6 +300,7 @@ async def list_buyer_evidence(
     limit = max(1, min(limit, 100))
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, ProjectBuyer, buyer_id, membership["user_id"])
         if not permission_for_roles(membership["roles"], "listBuyerEvidence"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         buyer = (
@@ -360,6 +366,7 @@ async def get_evidence(
 
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, Evidence, evidence_id, membership["user_id"])
         if not permission_for_roles(membership["roles"], "getEvidence"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         row = (
@@ -419,6 +426,7 @@ async def list_buyer_source_checks(
     limit = min(limit, 100)
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, ProjectBuyer, buyer_id, membership["user_id"])
         if not permission_for_roles(membership["roles"], "listBuyerEvidence"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         buyer = (
@@ -480,6 +488,7 @@ async def create_buyer_source_check(
 
     async with tenant_scoped(workspace_id) as session:
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, ProjectBuyer, buyer_id, membership["user_id"], write=True)
         if not permission_for_roles(membership["roles"], "updateBuyer"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         buyer = (

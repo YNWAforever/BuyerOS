@@ -2048,10 +2048,1570 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Accounts */
+        get: operations["listCommercialAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/prospect-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link Prospect */
+        post: operations["linkCommercialProspect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/accounts/{account_id}/opportunities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Opportunities */
+        get: operations["listCommercialOpportunities"];
+        put?: never;
+        /** Create Opportunity */
+        post: operations["createCommercialOpportunity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/accounts/{account_id}/opportunities/{opportunity_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Opportunity */
+        put: operations["updateCommercialOpportunity"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Market Plans */
+        get: operations["listCommercialMarketPlans"];
+        put?: never;
+        /** Create Market Plan */
+        post: operations["createCommercialMarketPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Market Plan */
+        put: operations["updateCommercialMarketPlan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Market Plan Accounts */
+        get: operations["listMarketPlanAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Market Plan Account */
+        put: operations["setMarketPlanAccount"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/qualification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Market Plan Qualification */
+        get: operations["listMarketPlanQualification"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/qualification/{account_id}/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Market Plan Evidence */
+        get: operations["listMarketPlanEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Market Plan Outcomes */
+        get: operations["listMarketPlanOutcomes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accepted-deals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Accepted Deals */
+        get: operations["listPlanAcceptedDeals"];
+        put?: never;
+        /** Propose Deal */
+        post: operations["proposePlanAcceptedDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/accepted-deals/{proposal_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Deal */
+        post: operations["reviewPlanAcceptedDeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/paid-trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Paid Trials */
+        get: operations["listPlanPaidTrials"];
+        put?: never;
+        /** Propose Paid Trial */
+        post: operations["proposePlanPaidTrial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/commercial/market-plans/{plan_id}/paid-trials/{proposal_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Paid Trial */
+        post: operations["reviewPlanPaidTrial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/business-units": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Business Units */
+        get: operations["listBusinessUnits"];
+        put?: never;
+        /** Create Business Unit */
+        post: operations["createBusinessUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/business-units/{unit_id}/planned-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Business Unit Grants */
+        get: operations["listPlannedBusinessUnitGrants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/business-units/{unit_id}/planned-grants/{membership_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Review Business Unit Grant */
+        put: operations["reviewPlannedBusinessUnitGrant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/business-unit-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Project Business Unit Reviews */
+        get: operations["listProjectBusinessUnitReviews"];
+        put?: never;
+        /** Review Project Business Unit */
+        post: operations["reviewProjectBusinessUnit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Project */
+        get: operations["searchProjectRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** LeadEnvelope[BusinessUnitPage] */
+        LeadEnvelope_BusinessUnitPage_: {
+            data: components["schemas"]["BusinessUnitPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** BusinessUnitPage */
+        BusinessUnitPage: {
+            /** Items */
+            items: components["schemas"]["BusinessUnitView"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+            /**
+             * Mode
+             * @constant
+             */
+            mode: "planned";
+        };
+        /** BusinessUnitView */
+        BusinessUnitView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** BusinessUnitCreate */
+        BusinessUnitCreate: {
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
+        };
+        /** LeadEnvelope[BusinessUnitView] */
+        LeadEnvelope_BusinessUnitView_: {
+            data: components["schemas"]["BusinessUnitView"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** LeadEnvelope[PlannedGrantPage] */
+        LeadEnvelope_PlannedGrantPage_: {
+            data: components["schemas"]["PlannedGrantPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** PlannedGrantPage */
+        PlannedGrantPage: {
+            /** Items */
+            items: components["schemas"]["PlannedGrantView"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+            /**
+             * Mode
+             * @constant
+             */
+            mode: "planned";
+        };
+        /** PlannedGrantView */
+        PlannedGrantView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Unit Id
+             * Format: uuid
+             */
+            unit_id: string;
+            /**
+             * Membership Id
+             * Format: uuid
+             */
+            membership_id: string;
+            /** Membership Version */
+            membership_version: number;
+            /** Version */
+            version: number;
+            /** Active */
+            active: boolean;
+            /**
+             * Reviewed By
+             * Format: uuid
+             */
+            reviewed_by: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** PlannedGrantInput */
+        PlannedGrantInput: {
+            /** Expected Version */
+            expected_version: number;
+            /** Membership Version */
+            membership_version: number;
+            /** Active */
+            active: boolean;
+            /** Reason */
+            reason: string;
+        };
+        /** LeadEnvelope[PlannedGrantView] */
+        LeadEnvelope_PlannedGrantView_: {
+            data: components["schemas"]["PlannedGrantView"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** LeadEnvelope[ProjectUnitReviewPage] */
+        LeadEnvelope_ProjectUnitReviewPage_: {
+            data: components["schemas"]["ProjectUnitReviewPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** ProjectUnitReviewPage */
+        ProjectUnitReviewPage: {
+            /** Project Version */
+            project_version: number;
+            /** Version */
+            version: number;
+            /** Items */
+            items: components["schemas"]["ProjectUnitReviewView"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+            /**
+             * Mode
+             * @constant
+             */
+            mode: "planned";
+        };
+        /** ProjectUnitReviewView */
+        ProjectUnitReviewView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Project Version */
+            project_version: number;
+            /** Unit Id */
+            unit_id: string | null;
+            /** Unit Name */
+            unit_name?: string | null;
+            /** Version */
+            version: number;
+            /**
+             * Reviewed By
+             * Format: uuid
+             */
+            reviewed_by: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** ProjectUnitReviewInput */
+        ProjectUnitReviewInput: {
+            /** Expected Version */
+            expected_version: number;
+            /** Project Version */
+            project_version: number;
+            /** Unit Id */
+            unit_id: string | null;
+            /** Reason */
+            reason: string;
+        };
+        /** LeadEnvelope[ProjectUnitReviewView] */
+        LeadEnvelope_ProjectUnitReviewView_: {
+            data: components["schemas"]["ProjectUnitReviewView"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** LeadEnvelope[ProjectSearchView] */
+        LeadEnvelope_ProjectSearchView_: {
+            data: components["schemas"]["ProjectSearchView"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** ProjectSearchView */
+        ProjectSearchView: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Groups */
+            groups: {
+                [key: string]: components["schemas"]["ProjectSearchGroup"];
+            };
+        };
+        /** ProjectSearchGroup */
+        ProjectSearchGroup: {
+            /** Items */
+            items: components["schemas"]["ProjectSearchItem"][];
+            /** More */
+            more: boolean;
+        };
+        /** ProjectSearchItem */
+        ProjectSearchItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Domain */
+            domain?: string | null;
+            /** Revision */
+            revision?: number | null;
+            /** Dated At */
+            dated_at?: string | null;
+            /** Account Id */
+            account_id?: string | null;
+        };
+        /** LeadEnvelope[TrialProposalPage] */
+        LeadEnvelope_TrialProposalPage_: {
+            data: components["schemas"]["TrialProposalPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** TrialProposalPage */
+        TrialProposalPage: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "synthetic" | "awaiting_source";
+            /** Can Propose */
+            can_propose: boolean;
+            /** Receipts */
+            receipts: components["schemas"]["TrialReceiptView"][];
+            /** Items */
+            items: components["schemas"]["TrialProposalView"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+            /** Paid Trials */
+            paid_trials: number | null;
+        };
+        /** TrialReceiptView */
+        TrialReceiptView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Trial Id
+             * Format: uuid
+             */
+            trial_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Paid On
+             * Format: date
+             */
+            paid_on: string;
+        };
+        /** TrialProposalView */
+        TrialProposalView: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Opportunity Id
+             * Format: uuid
+             */
+            opportunity_id: string;
+            /** Opportunity Version */
+            opportunity_version: number;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /** Supersedes Id */
+            supersedes_id?: string | null;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "verify" | "withdraw";
+            /** Reason */
+            reason: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Opportunity Name */
+            opportunity_name: string;
+            /**
+             * Trial Id
+             * Format: uuid
+             */
+            trial_id: string;
+            /** Receipt Label */
+            receipt_label: string;
+            /**
+             * Paid On
+             * Format: date
+             */
+            paid_on: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "verified" | "withdrawn" | "superseded" | "rejected";
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Review Reason */
+            review_reason: string | null;
+            /** Can Review */
+            can_review: boolean;
+        };
+        /** TrialProposalInput */
+        TrialProposalInput: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Opportunity Id
+             * Format: uuid
+             */
+            opportunity_id: string;
+            /** Opportunity Version */
+            opportunity_version: number;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /** Supersedes Id */
+            supersedes_id?: string | null;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "verify" | "withdraw";
+            /** Reason */
+            reason: string;
+        };
+        /** LeadEnvelope[TrialProposalView] */
+        LeadEnvelope_TrialProposalView_: {
+            data: components["schemas"]["TrialProposalView"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** LeadEnvelope[DealProposalPage] */
+        LeadEnvelope_DealProposalPage_: {
+            data: components["schemas"]["DealProposalPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** DealProposalPage */
+        DealProposalPage: {
+            /** Items */
+            items: components["schemas"]["DealProposalView"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+            /** Deals Accepted */
+            deals_accepted: number;
+        };
+        /** DealProposalView */
+        DealProposalView: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Opportunity Id
+             * Format: uuid
+             */
+            opportunity_id: string;
+            /** Opportunity Version */
+            opportunity_version: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "accept" | "withdraw";
+            /** Supersedes Id */
+            supersedes_id?: string | null;
+            /** Accepting Person */
+            accepting_person: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Source Reference */
+            source_reference: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Opportunity Name */
+            opportunity_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "withdrawn" | "superseded" | "rejected";
+            /**
+             * Proposed At
+             * Format: date-time
+             */
+            proposed_at: string;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Review Reason */
+            review_reason: string | null;
+            /** Can Review */
+            can_review: boolean;
+        };
+        /** DealProposalInput */
+        DealProposalInput: {
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /**
+             * Opportunity Id
+             * Format: uuid
+             */
+            opportunity_id: string;
+            /** Opportunity Version */
+            opportunity_version: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "accept" | "withdraw";
+            /** Supersedes Id */
+            supersedes_id?: string | null;
+            /** Accepting Person */
+            accepting_person: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Source Reference */
+            source_reference: string;
+            /** Reason */
+            reason: string;
+        };
+        /** LeadEnvelope[DealProposalView] */
+        LeadEnvelope_DealProposalView_: {
+            data: components["schemas"]["DealProposalView"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** DealDecisionInput */
+        DealDecisionInput: {
+            /** Approved */
+            approved: boolean;
+            /** Reason */
+            reason: string;
+        };
+        /** LeadEnvelope[PlanQualificationPage] */
+        LeadEnvelope_PlanQualificationPage_: {
+            data: components["schemas"]["PlanQualificationPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** PlanQualificationPage */
+        PlanQualificationPage: {
+            /** Items */
+            items: components["schemas"]["PlanQualificationItem"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+            /**
+             * Accounts Assessed
+             * @description Participating accounts whose latest assessment for the pinned profile has an accepted or rejected human review.
+             */
+            accounts_assessed: number;
+        };
+        /** PlanQualificationItem */
+        PlanQualificationItem: {
+            account: components["schemas"]["CommercialAccountView"];
+            /** Assessment Id */
+            assessment_id: string | null;
+            /** Verdict */
+            verdict: string | null;
+            /** Assessed At */
+            assessed_at: string | null;
+            /** Review Id */
+            review_id: string | null;
+            /** Review State */
+            review_state: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+        };
+        /** LeadEnvelope[PlanEvidencePage] */
+        LeadEnvelope_PlanEvidencePage_: {
+            data: components["schemas"]["PlanEvidencePage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** PlanEvidencePage */
+        PlanEvidencePage: {
+            /** Items */
+            items: components["schemas"]["PlanEvidenceItem"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+        };
+        /** PlanEvidenceItem */
+        PlanEvidenceItem: {
+            /** Id */
+            id: string | null;
+            /** Cited Version */
+            cited_version: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "available" | "deleted" | "expired" | "access_blocked" | "stale" | "changed" | "unverified";
+            /** Relationship */
+            relationship?: string | null;
+            /** Kind */
+            kind?: string | null;
+            /** Excerpt */
+            excerpt?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** Observed At */
+            observed_at?: string | null;
+        };
+        /** LeadEnvelope[PlanOutcomePage] */
+        LeadEnvelope_PlanOutcomePage_: {
+            data: components["schemas"]["PlanOutcomePage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** PlanOutcomePage */
+        PlanOutcomePage: {
+            /** Items */
+            items: components["schemas"]["PlanOutcomeItem"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+        };
+        /** PlanOutcomeItem */
+        PlanOutcomeItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            account: components["schemas"]["CommercialAccountView"];
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "reply" | "meeting" | "opportunity" | "disqualified";
+            /**
+             * Source
+             * @constant
+             */
+            source: "manual";
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+            /** Notes */
+            notes: string | null;
+            /** Provenance Reference */
+            provenance_reference: string | null;
+            /** Actor Display Name */
+            actor_display_name: string | null;
+            /** Supersedes Id */
+            supersedes_id: string | null;
+        };
+        /** LeadEnvelope[PlanAccountPage] */
+        LeadEnvelope_PlanAccountPage_: {
+            data: components["schemas"]["PlanAccountPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** PlanAccountPage */
+        PlanAccountPage: {
+            /** Items */
+            items: components["schemas"]["PlanAccountItem"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+        };
+        /** PlanAccountItem */
+        PlanAccountItem: {
+            account: components["schemas"]["CommercialAccountView"];
+            /**
+             * Version
+             * @description Zero when the account has never been linked to this plan.
+             */
+            version: number;
+        };
+        /** PlanAccountInput */
+        PlanAccountInput: {
+            /** Active */
+            active: boolean;
+            /**
+             * Expected Version
+             * @description Zero when the account has never been linked to this plan.
+             */
+            expected_version: number;
+        };
+        /** LeadEnvelope[PlanAccountMembership] */
+        LeadEnvelope_PlanAccountMembership_: {
+            data: components["schemas"]["PlanAccountMembership"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** PlanAccountMembership */
+        PlanAccountMembership: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Active */
+            active: boolean;
+            /** Version */
+            version: number;
+        };
+        /** LeadEnvelope[MarketPlanPage] */
+        LeadEnvelope_MarketPlanPage_: {
+            data: components["schemas"]["MarketPlanPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** MarketPlanPage */
+        MarketPlanPage: {
+            /** Items */
+            items: components["schemas"]["MarketPlanView"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+            reviewed_basis: components["schemas"]["MarketPlanBasis"] | null;
+        };
+        /** MarketPlanView */
+        MarketPlanView: {
+            /** Name */
+            name: string;
+            /** Segment */
+            segment: string;
+            /**
+             * Route To Market
+             * @enum {string}
+             */
+            route_to_market: "direct" | "distributor" | "partner" | "marketplace" | "other";
+            /**
+             * Owner Membership Id
+             * Format: uuid
+             */
+            owner_membership_id: string;
+            /** Currency */
+            currency: string;
+            /** Price Assumptions */
+            price_assumptions: string;
+            /** Decision Notes */
+            decision_notes: string;
+            /**
+             * Target Measure
+             * @enum {string}
+             */
+            target_measure: "accounts_assessed" | "deals_accepted" | "paid_trials";
+            /** Target Count */
+            target_count: number;
+            /**
+             * Next Review On
+             * Format: date
+             */
+            next_review_on: string;
+            /** Market */
+            market: string;
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Profile Hash */
+            profile_hash: string;
+            /** Offer Revision */
+            offer_revision: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Profile Number */
+            profile_number: number;
+            /** Offer Snapshot */
+            offer_snapshot: string;
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** MarketPlanBasis */
+        MarketPlanBasis: {
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Profile Number */
+            profile_number: number;
+            /** Profile Hash */
+            profile_hash: string;
+            /** Offer Revision */
+            offer_revision: number;
+            /** Offer Snapshot */
+            offer_snapshot: string;
+            /** Markets */
+            markets: string[];
+        };
+        /** MarketPlanCreate */
+        MarketPlanCreate: {
+            /** Name */
+            name: string;
+            /** Segment */
+            segment: string;
+            /**
+             * Route To Market
+             * @enum {string}
+             */
+            route_to_market: "direct" | "distributor" | "partner" | "marketplace" | "other";
+            /**
+             * Owner Membership Id
+             * Format: uuid
+             */
+            owner_membership_id: string;
+            /** Currency */
+            currency: string;
+            /** Price Assumptions */
+            price_assumptions: string;
+            /** Decision Notes */
+            decision_notes: string;
+            /**
+             * Target Measure
+             * @enum {string}
+             */
+            target_measure: "accounts_assessed" | "deals_accepted" | "paid_trials";
+            /** Target Count */
+            target_count: number;
+            /**
+             * Next Review On
+             * Format: date
+             */
+            next_review_on: string;
+            /** Market */
+            market: string;
+            /**
+             * Profile Id
+             * Format: uuid
+             */
+            profile_id: string;
+            /** Profile Hash */
+            profile_hash: string;
+            /** Offer Revision */
+            offer_revision: number;
+        };
+        /** LeadEnvelope[MarketPlanView] */
+        LeadEnvelope_MarketPlanView_: {
+            data: components["schemas"]["MarketPlanView"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** MarketPlanInput */
+        MarketPlanInput: {
+            /** Name */
+            name: string;
+            /** Segment */
+            segment: string;
+            /**
+             * Route To Market
+             * @enum {string}
+             */
+            route_to_market: "direct" | "distributor" | "partner" | "marketplace" | "other";
+            /**
+             * Owner Membership Id
+             * Format: uuid
+             */
+            owner_membership_id: string;
+            /** Currency */
+            currency: string;
+            /** Price Assumptions */
+            price_assumptions: string;
+            /** Decision Notes */
+            decision_notes: string;
+            /**
+             * Target Measure
+             * @enum {string}
+             */
+            target_measure: "accounts_assessed" | "deals_accepted" | "paid_trials";
+            /** Target Count */
+            target_count: number;
+            /**
+             * Next Review On
+             * Format: date
+             */
+            next_review_on: string;
+        };
+        /** LeadEnvelope[CommercialAccountPage] */
+        LeadEnvelope_CommercialAccountPage_: {
+            data: components["schemas"]["CommercialAccountPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** CommercialAccountPage */
+        CommercialAccountPage: {
+            /** Items */
+            items: components["schemas"]["CommercialAccountView"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+        };
+        /** CommercialAccountView */
+        CommercialAccountView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Company Id
+             * Format: uuid
+             */
+            company_id: string;
+            /** Legal Name */
+            legal_name: string;
+            /** Display Name */
+            display_name: string;
+            /** Domain */
+            domain: string | null;
+            /**
+             * Link Id
+             * Format: uuid
+             */
+            link_id: string;
+            /**
+             * Buyer Id
+             * Format: uuid
+             */
+            buyer_id: string;
+            /** Buyer Version */
+            buyer_version: number;
+            /**
+             * Reviewed At
+             * Format: date-time
+             */
+            reviewed_at: string;
+        };
+        /** ProspectLinkInput */
+        ProspectLinkInput: {
+            /**
+             * Buyer Id
+             * Format: uuid
+             */
+            buyer_id: string;
+            /** Reason */
+            reason: string;
+        };
+        /** LeadEnvelope[CommercialAccountView] */
+        LeadEnvelope_CommercialAccountView_: {
+            data: components["schemas"]["CommercialAccountView"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** LeadEnvelope[OpportunityPage] */
+        LeadEnvelope_OpportunityPage_: {
+            data: components["schemas"]["OpportunityPage"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
+        /** OpportunityHandoff */
+        OpportunityHandoff: {
+            /**
+             * Opportunity Id
+             * Format: uuid
+             */
+            opportunity_id: string;
+            /** Opportunity Version */
+            opportunity_version: number;
+            /**
+             * Proposal Id
+             * Format: uuid
+             */
+            proposal_id: string;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /** Plan Name */
+            plan_name: string;
+            /** Accepting Person */
+            accepting_person: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+        };
+        /** OpportunityPage */
+        OpportunityPage: {
+            /** Items */
+            items: components["schemas"]["OpportunityView"][];
+            /** Offset */
+            offset: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+            /** Accepted Handoffs */
+            accepted_handoffs?: components["schemas"]["OpportunityHandoff"][];
+        };
+        /** OpportunityView */
+        OpportunityView: {
+            /** Name */
+            name: string;
+            /** Offer */
+            offer: string;
+            /**
+             * Owner Membership Id
+             * Format: uuid
+             */
+            owner_membership_id: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "discovery" | "qualified" | "proposal" | "negotiation" | "won" | "lost";
+            /** Currency */
+            currency: string;
+            /** Next Action */
+            next_action: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Account Id
+             * Format: uuid
+             */
+            account_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** OpportunityInput */
+        OpportunityInput: {
+            /** Name */
+            name: string;
+            /** Offer */
+            offer: string;
+            /**
+             * Owner Membership Id
+             * Format: uuid
+             */
+            owner_membership_id: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "discovery" | "qualified" | "proposal" | "negotiation" | "won" | "lost";
+            /** Currency */
+            currency: string;
+            /** Next Action */
+            next_action: string;
+        };
+        /** LeadEnvelope[OpportunityView] */
+        LeadEnvelope_OpportunityView_: {
+            data: components["schemas"]["OpportunityView"];
+            /** Request Id */
+            request_id: string;
+            /**
+             * Data Mode
+             * @constant
+             */
+            data_mode: "live";
+        };
         DocumentExtractionMetadata: {
             /** @enum {string} */
             format: "pptx" | "pdf" | "text" | "markdown";
@@ -2378,6 +3938,12 @@ export interface components {
             sender_identity?: components["schemas"]["SenderIdentityUpdate"];
         };
         Project: {
+            /** @description Reviewed unit in the scoped project directory. Null denotes an unassigned project. */
+            business_unit?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            } | null;
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -2891,7 +4457,10 @@ export interface components {
             source_types?: string[];
             /** Format: date-time */
             evidence_retrieved_after?: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Restrict matches to prospects whose canonical companies were committed to this project’s research run.
+             */
             run_id?: string;
             /** Format: uuid */
             list_id?: string;
@@ -4985,6 +6554,13 @@ export interface components {
             as_of: string;
             /** Context Hash */
             context_hash: string;
+            /**
+             * Owner Names
+             * @description Eligible assignee display names for the listed rows and selected owner, available to authorized directory readers.
+             */
+            owner_names?: {
+                [key: string]: string;
+            };
         };
         /** LeadQuality */
         LeadQuality: {
@@ -5157,6 +6733,11 @@ export interface components {
              */
             data_mode: "live";
         };
+        LeadPreparationOrigin: {
+            /** Format: uuid */
+            discussion_id: string;
+            discussion_version: number;
+        };
         /** LeadPreparationInput */
         LeadPreparationInput: {
             /** Person Id */
@@ -5189,6 +6770,7 @@ export interface components {
             company_source_check_ids?: string[];
             /** Previous Revision Id */
             previous_revision_id?: string | null;
+            origin_discussion?: components["schemas"]["LeadPreparationOrigin"] | null;
         };
         /** LeadPreparationIntent */
         LeadPreparationIntent: {
@@ -6280,6 +7862,8 @@ export interface operations {
                 limit?: number;
                 /** @description Literal case-insensitive substring of display name, full user ID or membership ID. */
                 q?: string;
+                /** @description Required in a unit-scoped workspace. */
+                project_id?: string;
             };
             header?: never;
             path: {
@@ -10539,6 +12123,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                discussion_id?: string;
             };
             header?: never;
             path: {
@@ -10608,6 +12193,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                revision_id?: string;
             };
             header?: never;
             path: {
@@ -10954,6 +12540,1031 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivationViewResponse"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listCommercialAccounts: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                buyer_id?: string | null;
+                account_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_CommercialAccountPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    linkCommercialProspect: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Strong version ETag, e.g. "4". Compare in mutation transaction; stale is 412 STALE_REVISION, missing is 400. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProspectLinkInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_CommercialAccountView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listCommercialOpportunities: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                opportunity_id?: string | null;
+                include_handoffs?: boolean;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_OpportunityPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    createCommercialOpportunity: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpportunityInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_OpportunityView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    updateCommercialOpportunity: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Strong version ETag, e.g. "4". Compare in mutation transaction; stale is 412 STALE_REVISION, missing is 400. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+                account_id: string;
+                opportunity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpportunityInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_OpportunityView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listCommercialMarketPlans: {
+        parameters: {
+            query?: {
+                plan_id?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_MarketPlanPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    createCommercialMarketPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketPlanCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    /** @description Strong market plan version. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_MarketPlanView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    updateCommercialMarketPlan: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Strong version ETag, e.g. "4". Compare in mutation transaction; stale is 412 STALE_REVISION, missing is 400. */
+                "If-Match": components["parameters"]["IfMatch"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarketPlanInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Strong market plan version. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_MarketPlanView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listMarketPlanAccounts: {
+        parameters: {
+            query?: {
+                state?: "linked" | "available";
+                q?: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_PlanAccountPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    setMarketPlanAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanAccountInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Strong participation version. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_PlanAccountMembership_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listMarketPlanQualification: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_PlanQualificationPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listMarketPlanEvidence: {
+        parameters: {
+            query: {
+                assessment_id: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_PlanEvidencePage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listMarketPlanOutcomes: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_PlanOutcomePage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listPlanAcceptedDeals: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                proposal_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_DealProposalPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    proposePlanAcceptedDeal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DealProposalInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_DealProposalView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    reviewPlanAcceptedDeal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DealDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_DealProposalView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listPlanPaidTrials: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_TrialProposalPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    proposePlanPaidTrial: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrialProposalInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_TrialProposalView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    reviewPlanPaidTrial: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+                plan_id: string;
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DealDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_TrialProposalView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listBusinessUnits: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_BusinessUnitPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    createBusinessUnit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessUnitCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_BusinessUnitView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listPlannedBusinessUnitGrants: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                unit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_PlannedGrantPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    reviewPlannedBusinessUnitGrant: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+                unit_id: string;
+                membership_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlannedGrantInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_PlannedGrantView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    listProjectBusinessUnitReviews: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_ProjectUnitReviewPage_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    reviewProjectBusinessUnit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Opaque non-PII key. Server scopes by workspace, actor, operation ID and key; stores canonical request hash. Same key+body returns original response; same key+different body is 409. Persistent provider operation identity outlives API replay cache. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectUnitReviewInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_ProjectUnitReviewView_"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            412: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+            500: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    searchProjectRecords: {
+        parameters: {
+            query: {
+                q: string;
+                include_commercial?: boolean;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadEnvelope_ProjectSearchView_"];
                 };
             };
             400: components["responses"]["Error"];

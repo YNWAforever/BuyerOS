@@ -1,5 +1,6 @@
 import {expect,test} from '@playwright/test';
 import {signInWorkbench as signIn,resetWorkbenchFixtureRateWindows,workspace,project} from './fixtures/workbench-auth';
+import {observeWorkspaceLocale} from './fixtures/journey-input';
 const browserApiOrigin=process.env.BUYEROS_E2E_FRONTEND==='vercel-built'?'http://localhost:5173':'http://127.0.0.1:8000';
 
 test.beforeEach(async()=>{await resetWorkbenchFixtureRateWindows();});
@@ -9,7 +10,7 @@ test('T27 usage, queue filters and manual outcome history survive refresh in bot
   await expect(page.locator('header select')).toBeEnabled({timeout:30_000});
   await page.locator('header select').selectOption('en');
   await expect(page.locator('html')).toHaveAttribute('lang','en');
-  const usage=page.getByRole('region',{name:'Usage'});
+  const usage=page.getByRole('region',{name:'Usage',exact:true});
   await expect(usage).toContainText('New accepted companies');
   await expect(usage).toContainText('1');
   await expect(page.getByRole('region',{name:'Daily work queue'})).toBeVisible();
@@ -48,7 +49,7 @@ test('T27 usage, queue filters and manual outcome history survive refresh in bot
   await page.route(usagePath,route=>route.fulfill({status:503,contentType:'application/json',
     headers:{'Access-Control-Allow-Origin':'http://localhost:5173'},
     body:JSON.stringify({code:'METRIC_UNAVAILABLE',message:'fixture outage',request_id:'11111111-1111-4111-8111-111111111111',retryable:true})}));
-  const zhUsage=page.getByRole('region',{name:'使用量'});
+  const zhUsage=page.getByRole('region',{name:'使用量',exact:true});
   await zhUsage.getByRole('button',{name:'更新使用量'}).click();
   await expect(zhUsage.getByRole('alert')).toContainText('Request ID: 11111111-1111-4111-8111-111111111111');
   await expect(zhUsage).not.toContainText('新接納公司');
@@ -66,13 +67,13 @@ for (const locale of ['en','zh-HK'] as const) {
     await page.locator('header select').selectOption(locale);
     await expect(page.locator('html')).toHaveAttribute('lang',locale);
     await page.emulateMedia({reducedMotion:'reduce'});
-    const nav=page.getByRole('navigation',{name:'BuyerOS sections'});
+    const nav=page.getByRole('navigation',{name:/^(Workspace destinations|工作區導覽)$/});
     const cdp=await page.context().newCDPSession(page);
     const sections=[
       {name: /^(Overview|總覽)$/,path:'/app'},
-      {name: /^(Buyers|買家)$/,path:'/app/discover'},
+      {name: /^(Prospect review|潛在客戶審閱)$/,path:'/app/discover'},
       {name: /^(Results|結果)$/,path:'/app/results'},
-      {name: /^(Drafts|草稿)$/,path:'/app/outreach'},
+      {name: /^(Outreach preparations|聯絡準備)$/,path:'/app/outreach'},
       {name: /^(Settings|設定)$/,path:'/app/settings'},
       {name: /^(Operations|營運工作台)$/,path:'/app/operations'},
     ];
@@ -163,13 +164,15 @@ test('T29 manual locale remains usable while preference loads and saves with its
   const savedVersion=(await savedResponse.json()).data.version;
   expect(preferenceWrites).toEqual([`"${loaded.version}"`,`"${resetVersion}"`]);
   await expect(page.locator('html')).toHaveAttribute('lang','zh-HK');
-  const restoredPreference=page.waitForResponse(response=>isPreference(response)&&response.request().method()==='GET'&&response.status()===200,{timeout:30_000});
-  await page.reload();
-  await expect(page.getByRole('combobox',{name:/^(Project|專案)$/}))
-    .toHaveValue(project,{timeout:30_000});
-  const restored=(await (await restoredPreference).json()).data;
-  expect(restored.locale).toBe('zh-HK');
-  expect(restored.version).toBe(savedVersion);
+  const restoredPreference=observeWorkspaceLocale(page,workspace);
+  try{
+    await page.reload();
+    await expect(page.getByRole('combobox',{name:/^(Project|專案)$/}))
+      .toHaveValue(project,{timeout:30_000});
+    const restored=await restoredPreference.settle();
+    expect(restored.locale).toBe('zh-HK');
+    expect(restored.version).toBe(savedVersion);
+  }finally{restoredPreference.dispose();}
   await expect(page.locator('header select')).toHaveValue('zh-HK',{timeout:30_000});
   await expect(page.locator('html')).toHaveAttribute('lang','zh-HK');
   await page.screenshot({path:'test-results/pr11-ci-followup-20261006/locale-restored-zh.png',fullPage:true});
@@ -202,7 +205,7 @@ test('T29 operations resolves a failed profile lookup without a permanent spinne
       body:JSON.stringify({code:'FIXTURE_OUTAGE',message:'fixture jobs read failed',
         request_id:requestId,retryable:true})});
   });
-  await page.getByRole('navigation',{name:'BuyerOS sections'}).getByRole('button',{name:'Operations'}).click();
+  await page.getByRole('navigation',{name:/^(Workspace destinations|工作區導覽)$/}).getByRole('button',{name:'Operations'}).click();
   const workQueue=page.getByRole('region',{name:'Work queue'});
   await expect(workQueue).toContainText('Profile approval: Unavailable',{timeout:30_000});
   await expect(workQueue).toContainText('Failed jobs: Unavailable',{timeout:30_000});
@@ -221,13 +224,13 @@ test('T29 live operations and results text meets measured AA contrast in both lo
   for(const locale of ['en','zh-HK'] as const){
     await page.locator('header select').selectOption(locale);
     await expect(page.locator('html')).toHaveAttribute('lang',locale);
-    const nav=page.getByRole('navigation',{name:'BuyerOS sections'});
+    const nav=page.getByRole('navigation',{name:/^(Workspace destinations|工作區導覽)$/});
     for(const {name,path} of [{name: /^(Overview|總覽)$/,path:'/app'},{name: /^(Results|結果)$/,path:'/app/results'},{name: /^(Operations|營運工作台)$/,path:'/app/operations'}]){
       await nav.getByRole('button',{name}).click();
       await expect.poll(()=>new URL(page.url()).pathname).toBe(path);
       const routeRegion=path==='/app'?(locale==='en'?'Daily work queue':'每日工作佇列')
         :path==='/app/results'?(locale==='en'?'Usage':'使用量'):(locale==='en'?'Work queue':'工作佇列');
-      const region=page.getByRole('region',{name:routeRegion});
+      const region=page.getByRole('region',{name:routeRegion,exact:true});
       await expect(region).toBeVisible({timeout:30_000});
       if(path==='/app/results')await expect(region).not.toContainText(/Loading usage|載入使用量/,{timeout:30_000});
       if(path==='/app/operations')await expect(region).not.toContainText(/Loading|載入中/,{timeout:30_000});
@@ -315,8 +318,8 @@ test('T29 live form controls have a visible three-to-one boundary in both locale
   for(const locale of ['en','zh-HK'] as const){
     await page.locator('header select').selectOption(locale);
     await expect(page.locator('html')).toHaveAttribute('lang',locale);
-    const nav=page.getByRole('navigation',{name:'BuyerOS sections'});
-    for(const {name,path} of [{name: /^(Results|結果)$/,path:'/app/results'},{name: /^(Drafts|草稿)$/,path:'/app/outreach'},
+    const nav=page.getByRole('navigation',{name:/^(Workspace destinations|工作區導覽)$/});
+    for(const {name,path} of [{name: /^(Results|結果)$/,path:'/app/results'},{name: /^(Outreach preparations|聯絡準備)$/,path:'/app/outreach'},
       {name: /^(Settings|設定)$/,path:'/app/settings'},{name: /^(Operations|營運工作台)$/,path:'/app/operations'}]){
       await nav.getByRole('button',{name}).click();
       await expect.poll(()=>new URL(page.url()).pathname).toBe(path);

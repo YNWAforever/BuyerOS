@@ -7,9 +7,11 @@ from ..db.contact import EnrichmentJob,EnrichmentQuote,ProviderOperation
 from ..db.budget import BudgetAccount,BudgetReservation,BudgetReservationAllocation
 from ..db.runs import SearchRun
 from .buyer_selection import selection_query
+from .project_access import allowed_project, unit_access_enabled
 
 def async_job_conditions(*,workspace_id,member,project_id=None,status=None):
  conditions=[AsyncJob.workspace_id==workspace_id]
+ if unit_access_enabled(workspace_id):conditions.append(allowed_project(workspace_id,AsyncJob.project_id,member['user_id']))
  if 'workspace_admin' not in member['roles']:conditions.append(AsyncJob.actor_user_id==member['user_id'])
  if project_id is not None:conditions.append(AsyncJob.project_id==project_id)
  if status is not None:conditions.append(AsyncJob.status==status)

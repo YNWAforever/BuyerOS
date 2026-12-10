@@ -1,25 +1,30 @@
 import type {ReactNode} from 'react';
 import {ChevronRight} from 'lucide-react';
-import {discussionForPath} from './conversation-home';
+import {discussionForPath,documentsForPath} from './conversation-home';
+import {destinationLabels as labels} from '../workspace/destination-labels';
 
 /** Route copy for the live page heading. Paths mirror the workspace router in workspace-picker. */
 export function liveRouteMeta(pathname: string, conversationHome=false): {title: string; description: string} {
   const discussion=discussionForPath(pathname,conversationHome);
   if(discussion){const server=discussion.id.startsWith('s/');return {title:discussion.title,description:server?'Saved to this workspace. Results and sources stay linked to this discussion.':'New discussion in this project.'};}
+  if (pathname === '/app/overview' && conversationHome) return {title: labels.gtmOverview, description: 'Review project work, results and usage.'};
   if (pathname === '/app/discover/new') return {title: 'New project', description: 'Describe your offer, then approve the buyer profile before research starts.'};
-  if (pathname === '/app/discover/edit') return {title: 'Offer', description: 'Update offer facts and the buyer profile that research will use.'};
-  if (pathname === '/app/discover') return {title: 'Buyers', description: 'Find the right companies. Know why they belong on your list.'};
-  if (pathname === '/app/runs' || pathname.startsWith('/app/discover/')) return {title: 'Research', description: 'Track research progress, failures and recovery.'};
-  if (pathname === '/app/results') return {title: 'Results', description: 'Review outcomes, costs and manual follow-up records.'};
-  if (pathname === '/app/outreach') return {title: 'Outreach', description: 'Prepare grounded outreach. Every message stays under human review.'};
-  if (pathname === '/app/settings') return {title: 'Settings', description: 'Members, roles, language, budgets and policy.'};
-  if (pathname === '/app/operations') return {title: 'Operations', description: 'Readiness, jobs, retries and the audit trail.'};
-  return {title: 'Overview', description: 'Your next actions across one connected buyer workspace.'};
+  if (pathname === '/app/discover/edit') return {title: labels.offer, description: 'Update the offer and the profile used for research.'};
+  if (pathname === '/app/discover') return {title: labels.prospects, description: 'Review qualifications, evidence and contact records.'};
+  if (pathname === '/app/runs' || pathname.startsWith('/app/discover/')) return {title: labels.runs, description: 'Track research progress, failures and recovery.'};
+  if (pathname === '/app/accounts') return {title: labels.accounts, description: ''};
+  if (pathname === '/app/market-plans') return {title: labels.marketPlans, description: ''};
+  if (pathname === '/app/results') return {title: labels.results, description: 'Review outcomes, costs and manual follow-up records.'};
+  if (documentsForPath(pathname)) return {title: labels.documents, description: ''};
+  if (pathname === '/app/outreach') return {title: labels.outreach, description: 'Prepare grounded outreach. Every message stays under human review.'};
+  if (pathname === '/app/settings') return {title: labels.settings, description: 'Members, roles, language, budgets and policy.'};
+  if (pathname === '/app/operations') return {title: labels.operations, description: 'Readiness, jobs, retries and the audit trail.'};
+  return {title: labels.overview, description: 'Your next actions across one connected buyer workspace.'};
 }
 
 /** Brand block shared by the signed-in sidebar and the sign-in card. */
 export function LiveBrand() {
-  return <div className="brand"><span className="brand-icon" aria-hidden="true">f</span><b>FIMMICK<span>BuyerOS</span></b></div>;
+  return <div className="brand"><span className="brand-icon" aria-hidden="true">G</span><b>Go TO Market OS</b></div>;
 }
 
 type FrameProps = {
@@ -54,7 +59,7 @@ export function LiveFrame({t, pathname, navigation, scope, footer, header, child
       {header}
       <div className="content">
         {!hideHeading && <div className="page-heading live-page-heading">
-          <div><h1>{t(meta.title)}</h1><p>{t(meta.description)}</p></div>
+          <div><h1>{t(meta.title)}</h1>{meta.description&&<p>{t(meta.description)}</p>}</div>
         </div>}
         {children}
       </div>
@@ -71,18 +76,20 @@ type HeaderProps = {
   hidePageTitle?: boolean;
   /** Legacy shell keeps its language and sign-out controls in the top bar. */
   languagePicker?: ReactNode;
+  search?: ReactNode;
   signOut?: ReactNode;
 };
 
 /** Breadcrumb first, one deliberate account control in the sidebar. */
-export function LiveTopbar({t, pathname, projectName, conversationHome=false, hidePageTitle=false, languagePicker, signOut}: HeaderProps) {
+export function LiveTopbar({t, pathname, projectName, conversationHome=false, hidePageTitle=false, languagePicker, search, signOut}: HeaderProps) {
   const meta = liveRouteMeta(pathname,conversationHome);
-  const empty=hidePageTitle&&!languagePicker&&!signOut;
+  const empty=hidePageTitle&&!languagePicker&&!search&&!signOut;
   return <header className={'topbar live-topbar'+(empty?' live-topbar-bare':'')}>
     <div className="inline live-breadcrumb">
       <span className="breadcrumb">{projectName || t('This project')}</span>
       {!hidePageTitle && <><ChevronRight size={14} aria-hidden="true"/><b>{t(meta.title)}</b></>}
     </div>
+    {search}
     {languagePicker}
     {signOut}
   </header>;

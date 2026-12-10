@@ -31,6 +31,8 @@ from .routes.lead_preparations import router as lead_preparations_router
 from .routes.pilot_budgets import router as pilot_budgets_router
 from .routes.memberships import router as memberships_router
 from .routes.outcomes import router as outcomes_router
+from .routes.business_units import router as business_unit_router
+from .routes.commercial import router as commercial_router
 from .routes.projects import router as projects_router
 from .routes.policy import router as policy_router
 from .routes.provider_callbacks import router as provider_callbacks_router
@@ -90,6 +92,8 @@ def create_app() -> FastAPI:
     app.include_router(delivery_history_router)
     app.include_router(exports_router)
     app.include_router(outcomes_router)
+    app.include_router(commercial_router)
+    app.include_router(business_unit_router)
     app.include_router(usage_router)
     app.include_router(enrichment_router)
     app.include_router(policy_router)
@@ -114,7 +118,9 @@ def create_app() -> FastAPI:
     app.include_router(xverum_router)
     if os.environ.get("NEXT_PUBLIC_CONVERSATION_HOME") == "true":
         from .routes.conversation import router as conversation_router
+        from .routes.project_search import router as project_search_router
         app.include_router(conversation_router)
+        app.include_router(project_search_router)
         from .routes.conversation_threads import router as conversation_threads_router
         app.include_router(conversation_threads_router)
         from .routes.conversation_turns import router as conversation_turns_router
@@ -125,9 +131,35 @@ def create_app() -> FastAPI:
     # This runs inside request correlation and outside route dependencies.
     app.add_middleware(WritePreconditionMiddleware)
 
+    from ..services import pilot_entitlements
+    from ..settings import get_settings as _get_settings
+    _settings = _get_settings()
+    try:
+        if _settings.campaign_projects:
+            app.state.campaign_projects = pilot_entitlements.project_pairs(_settings.campaign_projects)
+        if _settings.crm_projects:
+            app.state.crm_matching_projects = pilot_entitlements.scoped_pairs(_settings.crm_projects)
+        if _settings.order_finance_projects:
+            app.state.order_finance_projects = pilot_entitlements.scoped_pairs(_settings.order_finance_projects)
+        if _settings.unit_access_workspaces:
+            app.state.unit_access_workspaces = pilot_entitlements.workspaces(_settings.unit_access_workspaces)
+    except ValueError as error:
+        raise RuntimeError(f'pilot entitlement configuration refused: {error}') from error
+    # Optional bundles serve routes only for the workspaces configured for them.
+    if _settings.campaign_projects:
+        from .routes.email_campaigns import router as campaign_router
+        app.include_router(campaign_router)
+    if _settings.crm_projects:
+        from .routes.crm_matching import router as crm_router
+        app.include_router(crm_router)
+    if _settings.order_finance_projects:
+        from .routes.order_finance import router as order_finance_router
+        app.include_router(order_finance_router)
+
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
         from ..services.audit_service import request_correlation
+        from ..services.project_access import unit_access_fixture
 
         supplied = request.headers.get("X-Request-ID")
         try:
@@ -137,6 +169,17 @@ def create_app() -> FastAPI:
         from ..services.api_rate_limit import classify_request, request_rate_bucket
         marker = request_correlation.set(request.state.request_id)
         bucket_marker = request_rate_bucket.set(classify_request(request.method, request.url.path))
+        fixture_workspace = getattr(request.app.state, 'unit_scope_fixture_workspace', None)
+        if fixture_workspace is None:
+            # Configured pilot workspaces serve project unit access; nothing else does.
+            parts = request.url.path.split('/')
+            if len(parts) > 3 and parts[1] == 'v1' and parts[2] == 'workspaces':
+                configured = getattr(request.app.state, 'unit_access_workspaces', frozenset())
+                try:
+                    fixture_workspace = uuid.UUID(parts[3]) if uuid.UUID(parts[3]) in configured else None
+                except ValueError:
+                    fixture_workspace = None
+        unit_marker = unit_access_fixture.set(fixture_workspace)
         sales_path = '/sales-tasks' in request.url.path or '/sales-outputs' in request.url.path or '/xverum/' in request.url.path or '/conversation-turns' in request.url.path
         try:
             from ..services.conversation_access import sales_enabled
@@ -165,9 +208,12 @@ def create_app() -> FastAPI:
                 raise
             response = await internal_error_handler(request, exc)
         finally:
+            unit_access_fixture.reset(unit_marker)
             request_rate_bucket.reset(bucket_marker)
             request_correlation.reset(marker)
-        if sales_path or "/conversation-threads" in request.url.path or "/conversation-connections" in request.url.path or "/conversation-turns" in request.url.path:
+        if fixture_workspace is not None and request.url.path.startswith(f'/v1/workspaces/{fixture_workspace}/'):
+            response.headers['Cache-Control'] = 'private, no-store'
+        elif sales_path or "/conversation-threads" in request.url.path or "/conversation-connections" in request.url.path or "/conversation-turns" in request.url.path:
             response.headers["Cache-Control"] = "no-store"
         response.headers["X-Request-ID"] = request.state.request_id
         return response

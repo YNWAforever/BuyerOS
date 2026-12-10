@@ -37,7 +37,7 @@ test('T30 partial fixture walkthrough: review, list, assign, exact approval, exp
   await expect(dossier).toContainText('Owner membership: e0000000-0000-4000-8000-000000000005');
   await page.getByRole('button',{name:'Close details'}).click();
 
-  await page.getByRole('button',{name:'Drafts',exact:true}).click();
+  await page.getByRole('button',{name:'Outreach preparations',exact:true}).click();
   const list=page.getByRole('region',{name:'Draft list'});
   await expect(list.getByRole('button',{name:'Open draft'})).toHaveCount(2);
   let selected:string|null=null;

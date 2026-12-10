@@ -1,12 +1,14 @@
 """Selected approved grounding; fixtures are test-only, live admission is separate."""
 import re
 from dataclasses import dataclass, field
+from uuid import UUID as Uuid
 
 from sqlalchemy import select
 
 from ..api.errors import ApiError
 from ..api.schemas import OfferFact
 from ..db.icp import IcpVersion, Project, canonical_hash
+from ..db.ingestion import OfferDocument
 from ..providers.conversation_route import ROUTE
 from .icp_service import effective_offer_facts
 from .offer_document_refs import validate_offer_document_refs
@@ -15,6 +17,7 @@ from .offer_document_refs import validate_offer_document_refs
 # until the reviewed conversation registration and per-scope opt-in are present.
 __all__ = ['ROUTE', 'Grounding', 'unavailable_source', 'resolve_sources', 'reply_from_grounding']
 UUID = r"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}"
+VERSIONED_DOCUMENT = re.compile(rf"document:({UUID}):v([1-9][0-9]{{0,15}}):profile:({UUID})")
 
 
 def unavailable_source():
@@ -31,24 +34,27 @@ class Grounding:
     offer_revision: int = 0
     document_ids: list[str] = field(default_factory=list)
     paid_eligible: bool = False
+    document_pins: dict[str, str] = field(default_factory=dict)
 
 
-async def resolve_sources(session, *, workspace_id, project_id, source_ids, readonly=False):
+async def resolve_sources(session, *, workspace_id, project_id, source_ids, readonly=False, actor_id=None):
     if not 1 <= len(source_ids) <= 20 or len(set(source_ids)) != len(source_ids):
         raise unavailable_source()
-    project = (await session.execute(select(Project).where(
-        Project.workspace_id == workspace_id, Project.id == project_id,
-    ))).scalar_one_or_none()
+    pins = [match.groups() for value in source_ids if (match := VERSIONED_DOCUMENT.fullmatch(value))]
+    project_query = select(Project).where(Project.workspace_id == workspace_id, Project.id == project_id)
+    if pins and not readonly:
+        project_query = project_query.with_for_update(read=True).execution_options(populate_existing=True)
+    project = await session.scalar(project_query)
     if project is None or project.status != "active":
         raise unavailable_source()
     drive_ids = [value for value in source_ids if value.startswith('drive:')]
     if drive_ids:
         from .conversation_connections import approved_sources
-        drive = await approved_sources(session, workspace_id, project_id, drive_ids, content=True)
+        drive = await approved_sources(session, workspace_id, project_id, drive_ids, content=True, actor_id=actor_id)
         other_ids = [value for value in source_ids if not value.startswith('drive:')]
         other = await resolve_sources(session, workspace_id=workspace_id, project_id=project_id,
-            source_ids=other_ids, readonly=readonly) if other_ids else Grounding([], [])
-        sources_by_id = {item['citation']['id']: item for item in [*other.sources, *drive]}
+            source_ids=other_ids, readonly=readonly, actor_id=actor_id) if other_ids else Grounding([], [])
+        sources_by_id = {**dict(zip(other_ids, other.sources)), **{item['citation']['id']: item for item in drive}}
         sources = [sources_by_id[value] for value in source_ids]
         excerpts = [text for item in sources for text in item['excerpts']]
         if sum(len(text.encode('utf-8')) for text in excerpts) > 12000:
@@ -57,7 +63,8 @@ async def resolve_sources(session, *, workspace_id, project_id, source_ids, read
         # enter that path; retain the Stage 2b paid policy/admission defaults.
         return Grounding([item['citation'] for item in sources], excerpts, sources,
             profile_id=other.profile_id, profile_hash=other.profile_hash,
-            offer_revision=project.offer_revision, document_ids=other.document_ids, paid_eligible=False)
+            offer_revision=project.offer_revision, document_ids=other.document_ids, paid_eligible=False,
+            document_pins=other.document_pins)
     profile = (await session.execute(select(IcpVersion).where(
         IcpVersion.workspace_id == workspace_id, IcpVersion.project_id == project_id,
         IcpVersion.id == project.active_icp_version_id,
@@ -66,11 +73,29 @@ async def resolve_sources(session, *, workspace_id, project_id, source_ids, read
             or profile.superseded_at is not None or profile.basis_offer_revision != project.offer_revision
             or profile.content_hash != canonical_hash(profile.content)):
         raise unavailable_source()
+    if pins:
+        expected = {identity: int(version) for identity, version, _ in pins}
+        if len(expected) != len(pins) or any(profile_id != str(profile.id) for _, _, profile_id in pins):
+            raise unavailable_source()
+        documents = select(OfferDocument.id, OfferDocument.version).where(
+            OfferDocument.workspace_id == workspace_id, OfferDocument.project_id == project_id,
+            OfferDocument.id.in_(tuple(Uuid(identity) for identity in expected)),
+        ).order_by(OfferDocument.id)
+        if not readonly:
+            # Lock in a stable order before resolving excerpt content.
+            documents = documents.with_for_update()
+        versions = {str(identity): version for identity, version in (await session.execute(documents)).all()}
+        if versions != expected:
+            raise unavailable_source()
     facts = effective_offer_facts(profile)
     fact_map = {str(row.get("id")): row for row in facts if row.get("approved") is True}
     citations, excerpts, sources, dependencies = [], [], [], set()
     paid_eligible = True
     for source_id in source_ids:
+        if pin := VERSIONED_DOCUMENT.fullmatch(source_id):
+            source_id = f"document:{pin[1]}"
+        if any(citation['id'] == source_id for citation in citations):
+            raise unavailable_source()
         document_match = re.fullmatch(rf"document:({UUID})", source_id)
         fact_match = re.fullmatch(rf"fact:profile:({UUID}):({UUID})", source_id)
         if fact_match and fact_match[1] == str(profile.id) and fact_match[2] in fact_map:
@@ -114,7 +139,10 @@ async def resolve_sources(session, *, workspace_id, project_id, source_ids, read
     if sum(len(value.encode("utf-8")) for value in excerpts) > 12000:
         raise unavailable_source()
     return Grounding(citations=citations, excerpts=excerpts, sources=sources, profile_id=str(profile.id),
-        profile_hash=profile.content_hash, offer_revision=project.offer_revision, document_ids=sorted(dependencies), paid_eligible=paid_eligible)
+        profile_hash=profile.content_hash, offer_revision=project.offer_revision, document_ids=sorted(dependencies),
+        paid_eligible=paid_eligible,
+        document_pins={f'document:{identity}':f'document:{identity}:v{version}:profile:{profile_id}'
+                       for identity, version, profile_id in pins})
 
 
 def reply_from_grounding(grounding, *, fixture_candidate=None):

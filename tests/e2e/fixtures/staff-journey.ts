@@ -37,7 +37,7 @@ const journeyZh:Record<string,string>={
   "Business email": "工作電郵",
   "Buyer details: T30 Fictional Industrial Buyer": "買家詳情：T30 Fictional Industrial Buyer",
   "Buyer list": "買家清單",
-  "Buyers": "買家",
+  "Prospect review": "潛在客戶審閱",
   "Company name": "公司名稱",
   "Continue": "繼續",
   "Create list": "建立清單",
@@ -47,8 +47,9 @@ const journeyZh:Record<string,string>={
   "Download text": "下載文字",
   "Draft copy format": "草稿副本格式",
   "Draft list": "草稿列表",
-  "Drafts": "草稿",
+  "Outreach preparations": "聯絡準備",
   "Edit offer": "編輯產品資料",
+  "Overview": "總覽",
   "Evidence": "證據",
   "Exact revision review": "精確版本審核",
   "Generate addressed draft": "產生已指定收件人的草稿",
@@ -164,7 +165,7 @@ test(`${transport==='cloudflare'?'CF07':'T30'} ${inputMode==='keyboard'?'keyboar
   await input.check(reviewer.getByRole('checkbox',{name:locale==='en'?/Confirm approval of this exact version v2/:/確認批准此確切版本 v2/}));
   await input.activate(reviewer.getByRole('button',{name:ui('Approve profile')}));
   await expect(reviewer.getByText(locale==='en'?'Current approved: v2':'目前已批准: v2')).toBeVisible();
-  await input.activate(reviewer.getByRole('button',{name:ui('Drafts'),exact:true}));
+  await input.activate(reviewer.getByRole('button',{name:ui('Outreach preparations'),exact:true}));
   const sender=reviewer.getByRole('region',{name:ui('Sender identity')});
   await input.fill(sender.getByLabel(ui('Display name')),'Fixture Alex');
   await input.fill(sender.getByLabel(ui('Organization')),'T30 Fictional Seller');
@@ -223,14 +224,22 @@ test(`${transport==='cloudflare'?'CF07':'T30'} ${inputMode==='keyboard'?'keyboar
     {cwd:workerRoot,timeout:30_000});
   const existingContact=JSON.parse(contactInput.stdout) as {buyer_id:string;contact_id:string;fixture_existing_contact:boolean};
   expect(existingContact.fixture_existing_contact).toBe(true);
-  await input.activate(page.getByRole('button',{name:ui('Buyers'),exact:true}));
+  await input.activate(page.getByRole('button',{name:ui('Prospect review'),exact:true}));
   await expect(page.getByText('T30 Fictional Industrial Buyer',{exact:true})).toBeVisible({timeout:30_000});
   await input.activate(page.getByRole('button',{name:ui('Details')}).first());
   const dossier=page.getByRole('dialog',{name:ui('Buyer details: T30 Fictional Industrial Buyer')});
-  await input.activate(dossier.getByRole('tab',{name:ui('Evidence')}));
+  const evidenceTab=dossier.getByRole('tab',{name:ui('Evidence'),exact:true});
+  if(inputMode==='keyboard'){
+    await input.focus(dossier.getByRole('tab',{name:ui('Overview'),selected:true}));
+    await page.keyboard.press('ArrowRight');
+    await expect(evidenceTab).toBeFocused();
+  }else{
+    await input.activate(evidenceTab);
+  }
+  await expect(evidenceTab).toHaveAttribute('aria-selected','true');
   await expect(dossier).toContainText('Fictional distributor lists industrial sensors');
   await fits(page);
-  await input.activate(reviewer.getByRole('button',{name:ui('Buyers'),exact:true}));
+  await input.activate(reviewer.getByRole('button',{name:ui('Prospect review'),exact:true}));
   await expect(reviewer.getByText('T30 Fictional Industrial Buyer',{exact:true})).toBeVisible();
   await input.activate(reviewer.getByRole('button',{name:ui('Details')}).first());
   const reviewDossier=reviewer.getByRole('dialog',{name:ui('Buyer details: T30 Fictional Industrial Buyer')});
@@ -274,7 +283,7 @@ test(`${transport==='cloudflare'?'CF07':'T30'} ${inputMode==='keyboard'?'keyboar
   await expect(assigned).toContainText(`${locale==='en'?'Owner membership:':'負責人成員:'} e0000000-0000-4000-8000-000000000005`);
   await page.reload();
 
-  await input.activate(page.getByRole('button',{name:ui('Buyers'),exact:true}));
+  await input.activate(page.getByRole('button',{name:ui('Prospect review'),exact:true}));
   try{await expect(page.getByText('T30 Fictional Industrial Buyer',{exact:true})).toBeVisible();}
   catch(cause){throw new Error(`Post-refresh buyer read failed: ${failedApi.join(' | ')}`,{cause});}
   await input.activate(page.getByRole('button',{name:ui('Details')}).first());

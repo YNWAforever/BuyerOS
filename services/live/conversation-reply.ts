@@ -1,5 +1,6 @@
 import {ActionIntent} from './action-intent';
 import {conversationHomeEnabled} from '@/features/live/conversation-home';
+import {pinnedOfferDocument} from '@/features/live/conversation/types';
 import {LiveCancelled,LiveError,type LiveClient} from './client';
 import type {SessionScope} from './session';
 import type {SelectedSource} from './discussions';
@@ -33,7 +34,8 @@ export async function askBuyerOS(client:LiveClient,session:SessionScope,options:
       body:{question:options.question,source_ids:options.sources.map(row=>row.id),language:options.locale},
     });});
     if(!current())throw new LiveCancelled('scope changed');
-    if(!validGroundedReply(reply)||reply.citations.some(ref=>!options.sources.some(row=>row.id===ref.id)))throw new Error(replyNotices.invalid);
+    const citationIds=new Set(options.sources.map(row=>pinnedOfferDocument(row.id)?.id??row.id));
+    if(!validGroundedReply(reply)||reply.citations.some(ref=>!citationIds.has(ref.id)))throw new Error(replyNotices.invalid);
     return reply;
   }catch(error){
     if(!current()||error instanceof LiveCancelled)throw new LiveCancelled('scope changed');

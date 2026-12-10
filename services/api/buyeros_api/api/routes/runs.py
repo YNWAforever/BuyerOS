@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 
 from ...db.icp import Project
 from ...db.runs import SearchRun
+from ...services.project_access import require_project_access, require_record_project
 from ...services.run_control import cancel_run, retry_run
 from ...services.run_events import event_page, require_run, run_snapshot
 from ..schemas import ArchiveRequest, RunRetryRequest
@@ -45,6 +46,7 @@ async def start_run(
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "startRun"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         body = payload.model_dump(mode="json")
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
@@ -85,6 +87,7 @@ async def list_runs(
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "listRuns"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, member["user_id"])
         project = (await session.execute(select(Project.id).where(
             Project.workspace_id == workspace_id, Project.id == project_id))).scalar_one_or_none()
         if project is None:
@@ -104,6 +107,7 @@ async def get_run(workspace_id: uuid.UUID, run_id: uuid.UUID, request: Request,
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "getRun"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, SearchRun, run_id, member["user_id"])
         data = await run_snapshot(session, await require_run(session, workspace_id, run_id))
     return envelope(data, request.state.request_id)
 
@@ -123,6 +127,7 @@ async def get_run_events(
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "getRunEvents"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, SearchRun, run_id, member["user_id"])
         data = await event_page(session, await require_run(session, workspace_id, run_id),
                                 after_sequence, limit)
     if after_sequence > data["latest_sequence"]:
@@ -150,6 +155,7 @@ async def cancel_run_http(
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "cancelRun"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, SearchRun, run_id, member["user_id"], write=True)
         outcome = await begin_idempotency(session, workspace_id=workspace_id,
             actor_id=member["user_id"], operation_id=f"cancelRun:{run_id}",
             key=idempotency_key, body=payload.model_dump(), target={"run_id": str(run_id)},
@@ -179,6 +185,7 @@ async def retry_run_http(
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "retryRun"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, SearchRun, run_id, member["user_id"], write=True)
         outcome = await begin_idempotency(session, workspace_id=workspace_id,
             actor_id=member["user_id"], operation_id=f"retryRun:{run_id}",
             key=idempotency_key, body=payload.model_dump(), target={"run_id": str(run_id)},
@@ -194,10 +201,11 @@ async def retry_run_http(
     return envelope(data, request.state.request_id)
 
 
-async def _review_access(session,workspace_id,run_id,raw_candidate_id,principal,operation):
+async def _review_access(session,workspace_id,run_id,raw_candidate_id,principal,operation,*,write=False):
     from ...db.runs import RawCandidate
     member=await load_membership(session,principal=principal,workspace_id=workspace_id)
     if not permission_for_roles(member['roles'],operation):raise ApiError(403,'PERMISSION_DENIED','current reviewer role required')
+    await require_record_project(session, workspace_id, SearchRun, run_id, member['user_id'], write=write)
     await require_run(session,workspace_id,run_id)
     raw=(await session.execute(select(RawCandidate.id).where(RawCandidate.workspace_id==workspace_id,
         RawCandidate.run_id==run_id,RawCandidate.id==raw_candidate_id))).scalar_one_or_none()
@@ -239,7 +247,7 @@ async def review_research_candidate_http(workspace_id:uuid.UUID,run_id:uuid.UUID
     from ...services.research_candidate_review import review_research_candidate
     if not idempotency_key:raise ApiError(400,'INVALID_REQUEST','Idempotency-Key header is required')
     async with tenant_scoped(workspace_id) as session:
-        member=await _review_access(session,workspace_id,run_id,raw_candidate_id,principal,'reviewResearchCandidate')
+        member=await _review_access(session,workspace_id,run_id,raw_candidate_id,principal,'reviewResearchCandidate',write=True)
         capability=_review_capability(selection)
         outcome=await begin_idempotency(session,workspace_id=workspace_id,actor_id=member['user_id'],
             operation_id='reviewResearchCandidate',key=idempotency_key,body=payload.model_dump(mode='json'),
@@ -265,6 +273,7 @@ async def list_research_candidates_http(workspace_id:uuid.UUID,run_id:uuid.UUID,
     async with tenant_scoped(workspace_id) as session:
         member=await load_membership(session,principal=principal,workspace_id=workspace_id)
         if not permission_for_roles(member['roles'],'listResearchCandidates'):raise ApiError(403,'PERMISSION_DENIED','insufficient role')
+        await require_record_project(session, workspace_id, SearchRun, run_id, member['user_id'])
         run=await require_run(session,workspace_id,run_id)
         data=await list_research_candidates(session,workspace_id=workspace_id,run_id=run_id,project_id=run.project_id,offset=offset,limit=limit)
     return envelope(data,request.state.request_id)

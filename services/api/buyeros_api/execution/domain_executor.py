@@ -4,13 +4,14 @@ import uuid
 from sqlalchemy import select, update
 from buyeros_api.db.outbox import DISPATCHED_STATE, TERMINAL_STATES, OutboxEvent
 from buyeros_api.db.session import tenant_session
+from buyeros_api.services.outbox_service import build_intent
 from . import handlers  # noqa: F401
 from .leases import fence_ok
 from .registry import UnknownHandler, get_handler
 
 # Handler result state -> terminal outbox state. ``retry`` is absent: it leaves
 # the row non-terminal and asks Celery for a bounded retry.
-TERMINAL_FOR_RESULT = {"done": "done", "blocked": "failed"}
+TERMINAL_FOR_RESULT = {"done": "done", "blocked": "failed", "actor_changed": "failed"}
 
 
 class RetryRequested(Exception):
@@ -74,6 +75,10 @@ async def run_intent(session, context, intent_key: str, generation: int) -> str:
     except UnknownHandler:
         await mark_outbox_terminal(session, intent_key, generation, "failed")
         return "unknown_handler"
+
+    if row["event_type"] == "draft.generate" and intent_key != build_intent("draft.generate", row["payload"], 0):
+        await mark_outbox_terminal(session, intent_key, generation, "failed")
+        return "blocked"
 
     handler_context = dict(context or {})
     handler_context["event_type"] = row["event_type"]

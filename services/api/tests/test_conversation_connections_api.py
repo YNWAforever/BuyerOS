@@ -172,7 +172,7 @@ def test_approved_drive_grounds_fixture_in_memory_never_db_receipts_audit_or_log
     assert result.json()['data']['citations'][0]['id']==source['id'] and PRIVATE not in result.text
     assert gateway.reads==1 and PRIVATE not in caplog.text
     from buyeros_api.services import conversation_admission
-    monkeypatch.setattr(conversation_admission,'selected_configuration',lambda *args:object())
+    monkeypatch.setattr(conversation_admission,'selected_configuration',lambda *args, **scope:object())
     blocked=client.post(ROOT+'/conversation-reply',headers=_h(),json={'question':'Review?','source_ids':[source['id']],'language':'en'})
     assert blocked.status_code==409 and blocked.json()['code']=='POLICY_BLOCKED'
     with psycopg.connect(dsn) as db:

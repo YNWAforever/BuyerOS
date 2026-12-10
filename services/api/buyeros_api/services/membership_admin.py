@@ -15,9 +15,10 @@ async def require_workspace_admin(session, principal, workspace_id, *, rate_admi
     return member
 
 
-async def lock_membership_admin(session, workspace_id):
+async def lock_membership_admin(session, workspace_id, *, shared=False):
     lock_id = int.from_bytes(sha256(f'membership-admin:{workspace_id}'.encode()).digest()[:8], 'big', signed=True)
-    await session.execute(select(func.pg_advisory_xact_lock(lock_id)))
+    lock = func.pg_advisory_xact_lock_shared if shared else func.pg_advisory_xact_lock
+    await session.execute(select(lock(lock_id)))
 
 
 async def apply_membership_update(session, row, *, workspace_id, actor_id, roles, active,

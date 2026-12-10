@@ -6,7 +6,14 @@ from sqlalchemy import select,text
 from .live_contact import ContactRequest,ContactReceiptCipher,canonical_json,MAX_RESPONSE_BYTES,validate_contact_response
 from .registry import ProviderRegistration
 from ..db.session import tenant_session
-from ..execution.provider_context import execution_session
+from ..execution.provider_context import active_execution, execution_project_access_allowed, execution_session
+from ..services.project_access import lock_unit_access, unit_access_enabled
+from .base import SubmissionCancelled
+
+
+class ContactUnitAccessDenied(ValueError):
+    pass
+
 
 class PostgresContactReceipts:
     def __init__(self,engine,workspace_id,capability,*,cipher,environment='production'):
@@ -105,6 +112,9 @@ class PostgresContactReceipts:
         # Validate finite retention before any database write without retaining PII.
         self.cipher.seal({},workspace_id=self.workspace_id,ref=ref,request_digest=request.digest,expires_at=expires_at)
         async with tenant_session(self.engine,self.workspace_id) as session:
+            await lock_unit_access(session, self.workspace_id)
+            if not await execution_project_access_allowed(session, self.workspace_id, request.project_id, request.actor_id):
+                raise ContactUnitAccessDenied('contact requester access revoked')
             await self._schema(session)
             row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$contact$service$,r.id,r.request) AS dependency_expired FROM contact_receipts r WHERE intent_key=:key'),{'key':request.key})).mappings().one_or_none()
             if row is not None:
@@ -121,18 +131,36 @@ class PostgresContactReceipts:
 
     async def claim(self,intent):
         if intent.service!='contact':raise ValueError('contact intent required')
-        async with execution_session(self.engine,self.workspace_id) as session:
-            await self._schema(session)
-            row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$contact$service$,r.id,r.request) AS dependency_expired FROM contact_receipts r WHERE intent_key=:key FOR UPDATE'),{'key':intent.key})).mappings().one_or_none();saved=self._decode(row)
-            if saved is None:raise ValueError('private durable contact receipt unavailable')
-            if saved['state'] in {'redacted','expired'}:return saved,False
-            request=saved['request']
-            if (request.market,request.language,request.role)!=(intent.market,intent.language,intent.role):raise ValueError('frozen contact scope changed')
-            if saved['state']!='prepared':return saved,False
-            if row['retention_until']<=datetime.now(timezone.utc):raise ValueError('contact retention expired before dispatch')
-            event=await self._authorize(session,request,row['operation_id'],row['outbox_id'],statuses={'submitting'})
-            if (event.fencing_generation,event.runtime_backend,event.runtime_epoch)!=(row['generation'],row['runtime_backend'],row['runtime_epoch']):raise ValueError('stale contact receipt fence')
-            await session.execute(text("UPDATE contact_receipts SET state='submitting',updated_at=now() WHERE id=:id AND state='prepared'"),{'id':row['id']});saved['state']='submitting'
+        async with execution_session(self.engine, self.workspace_id, lock_unit=True) as session:
+            execution = active_execution.get()
+            cancelled = False
+            if unit_access_enabled(self.workspace_id) and execution is not None and hasattr(execution, 'row'):
+                from ..execution.contact_access import stop_revoked_contact
+                event = execution.row
+                if event.event_type != 'contact.lookup':
+                    raise ValueError('original contact lookup required')
+                cancelled = await stop_revoked_contact(session, self.workspace_id, uuid.UUID(event.payload['job_id']), event, self)
+            if not cancelled:
+                return await self._claim_in_session(session, intent)
+        raise SubmissionCancelled()
+
+    async def _claim_in_session(self, session, intent):
+        await self._schema(session)
+        row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$contact$service$,r.id,r.request) AS dependency_expired FROM contact_receipts r WHERE intent_key=:key FOR UPDATE'),{'key':intent.key})).mappings().one_or_none();saved=self._decode(row)
+        if saved is None:raise ValueError('private durable contact receipt unavailable')
+        execution = active_execution.get()
+        if execution is not None and execution.envelope.outbox_id != row['outbox_id']:
+            raise ValueError('original contact lookup required')
+        if saved['state'] in {'redacted','expired'}:return saved,False
+        request=saved['request']
+        if not await execution_project_access_allowed(session, self.workspace_id, request.project_id, request.actor_id):
+            raise ContactUnitAccessDenied('contact requester access revoked')
+        if (request.market,request.language,request.role)!=(intent.market,intent.language,intent.role):raise ValueError('frozen contact scope changed')
+        if saved['state']!='prepared':return saved,False
+        if row['retention_until']<=datetime.now(timezone.utc):raise ValueError('contact retention expired before dispatch')
+        event=await self._authorize(session,request,row['operation_id'],row['outbox_id'],statuses={'submitting'})
+        if (event.fencing_generation,event.runtime_backend,event.runtime_epoch)!=(row['generation'],row['runtime_backend'],row['runtime_epoch']):raise ValueError('stale contact receipt fence')
+        await session.execute(text("UPDATE contact_receipts SET state='submitting',updated_at=now() WHERE id=:id AND state='prepared'"),{'id':row['id']});saved['state']='submitting'
         return saved,True
 
     async def finish(self,ref,*,state,response=None,digest=None):
@@ -153,9 +181,13 @@ class PostgresContactReceipts:
         try:receipt_id=uuid.UUID(ref)
         except (ValueError,TypeError,AttributeError):return None
         async with tenant_session(self.engine,self.workspace_id,read_only=True) as session:
+            await lock_unit_access(session, self.workspace_id)
             row=(await session.execute(text('SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,$service$contact$service$,r.id,r.request) AS dependency_expired FROM contact_receipts r WHERE id=:id'),{'id':receipt_id})).mappings().one_or_none()
             saved=self._decode(row)
             if saved is None:return None
+            request = saved.get('request')
+            if request is not None and not await execution_project_access_allowed(session, self.workspace_id, request.project_id, request.actor_id):
+                return {key: saved[key] for key in ('ref', 'state', 'digest')}
             if saved['state']=='received':
                 await self._scope(session,saved['request'],read_only=True)
                 return self._decode(row,reveal=True)

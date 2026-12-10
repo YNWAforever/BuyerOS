@@ -10,10 +10,12 @@ import {useWorkspaceSession,useSessionSnapshot} from '@/features/providers/works
 import {createOperationClient} from '@/services/live/operations';
 import {validCapabilities,type CapabilityPage} from '@/services/live/capabilities';
 import {LiveCancelled,describeLiveError} from '@/services/live/client';
+import {readLatestProfile} from '@/services/live/profile-read';
 import {cancelRun,getRun,listRuns,retryRun,startResearch,hasUncertainResearch,resetResearchIntent,uncertainResearchBody,subscribeRun,type Run,type RunContext,type RunPage} from '@/services/live/runs';
 
 type Project=components['schemas']['Project'];
 type Load={kind:'loading'}|{kind:'ready';page:RunPage}|{kind:'error';message:string};
+type ProfileRead={key:string;project?:Project;reviewId?:string;error?:string};
 const LIMITS={query_rounds:3,max_queries_per_run:12,max_results:300,max_pages:200,
   max_page_bytes:2097152,max_duration_seconds:1800,max_model_tokens:100000,provider_concurrency:4} as const;
 
@@ -27,8 +29,9 @@ function nextStep(status:Run['status']):string {
   return 'No new research work will start.';
 }
 
-export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',onOpenBuyers}: {
-  locale?:'en'|'zh-HK';runId?:string;canStart:boolean;canReview?:boolean;t:(text:string)=>string;onOpenBuyers:()=>void;
+export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',onOpenBuyers,setupProfile,onReviewProfile}: {
+  locale?:'en'|'zh-HK';runId?:string;canStart:boolean;canReview?:boolean;t:(text:string)=>string;onOpenBuyers:(id:string)=>void;
+  setupProfile?:string|null;onReviewProfile?:(id:string)=>void;
 }) {
   const {session,client}=useWorkspaceSession(),{apiBaseUrl}=useDataMode(),router=useRouter();
   const snapshot=useSessionSnapshot(),scope=session.current(),workspace=scope.workspace,project=scope.project;
@@ -48,7 +51,15 @@ export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',on
   const recovery=workspace&&project?uncertainResearchBody({client,session,apiBaseUrl,workspaceId:workspace,projectId:project}):null;
   const [list,setList]=useState<Load>({kind:'loading'}),[offset,setOffset]=useState(0);
   const [run,setRun]=useState<Run|null>(null),[detailError,setDetailError]=useState(''),[busy,setBusy]=useState(false);
-  const [profile,setProfile]=useState<string|null>(null),[target,setTarget]=useState(()=>String(recovery?.target_companies??24));
+  const [profileRead,setProfileRead]=useState<ProfileRead|null>(null),[profileRefresh,setProfileRefresh]=useState(0);
+  const canOpenProfile=Boolean(onReviewProfile);
+  const profileKey=JSON.stringify([snapshot.identity,profileRefresh,setupProfile]);
+  const checkedProfile=profileRead?.key===profileKey?profileRead:null;
+  const projectDetails=checkedProfile?.project;
+  const activeProfile=projectDetails?.active_icp_version_id;
+  const setupMismatch=Boolean(setupProfile&&projectDetails&&activeProfile!==setupProfile);
+  const profile=setupMismatch&&!recovery?null:activeProfile;
+  const [target,setTarget]=useState(()=>String(recovery?.target_companies??24));
   const [maxCost,setMaxCost]=useState(()=>recovery?.max_cost.amount??'2.000000'),[reason,setReason]=useState(''),[transport,setTransport]=useState('');
   const busyRef=useRef(false);
   const [uncertain,setUncertain]=useState(false);
@@ -75,14 +86,27 @@ export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',on
     catch(error){if(session.current().workspace===ctx.workspaceId&&session.current().project===ctx.projectId&&!(error instanceof LiveCancelled))setList({kind:'error',message:describeLiveError(error)});}
   },[ctx,session]);
   useEffect(()=>{
-    if(!ctx)return;
+    if(!ctx||runId)return;
     const identity=session.identity(),token=session.token(),own=new AbortController();if(!token)return;
-    void client.request<Project>({path:`/v1/workspaces/${encodeURIComponent(ctx.workspaceId)}/projects/${encodeURIComponent(ctx.projectId)}`,
-      token,scope:identity,signal:AbortSignal.any([own.signal,session.controller().signal])})
-      .then(value=>{if(!own.signal.aborted&&session.isCurrent(identity))setProfile(value.active_icp_version_id??null);})
-      .catch(()=>{if(!own.signal.aborted&&session.isCurrent(identity))setProfile(null);});
+    const signal=AbortSignal.any([own.signal,session.controller().signal]);
+    const current=()=>!signal.aborted&&session.isCurrent(identity);
+    void (async()=>{
+      try{
+        const value=await client.request<Project>({path:`/v1/workspaces/${encodeURIComponent(ctx.workspaceId)}/projects/${encodeURIComponent(ctx.projectId)}`,
+          token,scope:identity,signal});
+        if(value.id!==ctx.projectId||value.workspace_id!==ctx.workspaceId)throw new Error('Project scope unavailable');
+        if(!current())return;
+        setProfileRead({key:profileKey,project:value});
+        if(!value.active_icp_version_id&&canOpenProfile){
+          const latest=await readLatestProfile(client,session,ctx.projectId,signal);
+          if(current()&&latest)setProfileRead({key:profileKey,project:value,reviewId:latest.id});
+        }
+      }catch(error){
+        if(current()&&!(error instanceof LiveCancelled))setProfileRead({key:profileKey,error:describeLiveError(error)});
+      }
+    })();
     return()=>own.abort();
-  },[client,session,ctx]);
+  },[client,session,ctx,runId,profileKey,canOpenProfile]);
   useEffect(()=>{
     if(runId||!ctx)return;
     let active=true;
@@ -152,7 +176,16 @@ export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',on
         <button type="button" disabled={!canStart||!profile||busy||!researchAvailable} aria-describedby={!researchAvailable?availabilityDescription:undefined} onClick={()=>void start()}>{busy?t('Starting…'):t(uncertain||hasUncertainResearch(ctx)?'Retry same research':'Start research')}</button></div>
       {!researchAvailable&&<p id={availabilityDescription} role={availabilityError?'alert':'status'}>{t(availabilityMessage)}</p>}
       <button type="button" disabled={busy} onClick={()=>setRefresh(value=>value+1)}>{t('Refresh research availability')}</button>
-      {!profile&&<p role="status">{t('Approve the current buyer profile before research.')}</p>}
+      {!checkedProfile&&<p role="status">{t('Checking the current buyer profile…')}</p>}
+       {checkedProfile?.error&&<div><p role="alert">{t('Could not verify the current buyer profile.')} {t(checkedProfile.error)}</p>
+         <button type="button" onClick={()=>setProfileRefresh(value=>value+1)}>{t('Retry profile check')}</button></div>}
+       {setupMismatch&&<div><p role="status">{t('The linked profile is no longer the current approved version.')}</p>
+         <button type="button" onClick={()=>router.replace(`/app/runs?${new URLSearchParams({workspace:ctx.workspaceId,project:ctx.projectId})}`)}>
+           {t('Open current research setup')}
+         </button></div>}
+       {setupProfile&&profile&&!setupMismatch&&<p role="status">{t('Current approved profile verified.')}</p>}
+       {projectDetails&&!activeProfile&&!setupMismatch&&<p role="status">{t('Approve the current buyer profile before research.')}</p>}
+       {checkedProfile?.reviewId&&onReviewProfile&&<button type="button" onClick={()=>onReviewProfile(checkedProfile.reviewId!)}>{t('Open profile review')}</button>}
       {list.kind==='loading'&&<p role="status">{t('Loading runs…')}</p>}
       {list.kind==='error'&&<p role="alert">{list.message}<button type="button" onClick={()=>{setList({kind:'loading'});void loadPage(offset);}}>{t('Retry loading')}</button></p>}
       {list.kind==='ready'&&<><p>{t('Actual runs')}: {list.page.total}</p>
@@ -179,7 +212,7 @@ export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',on
       <div className="run-grid">{canStart&&['queued','running','awaiting_reconciliation','partial','paused_budget','failed'].includes(run.status)&&<label>{t('Reason for action')} <input value={reason} onChange={event=>setReason(event.target.value)} maxLength={2000}/></label>}
         {canStart&&['queued','running','awaiting_reconciliation','partial','paused_budget','failed'].includes(run.status)&&<button type="button" disabled={busy||reason.trim().length<3} onClick={()=>void act('cancel')}>{t('Stop new work')}</button>}
         {canStart&&run.retryable===true&&['partial','paused_budget','failed'].includes(run.status)&&['fit_review_required','fit'].includes(run.stage)&&<button type="button" disabled={busy||reason.trim().length<3} onClick={()=>void act('retry')}>{t('Retry safe work')}</button>}
-        <button type="button" onClick={onOpenBuyers}>{t('Review committed buyers')}</button></div>
+        <button type="button" onClick={()=>onOpenBuyers(run.id)}>{t('Review committed buyers')}</button></div>
       <ResearchCandidateObservations key={run.id} ctx={ctx} runId={run.id} canReview={canReview} t={t}/>
     </article>}
   </section>;

@@ -93,7 +93,7 @@ export interface AuthRecovery {
 }
 export function createLiveClient(fetchImpl: typeof fetch = fetch, baseUrl = '', recovery?: AuthRecovery) {
   const root = baseUrl.replace(/\/$/, '');
-  const accessListeners = new Set<(event: AccessDenied) => void>();
+  const accessListeners = new Set<(event: AccessDenied, path:string) => void>();
   let authRecovery = recovery;
   async function send(path: string, init: RequestInit, token: string | undefined, scope: string, mayRetry: boolean, retryBody?: FormData) {
     guardRequest(init.signal);
@@ -116,7 +116,7 @@ export function createLiveClient(fetchImpl: typeof fetch = fetch, baseUrl = '', 
   function notifyAccessDenied(path: string, scope: string, status: number, signal?: AbortSignal) {
     const workspace = path.match(/^\/v1\/workspaces\/([^/?]+)(?:[/?]|$)/)?.[1];
     if (!workspace || signal?.aborted || ![403, 404].includes(status)) return;
-    for (const listener of accessListeners) listener({workspace, scope});
+    for (const listener of accessListeners) listener({workspace, scope}, path);
   }
   return {
     async downloadContent({path,token,scope,signal:parent}:Pick<LiveRequest,'path'|'token'|'scope'|'signal'>):Promise<Blob>{
@@ -130,7 +130,7 @@ export function createLiveClient(fetchImpl: typeof fetch = fetch, baseUrl = '', 
       });
     },
     setAuthRecovery(value: AuthRecovery | undefined) {authRecovery = value;},
-    subscribeAccessDenied(listener: (event: AccessDenied) => void): () => void {
+    subscribeAccessDenied(listener: (event: AccessDenied, path:string) => void): () => void {
       accessListeners.add(listener);
       return () => {accessListeners.delete(listener);};
     },

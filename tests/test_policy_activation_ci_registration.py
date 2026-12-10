@@ -70,10 +70,11 @@ class PolicyActivationCiRegistration(unittest.TestCase):
             self.assertFalse(destination.exists())
         self.assertTrue(any("--expected-count" in c and c[c.index("--expected-count") + 1] == "9" for c in commands))
         native = self.step("browser-continuity", "Verify native lead workflow without provider activation")
-        self.assertIn("--expected-count 46", native)
+        self.assertIn("--expected-count 47", native)
         self.assertIn("--run-suite native-browser", native)
         self.assertIn("guided-sales-isolated", self.jobs)
-        self.assertEqual(len(self.jobs), 14)
+        self.assertIn("gtmos-r1-review-panel", self.jobs)
+        self.assertEqual(len(self.jobs), 15)
 
     def test_api_gate_has_no_application_database_url_fallback(self):
         block = self.step("api", "Create verified controlled policy test target")

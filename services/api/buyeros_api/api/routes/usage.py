@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
+from ...services.project_access import require_project_access
 from ...services.usage import get_usage
 
 router=APIRouter(prefix="/v1/workspaces/{workspace_id}",tags=["usage"])
@@ -20,6 +21,7 @@ async def get_project_usage(workspace_id:uuid.UUID,project_id:uuid.UUID,request:
         member=await load_membership(session,principal=principal,workspace_id=workspace_id)
         if not permission_for_roles(member["roles"],"getUsage"):
             raise ApiError(403,"PERMISSION_DENIED","insufficient role")
+        await require_project_access(session, workspace_id, project_id, member["user_id"])
         data=await get_usage(session,workspace_id=workspace_id,project_id=project_id,
             from_utc=from_utc,to_utc=to_utc,as_of=datetime.now(timezone.utc))
     return envelope(data,request.state.request_id)

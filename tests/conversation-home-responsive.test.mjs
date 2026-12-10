@@ -64,8 +64,24 @@ for(const conversationHome of [false,true])test(`conversation navigation fits de
    assert.ok(pageWidth<=width,`viewport ${width}px overflows to ${pageWidth}px`);
    assert.equal(await page.getByRole('heading',{name:'Workspaces',exact:true}).count(),0,'no repeated selector panel heading');
   }
-  const account=page.locator('summary[aria-label="Account menu"]');
+  const account=page.getByLabel('Account menu',{exact:true});
   assert.equal(await account.count(),1,'one account control in the sidebar');
+  if(conversationHome){
+   for(const viewport of [{width:390,height:844},{width:568,height:240}]){
+    await page.setViewportSize(viewport);
+    await account.focus();
+    await page.keyboard.press('Enter');
+    const language=page.getByRole('combobox',{name:'Language',exact:true});
+    await page.keyboard.press('Tab');
+    assert.ok(await language.evaluate(node=>node===document.activeElement));
+    await language.selectOption('zh-HK');
+    await page.getByText('Access details',{exact:true}).click();
+    await page.getByRole('button',{name:'Sign out',exact:true}).click({timeout:3000});
+    await page.getByText('Access details',{exact:true}).click();
+    await account.click();
+   }
+   await page.setViewportSize({width:1440,height:1000});
+  }
   await account.click();
   const accountPanel=page.locator('.live-account-panel');
   assert.equal(await accountPanel.getByRole('button',{name:'Sign out',exact:true}).isVisible(),true);
@@ -73,19 +89,20 @@ for(const conversationHome of [false,true])test(`conversation navigation fits de
  }finally{await browser.close();}
 });
 
-// Project home is the SME front door: one question, one composer, six task cards,
-// recent work, and no repeated workspace/project selector panels.
-test('project home is a task-first dashboard with one heading and no selector panels',async()=>{
+test('project home prioritizes pending work and keeps the existing composer and starters',async()=>{
  const harness=await fixtureHarness({route:'/app'});
  try{
   const {page,posts}=harness;
   await page.getByRole('textbox',{name:'Message BuyerOS'}).waitFor();
   assert.equal(await page.getByRole('heading',{level:1}).count(),1,'exactly one h1');
-  assert.equal(await page.getByRole('heading',{name:'What do you want to get done?',exact:true}).count(),1);
+  assert.equal(await page.getByRole('heading',{name:'Ask BuyerOS',exact:true}).count(),1);
   assert.equal(await page.getByRole('heading',{name:'Start with a task',exact:true}).count(),1);
   assert.equal(await page.locator('.conversation-home-card').count(),6,'all six guided outcomes are visible');
   assert.equal(await page.locator('.live-scope-grid').count(),0,'no selector panels on the home route');
   assert.match(await page.locator('.conversation-home-recent').innerText(),/Research buyer/,'continue rows link saved threads');
+   assert.deepEqual(await page.locator('.conversation-home h2').allTextContents(),[
+    'Needs attention','Continue where you left off','Ask BuyerOS','Start with a task',
+   ]);
   assert.match(await page.locator('.conversation-home-kicker').innerText(),/Fixture project/i);
   await page.screenshot({path:shots+'/home-desktop.png',fullPage:true});
   // A card prefills the reviewed prompt; it never sends on its own.
@@ -837,6 +854,13 @@ test('workspace thread keeps decisions, revoked sources, stale sends and viewer 
   const viewerPanel=await openContext(page);
   await viewerPanel.getByRole('tab',{name:'Sources',exact:true}).click();
   assert.equal(await viewerPanel.getByRole('button',{name:'Remove',exact:true}).count(),0);
+   await page.getByLabel('Discussion menu',{exact:true}).click();
+   await page.getByRole('button',{name:'Archive discussion',exact:true}).waitFor();
+   assert.equal(await page.getByRole('button',{name:'Rename discussion',exact:true}).count(),0);
+   assert.equal(await page.getByRole('button',{name:'Delete discussion',exact:true}).count(),0);
+   await page.getByRole('searchbox',{name:'Search discussions'}).fill('unmatched terms');
+   await page.getByText('No discussions match your search.',{exact:true}).waitFor();
+   assert.equal(await page.getByText('No discussions in this project yet.',{exact:true}).count(),0);
  }finally{await harness.close();}
 });
 
@@ -933,6 +957,136 @@ test('an unavailable workspace thread fails explicitly instead of showing anothe
   assert.equal(await page.locator('.conversation-transcript').count(),0,'no transcript for an unavailable thread');
   assert.equal(await page.getByRole('textbox',{name:'Message BuyerOS'}).isDisabled(),true,'a failed thread read never opens a writable composer');
   assert.equal(await page.getByRole('button',{name:'New discussion',exact:true}).count()>=1,true);
+ }finally{await harness.close();}
+});
+
+test('contextual Studio prefills an editable prospect draft and keeps its retry linked',async()=>{
+ const base=standardApi({skills:[{id:'sales-followup',languages:['en','zh-HK']}]});
+ const reviewQuery=`return_buyer=${buyerId}&return_position=22&return_review=awaiting_review`;
+ const start=`/app/discussions/new/prospect/${buyerId}/7?workspace=${workspace}&project=${project}&${reviewQuery}`;
+ const edited='Ask DeltaGrid which week works for the trial.';
+  const secondDocument='a3000000-0000-4000-8000-000000000002';
+  const secondFact='a4000000-0000-4000-8000-000000000002';
+  const dated='2026-10-06T00:00:00Z';
+ const handler=async input=>{
+   const {req,url,state}=input;
+   const context=fixture.contextResponse(url);
+    if(url.pathname.endsWith('/offer-documents')){
+      const first=context.items[0];
+      const fact={...first.fact_candidates[0],approved:false};
+      const retained={sha256:'a'.repeat(64),retention_until:'2099-01-01T00:00:00Z',updated_at:dated};
+      const items=[{...first,...retained,version:2,fact_candidates:[fact]},
+        {...first,...retained,id:secondDocument,filename:'Trial terms.pdf',version:state.turnCalls>0?5:4,fact_candidates:[{
+          ...fact,id:secondFact,source_document_id:secondDocument,value:'Trial orders accept small quantities.'}]}];
+      return {json:fixture.envelope({...context,items,total:items.length})};
+    }
+    if(url.pathname.endsWith('/icp-versions')){
+      const first=context.items[0],fact=first.offer_facts[0];
+      const items=[{...first,offer_document_ids:[fixture.documentId,secondDocument],offer_facts:[fact,
+        {...fact,id:secondFact,source_document_id:secondDocument,value:'Trial orders accept small quantities.'}]}];
+      return {json:fixture.envelope({...context,items})};
+    }
+    if(url.pathname===prefix)return {json:fixture.envelope(context)};
+    if(url.pathname.endsWith(`/buyers/${buyerId}`))return {json:fixture.envelope({id:buyerId,workspace_id:workspace,
+     project_id:project,version:7,name:'DeltaGrid'})};
+   if(url.pathname.endsWith('/conversation-turns')&&req.method()==='POST'){
+     const count=state.turnCalls++;
+      if(count===0)return {status:422,json:{code:'CONVERSATION_SOURCE_UNAVAILABLE',message:'selected sources need review'}};
+      if(count===1)return {status:503,json:{error:{code:'CONVERSATION_UNAVAILABLE'}}};
+     const value=fixture.buyerConversation();
+     const submitted=req.postDataJSON();
+      value.thread.messages[0].text=submitted.text;
+      value.thread.sources=submitted.offer_sources.documents.map(doc=>({
+        id:`document:${doc.id}:v${doc.version}:profile:${submitted.offer_sources.profile_id}`,label:'Offer document',
+      }));
+     state.createdThread=value.thread;
+     return {json:fixture.envelope(value)};
+   }
+   return base(input);
+ };
+ const harness=await fixtureHarness({route:start,handler});
+ try{
+    const {page,posts,errors}=harness;
+    await page.setViewportSize({width:360,height:800});
+    const textbox=page.getByRole('textbox',{name:'Message BuyerOS'});
+    const picker=page.locator('.conversation-prospect-offer');
+    await picker.locator('summary').click();
+    await picker.getByRole('checkbox',{name:'project-evidence.pdf'}).check();
+    await picker.getByRole('checkbox',{name:'Trial terms.pdf'}).check();
+    assert.equal(await picker.getByText('Revision 4',{exact:false}).count(),1);
+    assert.equal(await picker.locator(`time[datetime="${dated}"]`).count(),2);
+    assert.equal(await picker.getByText('Trial orders accept small quantities.',{exact:true}).count(),1);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await picker.locator('summary').click();
+    await page.getByRole('region',{name:'Prospect source'}).getByRole('button',{name:/Revision 7/}).waitFor();
+    assert.equal(await textbox.inputValue(),'');
+    await page.getByRole('button',{name:'Prepare a follow-up',exact:true}).click();
+    assert.match(await textbox.inputValue(),/Draft a follow-up for DeltaGrid/);
+    assert.equal(posts.length,0,'a starter performs no write');
+    await textbox.fill(edited);
+    await page.getByRole('button',{name:'Check prospect fit',exact:true}).click();
+    assert.equal(await textbox.inputValue(),edited);
+    await page.getByRole('button',{name:'Prepare a follow-up',exact:true}).click();
+    await page.getByRole('button',{name:'Send message',exact:true}).click();
+    await picker.getByText('Offer sources changed. Review the latest revisions before sending.').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Send message',exact:true}).isDisabled(),true);
+    assert.equal(await textbox.inputValue(),edited);
+    await picker.getByRole('checkbox',{name:'Trial terms.pdf'}).check();
+    await picker.getByRole('checkbox',{name:'project-evidence.pdf'}).check();
+    await page.getByRole('button',{name:'Send message',exact:true}).click();
+    await page.getByRole('button',{name:'Retry send',exact:true}).waitFor();
+    await page.reload();
+    await page.getByRole('button',{name:'Retry send',exact:true}).waitFor();
+    assert.equal(await textbox.inputValue(),edited);
+    await page.getByRole('button',{name:'Retry send',exact:true}).click();
+    await page.locator('.conversation-transcript').getByText(edited,{exact:true}).waitFor();
+    const payloads=posts.filter(row=>row.path.endsWith('/conversation-turns'));
+    assert.equal(payloads.length,3);
+    assert.deepEqual(payloads[1].body,payloads[2].body);
+    assert.equal(payloads[1].key,payloads[2].key);
+    assert.equal(payloads[0].body.buyer_id,buyerId);
+    assert.equal(payloads[0].body.buyer_version,7);
+    assert.deepEqual(payloads[0].body.offer_sources,{profile_id:fixture.profileId,documents:[
+      {id:fixture.documentId,version:2},{id:secondDocument,version:4},
+    ]});
+    assert.deepEqual(payloads[1].body.offer_sources.documents.map(doc=>doc.version),[2,5]);
+    assert.equal(payloads[0].body.text,edited);
+    assert.equal(payloads[0].body.skill_id,'sales-followup');
+    assert.equal(await page.locator('#fixture-path').textContent(),`/app/discussions/s/${buyerThreadId}`);
+    await page.getByRole('button',{name:'Back to review queue',exact:true}).waitFor();
+    const scopePanel=await openContext(page);
+    const scopeRows=scopePanel.locator('.conversation-context-scope > div');
+    assert.equal(await scopeRows.count(),2,'the panel names the plan and the record');
+    await scopeRows.nth(0).getByRole('button',{name:'All market plans',exact:true}).waitFor();
+    assert.match(await scopeRows.nth(1).innerText(),/Prospect record/);
+    assert.match(await scopeRows.nth(1).getByRole('button').innerText(),/DeltaGrid/);
+    assert.equal(await scopeRows.nth(1).getByRole('button').isEnabled(),true);
+    await page.getByRole('button',{name:'Open outreach preparations',exact:true}).click();
+    await waitForDestination(page,`/app/outreach?buyer=${buyerId}&discussion=${buyerThreadId}&discussion_version=1&${reviewQuery}&workspace=${workspace}&project=${project}`);
+    assert.deepEqual(errors,[]);
+ }finally{await harness.close();}
+});
+
+test('contextual Studio blocks a stale revision and a different project prospect',async()=>{
+ const base=standardApi();
+ let foreign=false;
+ const handler=async input=>input.url.pathname.endsWith(`/buyers/${buyerId}`)
+   ?{json:fixture.envelope({id:buyerId,workspace_id:workspace,project_id:foreign?'another-project':project,version:8,name:'DeltaGrid'})}
+   :base(input);
+ const harness=await fixtureHarness({route:`/app/discussions/new/prospect/${buyerId}/7`,handler});
+ try{
+   const {page,posts}=harness;
+   await page.getByText('This prospect has changed. Open its current record to start from the latest revision.',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('textbox',{name:'Message BuyerOS'}).isDisabled(),true);
+   foreign=true;
+   await page.reload();
+   await page.getByText('The prospect record is unavailable.',{exact:true}).waitFor();
+   assert.equal(await page.getByText('DeltaGrid',{exact:true}).count(),0);
+   const panel=await openContext(page);
+   assert.equal(await panel.getByText('Prospect record',{exact:true}).count(),0);
+   await panel.getByRole('button',{name:'All market plans',exact:true}).click();
+   await waitForDestination(page,`/app/market-plans?workspace=${workspace}&project=${project}`);
+   assert.equal(posts.length,0);
  }finally{await harness.close();}
 });
 
@@ -2087,6 +2241,9 @@ test('conversation studio reflows at the 200% zoom viewport and keeps zh-HK',asy
   await zhPanel.waitFor();
   const zhPanelMetrics=await zhPanel.evaluate(node=>({scroll:node.scrollWidth,client:node.clientWidth}));
   assert.ok(zhPanelMetrics.scroll<=zhPanelMetrics.client,'the zh-HK context panel does not overflow sideways');
+  const zhScope=zhPanel.locator('.conversation-context-scope');
+  await zhScope.getByRole('button',{name:'所有市場計劃',exact:true}).waitFor();
+  assert.equal(await zhScope.getByRole('button').first().isEnabled(),true,'the plan stays reachable in zh-HK');
   await page.getByRole('button',{name:'關閉內容面板',exact:true}).click();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth)<=640,true);
   await page.screenshot({path:shots+'/a11y-zoom-640-zh.png',fullPage:true});

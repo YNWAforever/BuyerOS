@@ -31,6 +31,7 @@ from ..sales.turn_contracts import (CitationsPart, CitationItem, ExecutionOutcom
     Language, MAX_TURN_STEPS, NoticePart, OutputLinkPart, OutputRef, ProposalCost,
     ProposalPart, Recovery, TextPart, ToolActivityPart, TurnDecisionRequest, TurnNotice,
     TurnPayload, TurnPlan, TurnRequest, validate_notices, validate_part_list)
+from .project_access import require_project_access
 from .conversation_access import load, not_found, sales_enabled
 from .conversation_context import readable_history
 from .conversation_turn_events import append_turn_events, read_turn_events
@@ -239,7 +240,7 @@ def _execution_refs(grounding) -> list[dict]:
         try:
             if prefix == 'document':
                 ref = SourceRef(id=uuid.UUID(rest), version=revision, kind='document',
-                    locator=source_id, retention_class='durable')
+                    locator=grounding.document_pins.get(source_id, source_id), retention_class='durable')
             elif prefix == 'fact':
                 # fact:profile:<profile>:<fact>
                 fact_id = rest.rsplit(':', 1)[-1]
@@ -460,6 +461,12 @@ def thread_title(text: str) -> str:
     return value[:TITLE_LIMIT] or 'New discussion'
 
 
+def _turn_body(payload: TurnRequest) -> dict:
+    # Keep request hashes compatible with receipts from before these optional fields.
+    return payload.model_dump(mode='json', exclude={field for field in ('buyer_version', 'offer_sources')
+        if getattr(payload, field) is None})
+
+
 def request_fingerprint(scope: Scope, payload: TurnRequest, thread_id) -> str:
     return digest({'operation': 'conversationTurn', 'workspace_id': str(scope.workspace_id),
         'project_id': str(scope.project_id), 'actor_id': str(scope.actor_id),
@@ -467,7 +474,9 @@ def request_fingerprint(scope: Scope, payload: TurnRequest, thread_id) -> str:
         'client_message_id': str(payload.client_message_id),
         'expected_thread_version': payload.expected_thread_version,
         'language': payload.language, 'text': payload.text,
-        'skill_id': payload.skill_id, 'template_id': payload.template_id})
+        'skill_id': payload.skill_id, 'template_id': payload.template_id,
+        **({'buyer_version': payload.buyer_version} if payload.buyer_version is not None else {}),
+        **({'offer_sources': payload.offer_sources.model_dump(mode='json')} if payload.offer_sources else {})})
 
 
 def _check_version(actual, expected):
@@ -522,6 +531,9 @@ async def _replay(session, scope: Scope, row: ConversationTurn, payload: TurnReq
     _assert_replay_thread(payload, row)
     thread, role = await load(session, scope.workspace_id, scope.project_id, row.thread_id,
         scope.actor_id, edit=True, lock=True)
+    if payload.thread_id is None and payload.buyer_id != thread.buyer_id:
+        raise ApiError(409, 'IDEMPOTENCY_CONFLICT',
+            'this client message key belongs to a different prospect context')
     if row.request_fingerprint != request_fingerprint(scope, payload, row.thread_id):
         raise ApiError(409, 'IDEMPOTENCY_CONFLICT',
             'this client message key belongs to a different turn request')
@@ -539,17 +551,17 @@ async def _message_count(session, thread) -> int:
             ConversationThreadMessage.thread_id == thread.id))).scalar_one()
 
 
-async def _grounding(session, scope: Scope, thread, buyer=None):
+async def _grounding(session, scope: Scope, thread, buyer=None, *, initial=None):
     raw = [source.get('id') for source in (thread.sources or [])
         if isinstance(source, dict) and isinstance(source.get('id'), str)]
     resolvable = [value for value in raw if value.split(':', 1)[0] in
         {'document', 'fact', 'drive'}][:MAX_GROUNDING_SOURCES]
     notices = []
-    grounding = Grounding([], [])
-    if resolvable:
+    grounding = initial or Grounding([], [])
+    if resolvable and initial is None:
         try:
             grounding = await resolve_sources(session, workspace_id=scope.workspace_id,
-                project_id=scope.project_id, source_ids=resolvable, readonly=True)
+                project_id=scope.project_id, source_ids=resolvable, readonly=True, actor_id=scope.actor_id)
         except (ApiError, ValueError):
             notices.append(TurnNotice(code='SOURCE_UNAVAILABLE',
                 message='The selected sources need current review before use.',
@@ -814,6 +826,10 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
     deadline = turn_deadline()
     project = None
     model_available = False
+    if payload.buyer_version is not None and (payload.thread_id is not None or payload.buyer_id is None):
+        raise ApiError(422, 'INVALID_REQUEST', 'prospect revision requires a new linked discussion')
+    if payload.offer_sources is not None and payload.buyer_version is None:
+        raise ApiError(422, 'INVALID_REQUEST', 'initial offer sources require a versioned prospect')
     if payload.thread_id is not None:
         thread, role = await load(session, scope.workspace_id, scope.project_id,
             payload.thread_id, scope.actor_id, edit=True, lock=False)
@@ -842,7 +858,7 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
             record = await precheck_idempotency(session,
                 workspace_id=scope.workspace_id, actor_id=scope.actor_id,
                 operation_id='conversationTurn', key=key,
-                body=payload.model_dump(mode='json'),
+                body=_turn_body(payload),
                 target={'project_id': str(scope.project_id), 'thread_id': str(thread.id)},
                 precondition=f'"{payload.expected_thread_version}"')
             if record is not None:
@@ -860,7 +876,9 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
                 admit = None
             answer_override = await prepare_context_answer(
                 model_engine, session, scope, payload, thread, deadline=deadline)
-        # Take the write lock only after every external model call has finished.
+    # Serialize publication with grant changes only after external model admission finishes.
+    await require_project_access(session, scope.workspace_id, scope.project_id, scope.actor_id, write=True)
+    if payload.thread_id is not None:
         thread, role = await load(session, scope.workspace_id, scope.project_id,
             payload.thread_id, scope.actor_id, edit=True, lock=True)
     else:
@@ -882,7 +900,7 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
                     if payload.expected_thread_version is not None else None)
     outcome = await begin_idempotency(session, workspace_id=scope.workspace_id,
         actor_id=scope.actor_id, operation_id='conversationTurn', key=key,
-        body=payload.model_dump(mode='json'), target=target, precondition=precondition,
+        body=_turn_body(payload), target=target, precondition=precondition,
         before_insert=admit)
     if outcome.replay:
         row = await _turn_by_id(session, scope, uuid.UUID(outcome.record.resource_id))
@@ -891,6 +909,22 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
         return await _replay(session, scope, row, payload)
     if thread is not None:
         _check_version(thread.version, payload.expected_thread_version)
+    initial_sources = []
+    initial_grounding = None
+    if payload.offer_sources:
+        initial_sources = [{'id': f'document:{doc.id}:v{doc.version}:profile:{payload.offer_sources.profile_id}',
+                            'label': 'Offer document'}
+                           for doc in payload.offer_sources.documents]
+        initial_grounding = await resolve_sources(session, workspace_id=scope.workspace_id,
+            project_id=scope.project_id, source_ids=[source['id'] for source in initial_sources], actor_id=scope.actor_id)
+    if payload.buyer_version is not None:
+        from ..db.buyers import ProjectBuyer
+        version = await session.scalar(select(ProjectBuyer.version).where(
+            ProjectBuyer.workspace_id == scope.workspace_id,
+            ProjectBuyer.project_id == scope.project_id,
+            ProjectBuyer.id == payload.buyer_id).with_for_update(read=True))
+        if version != payload.buyer_version:
+            raise ApiError(409, 'PROSPECT_REVISION_CHANGED', 'open the current prospect before starting a discussion')
     # Application-observed boundary: every event row of a turn shares the
     # database transaction timestamp, so latency comes from these payload
     # instants rather than from event.created_at.
@@ -903,7 +937,7 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
                     project_id=scope.project_id, owner_user_id=scope.actor_id,
                     buyer_id=payload.buyer_id,
                     template_id=payload.template_id or 'custom',
-                    title=thread_title(payload.text), sources=[], runs=[], version=1)
+                    title=thread_title(payload.text), sources=initial_sources, runs=[], version=1)
                 session.add(thread)
                 await session.flush()
                 saved_fp = request_fingerprint(scope, payload, thread.id)
@@ -928,7 +962,7 @@ async def create_turn(session, scope: Scope, payload: TurnRequest, key: str,
                 # lock. Refresh the selected-project row so current offer revision
                 # and document state is what the final grounding sees.
                 await session.refresh(project)
-                grounding, grounding_notices = await _grounding(session, scope, thread, buyer)
+                grounding, grounding_notices = await _grounding(session, scope, thread, buyer, initial=initial_grounding)
                 skill = skill_for(thread, payload)
                 drive_ids = await _drive_sources(session, scope, thread)
                 if (answer_override is not None

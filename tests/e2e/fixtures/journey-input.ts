@@ -112,7 +112,7 @@ export function createDocumentReads<T>(){
 }
 
 export function observeWorkspaceLocale(page:Page,workspace:string){
- const reads=createDocumentReads<{data:{locale:string}}>();
+ const reads=createDocumentReads<{data:{locale:string;version:number}}>();
  const matches=(request:import('@playwright/test').Request)=>request.method()==='GET'&&new URL(request.url()).pathname===`/v1/workspaces/${workspace}/preferences`;
  let navigationPending=false;
  // Chromium may evict the previous body before framenavigated is delivered.
@@ -134,12 +134,13 @@ export function observeWorkspaceLocale(page:Page,workspace:string){
  page.on('request',start);page.on('framenavigated',navigation);page.on('response',record);
  return {
   async settle(){
-   let body:{data:{locale:string}}|undefined;
+   let body:{data:{locale:string;version:number}}|undefined;
    await expect.poll(async()=>{body=await reads.latest();return body!==undefined;},{timeout:30_000,message:'Current document real fixture preference read must complete before native language choice'}).toBe(true);
    expect(['en','zh-HK']).toContain(body!.data.locale);
    const saved=await page.evaluate(()=>{try{return localStorage.getItem('buyeros.locale');}catch{return null;}});
    const expected=saved==='en'||saved==='zh-HK'?saved:body!.data.locale;
    await expect(page.locator('header select')).toHaveValue(expected,{timeout:30_000});
+   return body!.data;
   },
   dispose(){page.off('request',start);page.off('framenavigated',navigation);page.off('response',record);},
  };

@@ -41,7 +41,7 @@ test('U09 member and role accessible names use display names while duplicate can
 });
 
 test('B03 U09 duplicate owner choices retain complete canonical disambiguation without changing membership authority',async({page})=>{
- await fixture();await open(page);await page.getByRole('button',{name:'Buyers',exact:true}).click();
+ await fixture();await open(page);await page.getByRole('button',{name:'Prospect review',exact:true}).click();
  const buyers=page.getByRole('region',{name:'Buyer results',exact:true});await buyers.getByRole('checkbox',{name:/^Select /}).first().check();
  const panel=buyers.getByRole('region',{name:'Assign buyer owners',exact:true});await panel.getByRole('textbox',{name:'Search colleagues'}).fill('Alex');await panel.getByRole('button',{name:'Search',exact:true}).click();
  const picker=panel.getByRole('combobox',{name:'Owner',exact:true});

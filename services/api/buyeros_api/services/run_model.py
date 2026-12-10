@@ -21,6 +21,7 @@ from ..providers.model_receipts import PostgresModelReceipts
 from ..execution.live_fit_runner import LiveFitDomainRunner
 from ..execution.external_runner import input_digest
 from ..settings import get_settings
+from .project_access import lock_unit_access
 from .budget_service import reserve_operation
 from .run_usage import advance_usage
 from .run_search import require_run_allocation
@@ -60,6 +61,7 @@ async def _request(session,*,workspace_id,run_id,buyer_id,capability,route,model
     if (capability.provider not in LIVE_MODEL_PROVIDERS or capability.service!='model' or capability.max_liability is None or
         activation_blockers(capability,market=market,language=language,role='company',environment=environment)):
         raise ValueError('verified bounded model capability unavailable')
+    await lock_unit_access(session, workspace_id)
     selected=require_current_run_model_configuration(capability,route,model_id,market,language)
     run=(await session.execute(select(SearchRun).where(SearchRun.workspace_id==workspace_id,SearchRun.id==run_id).with_for_update())).scalar_one_or_none()
     if run is None:raise ValueError('current model run required')

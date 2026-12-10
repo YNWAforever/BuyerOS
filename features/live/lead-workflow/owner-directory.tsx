@@ -21,10 +21,10 @@ export function useOwnerDirectory(ownMembershipId:string|null,enabled:boolean){
    const current=()=>!own.signal.aborted&&session.isCurrent(identity)&&serial===sequence.current;
    void (async()=>{
      const ctx=leadContext(session,own.signal),op=createOperationClient(client),path={workspace_id:ctx.workspace};
-     const page=await op.requestOperation('listEligibleAssignees',{path,query:{q:query,offset,limit:20}},ctx);
+     const page=await op.requestOperation('listEligibleAssignees',{path,query:{q:query,offset,limit:20,project_id:ctx.project}},ctx);
      let ownMember:Member[]=[];
      if(ownMembershipId&&!page.items.some(row=>row.membership_id===ownMembershipId)){
-       const exact=await op.requestOperation('listEligibleAssignees',{path,query:{q:ownMembershipId,offset:0,limit:20}},ctx);
+       const exact=await op.requestOperation('listEligibleAssignees',{path,query:{q:ownMembershipId,offset:0,limit:20,project_id:ctx.project}},ctx);
        ownMember=exact.items.filter(row=>row.membership_id===ownMembershipId);
      }
      if(current()){
@@ -39,5 +39,6 @@ export function useOwnerDirectory(ownMembershipId:string|null,enabled:boolean){
  return {search,setSearch,items:enabled&&result?.key===key?result.items:[],total:enabled&&result?.key===key?result.total:0,offset,
    more:()=>setOffset(value=>value+20),retry:()=>setRetry(value=>value+1),
    error:enabled&&failure?.key===key?failure.message:'',loading:enabled&&result?.key!==key&&failure?.key!==key,
-   ownUserId,name:(id:string)=>{const member=members.find(row=>row.user_id===id);return member&&member.display_name!==member.user_id?member.display_name:null;}};
+   ownUserId,name:(id:string)=>{const member=members.find(row=>row.user_id===id);return member&&member.display_name!==member.user_id?member.display_name:null;},
+  membershipName:(id:string)=>{const member=members.find(row=>row.membership_id===id);return member&&member.display_name!==member.user_id?member.display_name:null;}};
 }

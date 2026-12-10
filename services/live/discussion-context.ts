@@ -6,6 +6,8 @@ import {getUsage,utcMonth} from './usage';
 
 export interface ContextItem {id:string;label:string;title:string;detail?:string;status:string;path:string;}
 export interface ContextSection {title:string;items:ContextItem[];notice?:string;}
+export type ProspectOfferDocument={id:string;title:string;version:number;updatedAt:string;path:string;facts:string[]};
+export type ProspectOfferSources={profileId:string|null;documents:ProspectOfferDocument[]};
 
 type Document=components['schemas']['OfferDocument'];
 type Profile=components['schemas']['ICPVersion'];
@@ -81,6 +83,73 @@ function notice(error:unknown):string{
   return 'Service temporarily unavailable. Try again later.';
 }
 function documentPath(id:string){return `/app/discover/edit?document=${encodeURIComponent(id)}#offer-documents`;}
+function isApprovedProfile(row:Profile,project:Project){
+  return row.id===project.active_icp_version_id&&row.status==='approved'&&row.is_current===true&&
+    row.basis_status==='current'&&row.basis_offer_revision===project.offer_revision&&text(row.approved_by)&&date(row.approved_at);
+}
+async function readCurrentProfiles(read:(path:string)=>Promise<unknown>,root:string,scope:Scope){
+  const [project,head]=await Promise.all([read(root).then(value=>readProject(value,scope)),
+    read(`${root}/icp-versions?offset=0&limit=${PAGE_SIZE}`).then(value=>readProfiles(value,scope,0))]);
+  let profiles=head.items;
+  if(head.total>head.items.length){
+    const offset=Math.max(head.items.length,head.total-PAGE_SIZE);
+    const tail=readProfiles(await read(`${root}/icp-versions?offset=${offset}&limit=${PAGE_SIZE}`),scope,offset);
+    check(tail.total===head.total);
+    profiles=[...head.items,...tail.items];
+    check(new Set(profiles.map(row=>row.id)).size===profiles.length);
+  }
+  return {project,profiles,total:head.total,activeProfile:profiles.find(row=>row.id===project.active_icp_version_id)};
+}
+
+export async function readProspectOfferSources(client:LiveClient,session:SessionScope,signal:AbortSignal):Promise<ProspectOfferSources>{
+  const {workspace,project}=session.current(),identity=session.identity(),token=session.token();
+  if(!workspace||!project||!token)throw new LiveCancelled('scope changed');
+  const scope={workspace,project},root=`/v1/workspaces/${workspace}/projects/${project}`;
+  const own=AbortSignal.any([signal,session.controller().signal]);
+  const read=async(path:string)=>{
+    own.throwIfAborted();
+    const value=await client.request<unknown>({path,scope:identity,token,signal:own});
+    if(own.aborted||!session.isCurrent(identity))throw new LiveCancelled('scope changed');
+    return value;
+  };
+  const [profiles,documents]=await Promise.all([readCurrentProfiles(read,root,scope),
+    read(`${root}/offer-documents?offset=0&limit=${PAGE_SIZE}`).then(value=>readDocuments(value,scope))]);
+  const profileId=profiles.project.active_icp_version_id;
+  if(!profileId||profiles.project.status!=='active')return {profileId:null,documents:[]};
+  let profile=profiles.activeProfile;
+  // The active approved profile can sit between older and newer saved drafts.
+  for(let offset=PAGE_SIZE;!profile&&offset<profiles.total-PAGE_SIZE;offset+=PAGE_SIZE){
+    const page=readProfiles(await read(`${root}/icp-versions?offset=${offset}&limit=${PAGE_SIZE}`),scope,offset);
+    check(page.total===profiles.total);
+    profile=page.items.find(row=>row.id===profileId);
+  }
+  if(!profile||!isApprovedProfile(profile,profiles.project))return {profileId:null,documents:[]};
+  const selectedIds=profile.offer_document_ids??[];
+  check(Array.isArray(selectedIds)&&selectedIds.length<=20&&selectedIds.every(identifier));
+  const unseen=selectedIds.filter(id=>!documents.items.some(row=>row.id===id));
+  const additional=await Promise.all(unseen.map(async id=>{
+    try{
+      const row=scopedRow(await read(`/v1/workspaces/${workspace}/offer-documents/${id}`),scope);
+      check(row.id===id&&text(row.filename,1000)&&documentStatuses.has(String(row.status)));
+      readFacts(row.fact_candidates??[]);
+      return row as Document;
+    }catch(error){
+      if(error instanceof LiveError&&error.status===404)return null;
+      throw error;
+    }
+  }));
+  const choices=[...documents.items,...additional.filter(doc=>doc!==null)].flatMap(doc=>{
+    if(doc.status!=='ready'||typeof doc.sha256!=='string'||!/^[a-f0-9]{64}$/i.test(doc.sha256)||
+        !date(doc.updated_at)||!date(doc.retention_until)||Date.parse(doc.retention_until)<=Date.now()||
+        !count(doc.version)||doc.version<1||!selectedIds.includes(doc.id))return [];
+    const facts=profile.offer_facts.filter(fact=>fact.approved&&fact.provenance==='document_excerpt'&&fact.source_document_id===doc.id);
+    if(!facts.length||facts.length>20||facts.some(fact=>!text(fact.value,400)||fact.excerpt&&fact.excerpt.length>800||
+        !doc.fact_candidates?.some(candidate=>candidate.id===fact.id&&candidate.field===fact.field&&
+          candidate.value===fact.value&&candidate.excerpt===fact.excerpt&&!candidate.approved)))return [];
+    return [{id:doc.id,title:doc.filename,version:doc.version,updatedAt:doc.updated_at,path:documentPath(doc.id),facts:facts.map(fact=>fact.value)}];
+  });
+  return {profileId:profile.id,documents:choices};
+}
 function factItem(fact:Fact,source:{kind:'profile'|'document';id:string},approved:boolean):ContextItem{
   return {id:`fact:${source.kind}:${source.id}:${fact.id}`,label:approved?'Approved offer fact':'Candidate offer fact',
     title:fact.field,detail:fact.value,status:approved?'approved':'candidate',
@@ -122,30 +191,19 @@ export async function loadDiscussionContext(client:LiveClient,session:SessionSco
             page.items.length===0?{notice:'No offer documents yet.'}:{})};
       }));
       sections.push(section('Offer facts',async()=>{
-        const [documentPage,project,head]=await Promise.all([documents,read(root).then(value=>readProject(value,scope)),
-          read(`${root}/icp-versions?offset=0&limit=${PAGE_SIZE}`).then(value=>readProfiles(value,scope,0))]);
-        let profiles=head.items;
-        if(head.total>head.items.length){
-          const offset=Math.max(head.items.length,head.total-PAGE_SIZE);
-          const tail=readProfiles(await read(`${root}/icp-versions?offset=${offset}&limit=${PAGE_SIZE}`),scope,offset);
-          check(tail.total===head.total);
-          profiles=[...head.items,...tail.items];
-          check(new Set(profiles.map(row=>row.id)).size===profiles.length);
-        }
-        const activeProfile=profiles.find(row=>row.id===project.active_icp_version_id);
+        const [documentPage,{project,profiles,activeProfile,total}]=await Promise.all([documents,readCurrentProfiles(read,root,scope)]);
         const latest=profiles.reduce<Profile|undefined>((best,row)=>!best||row.number>best.number?row:best,undefined);
         const selected=[...(activeProfile?[activeProfile]:[]),...(latest&&latest.id!==activeProfile?.id?[latest]:[])];
         const items:ContextItem[]=[];
         for(const row of selected){
-          const approved=row.id===project.active_icp_version_id&&row.status==='approved'&&row.is_current===true&&
-            row.basis_status==='current'&&row.basis_offer_revision===project.offer_revision&&text(row.approved_by)&&date(row.approved_at);
+          const approved=isApprovedProfile(row,project);
           for(const fact of row.offer_facts)items.push(factItem(fact,{kind:'profile',id:row.id},
             approved&&fact.approved===true&&['user_entered','document_excerpt'].includes(fact.provenance)));
         }
         for(const document of documentPage.items){
           if(document.status==='ready')for(const fact of document.fact_candidates??[])items.push(factItem(fact,{kind:'document',id:document.id},false));
         }
-        const partial=documentPage.total>documentPage.items.length||head.total>profiles.length||items.length>FACT_LIMIT||
+        const partial=documentPage.total>documentPage.items.length||total>profiles.length||items.length>FACT_LIMIT||
           Boolean(project.active_icp_version_id&&!activeProfile);
         return {items:items.slice(0,FACT_LIMIT),...(partial?{notice:'Some offer facts are not shown. Open the offer or profile for the full context.'}:
           items.length===0?{notice:'No offer facts available.'}:{})};

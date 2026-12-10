@@ -10,17 +10,18 @@ import {
 } from '@/components/ui/sidebar';
 import { Progress } from '@/components/ui/progress';
 import { money } from '@/services/mock-client';
+import { destinationLabels as labels } from './destination-labels';
 
 const navGroups = [
   {title: 'Discover & review', items: [
-    ['Buyers', '/app/discover', Search],
-    ['Buyer Lists', '/app/lists', FolderOpen],
+    [labels.prospects, '/app/discover', Search],
+    [labels.lists, '/app/lists', FolderOpen],
   ]},
   {title: 'Follow up', items: [
-    ['Drafts', '/app/outreach', Mail],
-    ['Results', '/app/results', ChartNoAxesCombined],
+    [labels.outreach, '/app/outreach', Mail],
+    [labels.results, '/app/results', ChartNoAxesCombined],
   ]},
-  {title: 'Manage', items: [['Settings', '/app/settings', Settings]]},
+  {title: 'Manage', items: [[labels.settings, '/app/settings', Settings]]},
 ] as const;
 
 type DemoNavigationProps = {
@@ -58,8 +59,8 @@ export function DemoNavigation({
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarMenu><SidebarMenuItem><SidebarMenuButton isActive={navTitle === 'Overview'} onClick={() => navigate('/app')}>
-            <LayoutDashboard size={18} /><span>{t('Overview')}</span>
+          <SidebarMenu><SidebarMenuItem><SidebarMenuButton isActive={navTitle === labels.overview} onClick={() => navigate('/app')}>
+            <LayoutDashboard size={18} /><span>{t(labels.overview)}</span>
           </SidebarMenuButton></SidebarMenuItem></SidebarMenu>
         </SidebarGroup>
         {navGroups.map(group => <SidebarGroup key={group.title} role="group" aria-label={t(group.title)}>
@@ -68,12 +69,12 @@ export function DemoNavigation({
             {group.items.map(([title, url, Icon]) => (
               <SidebarMenuItem key={url}>
                 <SidebarMenuButton
-                  isActive={navTitle === title || (title === 'Buyers' && (isWizard || isFull)) || (title === 'Settings' && isSettings)}
+                  isActive={navTitle === title || (title === labels.prospects && (isWizard || isFull)) || (title === labels.settings && isSettings)}
                   onClick={() => navigate(url)}
                 >
                   <Icon size={18} />
                   <span>{t(title)}</span>
-                  {title === 'Buyer Lists' && <small>{listCount}</small>}
+                  {title === labels.lists && <small>{listCount}</small>}
                 </SidebarMenuButton>
               </SidebarMenuItem>
             ))}

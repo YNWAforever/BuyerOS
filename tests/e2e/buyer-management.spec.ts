@@ -83,7 +83,9 @@ test('T09 viewer cannot mutate buyers or lists',async({page})=>{
 test('T29 zh-HK list and saved filter actions use localized accessible names and feedback',async({page})=>{
   test.setTimeout(180_000);
   await signIn(page);
-  await page.locator('header select').selectOption('zh-HK');
+  const account=page.getByLabel('Account menu',{exact:true});
+  if(await account.count())await account.click();
+  await page.getByRole('combobox',{name:'Language',exact:true}).selectOption('zh-HK');
   const controls=page.getByRole('region',{name:'買家清單及已儲存篩選'});
   await expect(controls.getByRole('heading',{name:'清單及已儲存篩選'})).toBeVisible();
   await controls.getByRole('textbox',{name:'清單名稱'}).fill('中文工作清單');

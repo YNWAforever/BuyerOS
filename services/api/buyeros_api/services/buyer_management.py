@@ -2,6 +2,7 @@
 import uuid
 
 from .membership_directory import eligible_owner_predicate
+from .project_access import allowed_project, unit_access_enabled
 from sqlalchemy import func, select
 
 from ..api.errors import ApiError
@@ -10,7 +11,7 @@ from ..db.icp import canonical_hash
 from ..db.models import Membership
 from .audit_service import append_audit
 from .buyer_review import _resolve_items
-from .buyer_selection import reject_unsupported_filters
+from .buyer_selection import reject_unsupported_filters, run_filter_id
 
 
 async def buyer_list_data(session, item: BuyerList) -> dict:
@@ -138,8 +139,10 @@ async def assign_owners(session, *, workspace_id, project_id, actor_user_id,
         raise ApiError(422, "INVALID_REQUEST", "bulk selection exceeds 1000 buyers")
     owner_user_id = None
     if owner_membership_id is not None:
-        member = (await session.execute(select(Membership).where(
-            Membership.id == owner_membership_id, eligible_owner_predicate(workspace_id)).with_for_update())).scalar_one_or_none()
+        owner_query = select(Membership).where(Membership.id == owner_membership_id, eligible_owner_predicate(workspace_id))
+        if unit_access_enabled(workspace_id):
+            owner_query = owner_query.where(allowed_project(workspace_id, project_id, Membership.user_id))
+        member = await session.scalar(owner_query.with_for_update())
         if member is None:
             raise ApiError(422, "INVALID_REQUEST", "owner membership is not active in this workspace")
         owner_user_id = member.user_id
@@ -185,6 +188,7 @@ def preset_data(item: FilterPreset) -> dict:
 
 def validate_preset_filters(filters: dict) -> None:
     reject_unsupported_filters(filters)
+    run_filter_id(filters)
     if filters.get("fit") and set(filters["fit"]) - {"match", "needs_review", "not_a_match"}:
         raise ApiError(422, "INVALID_REQUEST", "invalid fit filter")
     if filters.get("review") and set(filters["review"]) - {"awaiting_review", "accepted", "rejected", "needs_information"}:

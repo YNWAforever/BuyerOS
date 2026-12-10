@@ -12,5 +12,5 @@ export function NativeSalesLinks({surface,id,revision=1,locale='en'}:{surface:S[
  const t=(v:string)=>locale==='zh-HK'?(liveZh[v]??v):v;
  const navigate=(path:string)=>{void session.transition(async()=>{const url=new URL(path,location.origin);url.searchParams.set('workspace',snapshot.scope.workspace??'');url.searchParams.set('project',snapshot.scope.project??'');router.push(url.pathname+url.search+url.hash);});};
  // Once opened, retain the reader/editor when collapsed so local work survives.
- return <details onToggle={event=>{if(event.currentTarget.open)setOpened(true);}}><summary>{t('Linked outputs')}</summary>{opened&&<SalesDocuments key={snapshot.identity+id} {...{session,client,t,navigate,native}}/>}</details>;
+ return <details onToggle={event=>{if(event.currentTarget.open)setOpened(true);}}><summary>{t('Linked outputs')}</summary>{opened&&<SalesDocuments key={snapshot.identity+id} {...{session,client,t,navigate,native,locale}}/>}</details>;
 }

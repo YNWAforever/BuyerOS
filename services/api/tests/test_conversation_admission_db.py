@@ -218,6 +218,53 @@ def test_every_gate_fails_before_any_provider_call_or_reservation(paid_case, mon
         assert db.execute('SELECT count(*) FROM model_receipts WHERE workspace_id=%s',(WS,)).fetchone() == (0,)
 
 
+@pytest.mark.parametrize('stage', ['before_claim', 'during_completion'])
+def test_unit_revocation_hides_model_receipt_and_blocks_reply(paid_case, monkeypatch, stage):
+    from buyeros_api.api.routes import conversation
+    from buyeros_api.providers.live_model import ModelRequest
+    from buyeros_api.providers.opencode_model import OpenCodeGoModelClient
+    from tests.unit_access_fixtures import reviewed_project_unit
+
+    client, dsn, item = paid_case
+    client.app.state.unit_scope_fixture_workspace = WS
+    calls = []
+    case = dict(workspace=WS, project=PROJECT, actor=ACTOR, dsn=dsn)
+    with reviewed_project_unit(case) as change:
+        async def offline_complete(self, basis, route):
+            calls.append(True)
+            change()
+            return response(ModelRequest('local-response', basis, route, self.model_id, 'US', 'en', 'company'))
+
+        monkeypatch.setattr(OpenCodeGoModelClient, 'complete', offline_complete)
+        if stage == 'before_claim':
+            original = conversation.complete_conversation
+
+            async def after_prepare(*args):
+                change()
+                return await original(*args)
+
+            monkeypatch.setattr(conversation, 'complete_conversation', after_prepare)
+
+        for _ in range(2):
+            denied = ask(client)
+            assert denied.status_code == 404, denied.text
+            assert SOURCE not in denied.text
+        assert len(calls) == int(stage == 'during_completion')
+        with psycopg.connect(dsn) as db:
+            [(ref, state)] = db.execute('SELECT id,state FROM model_receipts WHERE workspace_id=%s', (WS,)).fetchall()
+            assert state == ('prepared' if stage == 'before_claim' else 'received')
+            assert db.execute('SELECT remaining_hold FROM budget_reservations WHERE workspace_id=%s', (WS,)).fetchall() == [(Decimal('0.100000'),)]
+
+        async def receipt(session):
+            return await store_for(session.bind, item).get(str(ref))
+
+        hidden = run_db(dsn, receipt)
+        assert set(hidden) == {'ref', 'state', 'digest'} and hidden['state'] == state
+        if state == 'received':
+            change(True)
+            assert ask(client).status_code == 200 and len(calls) == 1
+
+
 def test_concurrent_asks_and_replays_never_exceed_the_approved_budget(paid_case):
     _, dsn, item = paid_case
     with psycopg.connect(dsn) as db:

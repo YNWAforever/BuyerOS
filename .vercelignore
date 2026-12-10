@@ -1,0 +1,8 @@
+.sites-runtime/
+test-results/
+playwright-report/
+blob-report/
+artifacts/
+docs/buyeros/inputs/
+**/.venv/
+**/__pycache__/

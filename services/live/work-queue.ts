@@ -7,6 +7,10 @@ import type {SessionScope} from './session';
 
 export type WorkQueue=components['schemas']['WorkQueue'];
 export type WorkQueueItem=components['schemas']['WorkQueueItem'];
+export const workQueueLabels:Readonly<Record<WorkQueueItem['kind'],string>>={
+  awaiting_review:'Awaiting review',pending_approval:'Pending approvals',unassigned:'Unassigned prospects',
+  failed_job:'Failed jobs',unknown_fit:'Unknown fit',unknown_acceptance:'Unknown provider acceptance',
+};
 export type ApprovalFilter=NonNullable<operations['listDrafts']['parameters']['query']>['approval'];
 export type AcceptanceFilter=NonNullable<operations['listProviderOperations']['parameters']['query']>['acceptance'];
 const filters:Record<WorkQueueItem['kind'],WorkQueueItem['filters']>={awaiting_review:{review:'awaiting_review'},pending_approval:{approval:'pending'},unassigned:{queue:'unassigned'},failed_job:{status:'failed'},unknown_fit:{queue:'unknown'},unknown_acceptance:{acceptance:'unknown'}};

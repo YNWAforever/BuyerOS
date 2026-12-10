@@ -28,6 +28,25 @@ def test_unauthenticated_requests_are_rejected():
         assert response.json()["code"] == "UNAUTHENTICATED"
 
 
+def test_local_rollout_fixtures_are_absent_from_the_normal_app():
+    app = create_app()
+    client = TestClient(app, raise_server_exceptions=False)
+    project = f'/v1/workspaces/{WORKSPACE}/projects/{PROJECT}'
+    account = f'{project}/commercial/accounts/{ICP}'
+    routes = (
+        ('GET', f'{project}/email-campaigns/overview'),
+        ('GET', f'{project}/email-campaigns/reply-inbox'),
+        ('GET', f'{account}/crm-match'),
+        ('GET', f'{account}/crm-match/opportunities/{ICP}/handoff'),
+        ('GET', f'{project}/order-finance'),
+        ('POST', '/fixture/rollout-rollback'),
+        ('POST', '/fixture/order-finance-outage'),
+    )
+    for method, path in routes:
+        assert client.request(method, path).status_code == 404, (method, path)
+    assert not any(path.startswith('/fixture/') for path in app.openapi()['paths'])
+
+
 def test_implemented_routes_match_openapi_operation_ids():
     import yaml
     from pathlib import Path

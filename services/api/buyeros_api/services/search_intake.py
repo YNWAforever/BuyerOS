@@ -20,9 +20,14 @@ from .policy_service import evaluate_current_policy
 from .receipt_retention import bind_receipt_source
 from .run_events import append_event
 from .run_usage import advance_usage,UsageExceeded
+from .project_access import lock_unit_access, project_access_allowed
 
 
-async def ingest_received_search(session,*,workspace_id,run_id,receipt_id,capability):
+class SearchIntakeDenied(ValueError):
+    """The original requester cannot publish or reuse this search result."""
+
+
+async def ingest_received_search(session,*,workspace_id,run_id,receipt_id,capability,worker_step=False):
     """Persist bounded needs-review metadata once; caller commits all or none.
 
     Company is the provider's output scope. A query's buyer-role phrase is not
@@ -32,6 +37,7 @@ async def ingest_received_search(session,*,workspace_id,run_id,receipt_id,capabi
         raise ValueError('canonical receipt/run/workspace references required')
     if (await session.execute(text("SELECT current_setting('app.workspace_id',true)"))).scalar_one()!=str(workspace_id):
         raise ValueError('current tenant scope required')
+    await lock_unit_access(session, workspace_id)
     run=(await session.execute(select(SearchRun).where(SearchRun.workspace_id==workspace_id,SearchRun.id==run_id).with_for_update())).scalar_one_or_none()
     if run is None or run.status not in {'running','partial'}:raise ValueError('current resumable run required')
     store=PostgresSearchReceipts(session.bind,workspace_id,capability)
@@ -82,12 +88,31 @@ async def ingest_received_search(session,*,workspace_id,run_id,receipt_id,capabi
     if (operation is None or operation.status not in {'accepted','settled','succeeded'} or operation.cancel_requested or
         operation.intent_key!=request.key or operation.capability!='search' or operation.provider_ref!=str(receipt_id) or
         event is None or not scope_ok or event.intent_key!=request.key or event.state!='done' or
-        (event.fencing_generation,event.runtime_backend,event.runtime_epoch)!=(row['generation'],row['runtime_backend'],row['runtime_epoch']) or
+        (event.runtime_backend,event.runtime_epoch)!=(row['runtime_backend'],row['runtime_epoch']) or
         (row['runtime_backend'],row['runtime_epoch'])!=tuple(control) or allocation is None or query is None or
         (query.get('query'),query.get('market'),query.get('language'))!=(request.query,request.market,request.language)):
         raise ValueError('received operation, frozen query, run allocation and current fence required')
+    superseded = event.fencing_generation != row['generation']
+    if superseded and not (worker_step and event.fencing_generation > row['generation'] and operation.status == 'succeeded'):
+        raise ValueError('current search receipt generation required')
     prior=(await session.execute(select(RunEvent).where(RunEvent.workspace_id==workspace_id,RunEvent.run_id==run_id,
         RunEvent.event_type=='node.committed',RunEvent.payload['receipt_id'].astext==str(receipt_id)))).scalar_one_or_none()
+    allowed = await project_access_allowed(session, workspace_id, run.project_id, request.actor_id)
+    skipped = await session.scalar(select(RunEvent.id).where(RunEvent.run_id == run.id,
+        RunEvent.workspace_id == workspace_id, RunEvent.event_type == 'run.partial',
+        RunEvent.payload['reason'].astext.in_(['actor_revoked', 'stale_search_receipt']),
+        RunEvent.payload['receipt_id'].astext == str(receipt_id)))
+    if not allowed or superseded or skipped is not None:
+        if not worker_step:
+            raise SearchIntakeDenied('current project unit access required')
+        if prior is None and skipped is None:
+            if event.event_type == 'run.discover':
+                advance_usage(run, {'in_flight': -1}, at=datetime.now(timezone.utc))
+            run.status = 'partial'
+            run.terminal_reason = 'stale_search_receipt' if allowed else 'actor_revoked'
+            run.version += 1
+            await append_event(session, run, 'run.partial', payload={'reason': run.terminal_reason, 'receipt_id': str(receipt_id)})
+        return None
     if prior is not None:return dict(prior.payload)
     sources=saved['sources'];checked=[];now=datetime.now(timezone.utc)
     for item in sources:

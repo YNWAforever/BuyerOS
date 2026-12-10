@@ -65,7 +65,7 @@ def test_preview_then_confirm_preserves_provenance_without_creating_contact_or_r
 
 def test_duplicate_domain_entity_and_file_rows_skip_without_mutating_existing_buyer(api, seeded):
     existing = _seed_buyer(seeded, name="Already Known", domain="example.com", fit="match", review="accepted")
-    content = b"Company,Website\nExample Buyer,https://www.example.com/path\nFresh Company,https://fresh.example\nFresh Company,\nALREADY KNOWN,https://other.example\n"
+    content = b"Company,Website\nExample Buyer,https://www.example.com/path\nFresh Company,https://fresh.example\nFresh Company,\nALREADY KNOWN,\n"
     data = preview(api, content).json()["data"]
     assert (data["ready_rows"], data["duplicate_rows"], data["invalid_rows"]) == (1, 3, 0)
     assert data["rows"][0]["duplicate_buyer_id"] == existing
@@ -246,6 +246,49 @@ def test_conflicting_domain_and_entity_hints_require_manual_mapping(api, seeded,
     assert data["rows"][0]["duplicate_buyer_id"] is None
     assert "manual" in " ".join(data["rows"][0]["errors"]).lower()
     assert confirm(api, data).status_code == 422
+
+
+@pytest.mark.parametrize("domains", [("atlas-hk.example", "atlas-uk.example"), ("atlas-uk.example", "atlas-hk.example")])
+def test_same_name_with_distinct_domains_keeps_both_buyers_in_either_order(api, seeded, domains):
+    content = ("Company,Website\n" + "".join(f"Atlas Trading,https://{domain}\n" for domain in domains)).encode()
+    data = preview(api, content).json()["data"]
+    assert [row["status"] for row in data["rows"]] == ["ready", "ready"]
+    committed = confirm(api, data)
+    assert committed.status_code == 200, committed.text
+    buyer_ids = committed.json()["data"]["buyer_ids"]
+    assert len(set(buyer_ids)) == 2
+    with psycopg.connect(seeded) as db:
+        for buyer_id, domain in zip(buyer_ids, domains):
+            assert db.execute("SELECT c.display_name, c.domain FROM companies c "
+                              "JOIN project_buyers b ON b.company_id=c.id AND b.workspace_id=c.workspace_id "
+                              "WHERE b.workspace_id=%s AND b.id=%s", (WORKSPACE_A, buyer_id)).fetchone() == ("Atlas Trading", domain)
+    repeated = preview(api, content, key="repeat-same-name-import").json()["data"]
+    assert [row["duplicate_buyer_id"] for row in repeated["rows"]] == buyer_ids
+    ambiguous = preview(api, b"Company\nAtlas Trading\n", key="no-domain-ambiguous").json()["data"]
+    assert ambiguous["rows"][0]["status"] == "invalid"
+
+
+def test_a_namesake_import_preserves_the_existing_company_and_review(api, seeded):
+    original = _seed_buyer(seeded, name="Atlas Trading", domain="atlas-hk.example", fit="match", review="accepted")
+    content = b"Company,Website\nAtlas Trading,https://atlas-uk.example\nAtlas Trading,https://atlas-hk.example\n"
+    data = preview(api, content).json()["data"]
+    assert [row["status"] for row in data["rows"]] == ["ready", "duplicate"]
+    assert data["rows"][1]["duplicate_buyer_id"] == original
+    saved = confirm(api, data)
+    assert saved.status_code == 200, saved.text
+    buyer_ids = saved.json()["data"]["buyer_ids"]
+    assert len(buyer_ids) == 1 and buyer_ids[0] != original
+    with psycopg.connect(seeded) as db:
+        assert db.execute("SELECT version FROM project_buyers WHERE id=%s", (original,)).fetchone() == (1,)
+        assert db.execute("SELECT state FROM human_reviews WHERE project_buyer_id=%s", (original,)).fetchone() == ("accepted",)
+
+
+def test_unverified_spreadsheet_domains_do_not_replace_the_known_name_only_identity(api, seeded):
+    original = _seed_buyer(seeded, name="Atlas Trading")
+    content = b"Company,Website\nAtlas Trading,https://atlas-hk.example\nAtlas Trading,https://atlas-uk.example\n"
+    data = preview(api, content).json()["data"]
+    assert [row["duplicate_buyer_id"] for row in data["rows"]] == [original, original]
+    assert not data["can_import"]
 
 
 def test_conflicting_hints_within_one_file_are_not_silently_merged(api, seeded):

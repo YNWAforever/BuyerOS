@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 # Retain all original 17 browser IDs and both post-commit readback/acknowledgment regressions.
-EXPECTED = {"lead-evidence.spec.ts": 5, "lead-preparations.spec.ts": 21,
+EXPECTED = {"lead-evidence.spec.ts": 5, "lead-preparations.spec.ts": 22,
             "lead-workflow.spec.ts": 4, "pilot-budget.spec.ts": 4,
             "t21-daily.spec.ts":9,"t21-scale.spec.ts":3}
 
@@ -67,7 +67,7 @@ class LeadWorkflowCIRegistration(unittest.TestCase):
             browser = [cmd for cmd in commands if cmd[:4] == ["pnpm", "exec", "playwright", "test"]]
             if key == "lead":
                 # The exact same config is executed through the verified owned
-                # runner. Discovery and the 46-case JUnit identity join remain.
+                # runner. Discovery and the 47-case JUnit identity join remain.
                 self.assertEqual(len(browser), 1)
                 owned = [cmd for cmd in commands if "--run-suite" in cmd]
                 self.assertEqual(len(owned), 1)
@@ -124,10 +124,10 @@ class LeadWorkflowCIRegistration(unittest.TestCase):
         block = self.block("Verify native lead intent client recovery")
         inline = [shlex.split(line.strip()) for line in block.splitlines()
                   if line.strip().startswith("python -c ")]
-        self.assertEqual(len(inline), 1, "Node suite requires its six distinct native cases")
+        self.assertEqual(len(inline), 1, "Node suite requires its seven distinct native cases")
         report = self.directory / "node-synthetic-guard-only.xml"
         script = inline[0][2].replace("artifacts/lead-workflow/lead-client.xml", report.as_posix())
-        for count, expected in [(6, 0), (1, 1), (0, 1)]:
+        for count, expected in [(7, 0), (6, 1), (1, 1), (0, 1)]:
             suite = ET.Element("testsuite")
             for number in range(count):
                 ET.SubElement(suite, "testcase", classname="node-native", name=f"case-{number}")
@@ -139,7 +139,7 @@ class LeadWorkflowCIRegistration(unittest.TestCase):
         jobs = set(re.findall(r"^  ([a-z][a-z0-9-]*):$", self.workflow.split("jobs:", 1)[1], re.MULTILINE))
         self.assertEqual(jobs, {"release-readiness", "frontend", "cloudflare-controller", "api", "worker",
             "owned-worker-capacity", "browser-smoke", "browser-zoom", "cloudflare-staff-acceptance",
-            "browser-continuity", "audit-fixes", "c61-evidence-checker", "offer-profile", "guided-sales-isolated"})
+            "browser-continuity", "audit-fixes", "c61-evidence-checker", "offer-profile", "guided-sales-isolated", "gtmos-r1-review-panel"})
         preload = re.findall(r"run: (docker pull [^\n]+:16)\n", self.workflow)
         self.assertEqual(len(preload), 2)
         self.assertEqual(len(set(preload)), 1)

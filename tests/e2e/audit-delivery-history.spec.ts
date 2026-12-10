@@ -8,7 +8,7 @@ registerStaffJourney('celery','pointer',async ({page,reviewer,request,workspace,
   await expect(reviewer.getByRole('region',{name:heading,exact:true})).toBeVisible();
   await expect(reviewer.getByRole('textbox',{name:locale==='en'?'Body':'內容',exact:true})).toBeDisabled();
   // The original operator retains edit authority; the reviewer remains read-only.
-  await page.getByRole('button',{name:locale==='en'?'Drafts':'草稿',exact:true}).click();
+  await page.getByRole('button',{name:locale==='en'?'Outreach preparations':'聯絡準備',exact:true}).click();
   const list=page.getByRole('region',{name:locale==='en'?'Draft list':'草稿列表',exact:true});
   await expect(list.getByRole('button',{name:locale==='en'?'Open draft':'開啟草稿',exact:true})).toHaveCount(1);
   await list.getByRole('button',{name:locale==='en'?'Open draft':'開啟草稿',exact:true}).click();

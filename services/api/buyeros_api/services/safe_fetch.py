@@ -10,6 +10,7 @@ import hashlib
 import ipaddress
 import re
 import zlib
+from collections.abc import Awaitable, Callable
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
@@ -111,7 +112,8 @@ def _sanitized_text(body: bytes, mime: str) -> bytes:
     return " ".join(text.split()).encode("utf-8")[:MAX_DECODED_BYTES]
 
 
-async def fetch_permitted_document(intent: dict, transport, object_store) -> dict:
+async def fetch_permitted_document(intent: dict, transport, object_store, *,
+                                   access_current: Callable[[], Awaitable[bool]] | None = None) -> dict:
     """Return honest retrieval status; never treat URL validation as success.
 
     A transport must perform each GET on the provided pinned IP, preserve the
@@ -143,9 +145,13 @@ async def fetch_permitted_document(intent: dict, transport, object_store) -> dic
                     permitted_host = host
                 elif host != permitted_host:
                     return {"status": "blocked", "reason": "redirect_source_not_permitted"}
+                if access_current is not None and not await access_current():
+                    return {"status": "blocked", "reason": "actor_changed"}
                 addresses = await transport.resolve(host)
                 if not addresses or any(is_blocked_host(ip) for ip in addresses):
                     return {"status": "blocked", "reason": "unsafe_dns_answer"}
+                if access_current is not None and not await access_current():
+                    return {"status": "blocked", "reason": "actor_changed"}
                 status, headers, raw = await transport.get(
                     normalized, pinned_ip=addresses[0], timeout_seconds=10,
                     max_transfer_bytes=min(MAX_TRANSFER_BYTES, byte_limit),
@@ -178,6 +184,8 @@ async def fetch_permitted_document(intent: dict, transport, object_store) -> dic
                 language_header = headers.get("content-language", "").split(",", 1)[0].strip()
                 language = (language_header if re.fullmatch(r"[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,3}", language_header) else "und")
                 digest = hashlib.sha256(sanitized).hexdigest()
+                if access_current is not None and not await access_current():
+                    return {"status": "blocked", "reason": "actor_changed"}
                 key = await object_store.put_private(
                     sanitized, digest=digest, retention_seconds=intent["retention_seconds"]
                 )

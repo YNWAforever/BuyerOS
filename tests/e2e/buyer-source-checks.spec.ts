@@ -60,7 +60,11 @@ test('test_source_check_retry_reuses_exact_intent',async({page})=>{
   await openEvidence(page);
   await fillSourceCheck(page,'The public company register and official product catalog match the buyer profile.');
   await page.getByRole('button',{name:'Save source check'}).click();
-  await expect(page.getByRole('alert')).toContainText('result is unknown');
+  const sourceChecks=page.getByRole('region',{name:'Public source checks',exact:true});
+  await expect(sourceChecks.getByRole('alert')).toContainText('result is unknown');
+  await page.keyboard.press('Escape');
+  await expect(sourceChecks).toBeVisible();
+  await expect(page.getByRole('button',{name:'Close details'})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Retry same source check'})).toBeVisible();
   await expect(page.getByLabel('Match rationale')).toBeDisabled();
   await page.getByRole('button',{name:'Retry same source check'}).click();

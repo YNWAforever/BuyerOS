@@ -7,6 +7,9 @@ from fastapi import APIRouter, Depends, Header, Request, Response
 from ...services.delivery_admission import admit_delivery
 from ...services.delivery_budget import DeliveryBudgetAuthorization
 from ...services.delivery_reconciliation import reconcile_delivery_message
+from ...db.delivery import DeliveryMessage
+from ...db.drafts import OutreachDraft
+from ...services.project_access import require_record_project
 from ...settings import get_settings
 from ..auth import Principal, get_principal
 from ..deps import get_engine, load_membership, permission_for_roles, read_current_membership, tenant_scoped
@@ -40,6 +43,7 @@ async def admit_draft_delivery(workspace_id: uuid.UUID, draft_id: uuid.UUID,
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "admitDraftDelivery"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, OutreachDraft, draft_id, member["user_id"], write=True)
         authorization = selected_delivery_authorization(
             workspace_id=workspace_id, draft_id=draft_id, actor_id=member["user_id"])
         if type(authorization) is not DeliveryBudgetAuthorization:
@@ -74,6 +78,7 @@ async def reconcile_message_delivery(workspace_id: uuid.UUID, message_id: uuid.U
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "reconcileDeliveryMessage"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, DeliveryMessage, message_id, member["user_id"])
     # Canonical membership/rate transactions are closed before retained GET.
     # Only the server resolver can select original account/ref/contract authority.
     receipt = await reconcile_delivery_message(get_engine(), workspace_id=workspace_id,
@@ -86,6 +91,7 @@ async def reconcile_message_delivery(workspace_id: uuid.UUID, message_id: uuid.U
                                                workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "reconcileDeliveryMessage"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, DeliveryMessage, message_id, member["user_id"])
     response.headers["Cache-Control"] = "private, no-store"
     return envelope({"message_id": str(receipt.message_id), "state": receipt.state,
                      "event_id": str(receipt.event_id) if receipt.event_id else None,

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
+from ...services.project_access import require_project_access, require_record_project
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -59,6 +60,7 @@ async def assign_buyer_owners(
     body = payload.model_dump(mode="json")
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "assignBuyerOwners")
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         await _project(session, workspace_id, project_id)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
@@ -97,7 +99,8 @@ async def list_buyer_lists(
     principal: Principal = Depends(get_principal),
 ):
     async with tenant_scoped(workspace_id) as session:
-        await _member(session, principal, workspace_id, "listBuyerLists")
+        member = await _member(session, principal, workspace_id, "listBuyerLists")
+        await require_project_access(session, workspace_id, project_id, member["user_id"])
         await _project(session, workspace_id, project_id)
         base = (BuyerList.workspace_id == workspace_id, BuyerList.project_id == project_id)
         total = (await session.execute(select(func.count()).select_from(BuyerList).where(*base))).scalar_one()
@@ -118,6 +121,7 @@ async def create_buyer_list(
     body = payload.model_dump(mode="json")
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "createBuyerList")
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         await _project(session, workspace_id, project_id)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
@@ -141,7 +145,8 @@ async def get_buyer_list(
     principal: Principal = Depends(get_principal),
 ):
     async with tenant_scoped(workspace_id) as session:
-        await _member(session, principal, workspace_id, "getBuyerList")
+        member = await _member(session, principal, workspace_id, "getBuyerList")
+        await require_record_project(session, workspace_id, BuyerList, list_id, member["user_id"])
         item = await get_list(session, workspace_id=workspace_id, list_id=list_id)
         data = await buyer_list_data(session, item)
     return envelope(data, request.state.request_id)
@@ -158,6 +163,7 @@ async def rename_buyer_list(
     body = payload.model_dump(mode="json")
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "renameBuyerList")
+        await require_record_project(session, workspace_id, BuyerList, list_id, member["user_id"], write=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id="renameBuyerList", key=_key(idempotency_key), body=body,
@@ -190,6 +196,7 @@ async def change_list_memberships(
     body = payload.model_dump(mode="json")
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "changeListMemberships")
+        await require_record_project(session, workspace_id, BuyerList, list_id, member["user_id"], write=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id="changeListMemberships", key=_key(idempotency_key), body=body,
@@ -229,6 +236,7 @@ async def list_filter_presets(
 ):
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "listFilterPresets")
+        await require_project_access(session, workspace_id, project_id, member["user_id"])
         await _project(session, workspace_id, project_id)
         scope = (FilterPreset.workspace_id == workspace_id, FilterPreset.project_id == project_id,
                  FilterPreset.actor_user_id == member["user_id"])
@@ -252,6 +260,7 @@ async def save_filter_preset(
     body = {"name": payload.name, "filters": filters, "sort": payload.sort}
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "saveFilterPreset")
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         await _project(session, workspace_id, project_id)
         if filters.get("list_id"):
             try:

@@ -4,12 +4,16 @@ import { salesTasks } from "@/services/live/sales-tasks";
 import { salesOutputs } from "@/services/live/sales-outputs";
 import type { SalesSchema as S } from "@/services/live/sales-transport";
 import { downloadExport } from "@/services/live/exports";
-import { OutputPanel, outputPath } from "./output-panel";
+import { OutputPanel, OutputRevision, outputPath, outputTitle } from "./output-panel";
+import { readProjectBuyer } from "@/services/live/buyers";
 import { salesError, type SalesProps } from "./workspace";
 import { conversationHomeEnabled } from "../conversation-home";
 import { useSalesCapability } from "./capability";
 import { FormalDraft } from "./formal-draft";
 import { NativeAction } from "./native-action";
+
+type Collection=S["OutputCollectionResponse"]["data"];
+const PAGE_SIZE=20;
 export function SalesDocuments({
   client,
   session,
@@ -17,6 +21,7 @@ export function SalesDocuments({
   navigate,
   pathname,
   native,
+  locale = "en",
   admissionEnabled = conversationHomeEnabled(
     process.env.NEXT_PUBLIC_CONVERSATION_HOME,
   ),
@@ -24,12 +29,17 @@ export function SalesDocuments({
   admissionEnabled?: boolean;
   pathname?: string;
   native?: S["NativeRef"];
+  locale?: SalesProps["locale"];
 } & Omit<SalesProps, "locale">) {
   const capability = useSalesCapability(client, session, admissionEnabled);
   const admissionAllowed = admissionEnabled && capability.status === "enabled";
   const identity = session.identity(),
     api = salesOutputs(client, session);
   const [canEdit, setCanEdit] = useState(false);
+  const [offset, setOffset] = useState(0), [attempt, setAttempt] = useState(0);
+  const [page, setPage] = useState<Collection|null>(null);
+  const [readError, setReadError] = useState("");
+  const [buyerLabels, setBuyerLabels] = useState<ReadonlyMap<string,string>>(()=>new Map());
   const [rows, setRows] = useState<S["OutputVersion"][]>([]),
     [versions, setVersions] = useState<S["OutputVersion"][]>([]),
     [notice, setNotice] = useState(""),
@@ -44,18 +54,26 @@ export function SalesDocuments({
     id = parts[3],
     revision = parts[4] === "versions" ? Number(parts[5]) : undefined;
   useEffect(() => {
+    if (id) return;
     let active = true;
-    void (
-      id
-        ? api.get(id, revision).then((v) => [v])
-        : api.list(native).then((v) => v.items)
-    )
-      .then((v) => {
-        if (active) setRows(v);
-      })
-      .catch((e) => {
-        if (active) setNotice(salesError(e));
-      });
+    void api.list(native, offset, PAGE_SIZE).then(result=>{
+      if (!active) return;
+      if (result.offset!==offset||result.limit!==PAGE_SIZE||!Number.isSafeInteger(result.total)||result.total<0||!Array.isArray(result.items)||result.items.length>PAGE_SIZE)
+        throw new Error('Invalid report page');
+      if (!result.items.length&&offset>0&&offset>=result.total) setOffset(Math.max(0,Math.floor((result.total-1)/PAGE_SIZE)*PAGE_SIZE));
+      else setPage(result);
+    }).catch(error=>{if(active)setReadError(salesError(error));});
+    return ()=>{active=false;};
+  }, [api, id, native, offset, attempt]);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void api.get(id, revision).then(output=>{
+      if (!active) return;
+      if (output.id!==id||revision!==undefined&&output.revision!==revision) throw new Error('Report revision unavailable');
+      setRows([output]);
+    }).catch(error=>{if(active)setReadError(salesError(error));});
     if (id)
       void api
         .permissions(id)
@@ -75,7 +93,30 @@ export function SalesDocuments({
     return () => {
       active = false;
     };
-  }, [api, id, revision, native]);
+  }, [api, id, revision, attempt]);
+
+  const selected=rows[0];
+  useEffect(()=>{
+    if (!selected||selected.availability!=="available") return;
+    const ids=[...new Set(selected.native_refs.filter(ref=>ref.surface==='buyer').map(ref=>ref.id))];
+    if (!ids.length) return;
+    const controller=new AbortController();
+    void (async()=>{
+      const names=new Map<string,string>();
+      for (let i=0;i<ids.length;i+=6){
+        const buyers=await Promise.allSettled(ids.slice(i,i+6).map(buyerId=>readProjectBuyer(client,session,buyerId,controller.signal)));
+        if (controller.signal.aborted||!session.isCurrent(identity)) return;
+        for (const result of buyers) if(result.status==='fulfilled'){
+          const {id:buyerId,name,normalized_domain:domain}=result.value;
+          names.set(buyerId,domain?`${name} · ${domain}`:name);
+        }
+        setBuyerLabels(new Map(names));
+      }
+    })();
+    return ()=>controller.abort();
+  }, [client,session,identity,selected]);
+
+  function showPage(next:number){setPage(null);setReadError('');setOffset(next);}
   async function run(fn: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
@@ -103,16 +144,31 @@ export function SalesDocuments({
     if (session.isCurrent(identity)) setArtifact(ref);
   }
   return (
-    <section className="sales-workspace">
-      <h1>{t(native ? "Linked outputs" : "Documents")}</h1>
+    <section className="sales-workspace" aria-label={t(native ? "Linked outputs" : "Saved reports")}>
+      {id ? <button type="button" onClick={()=>navigate('/app/documents')}>{t('All documents')}</button> :
+        <h2>{t(native ? "Linked outputs" : "Saved reports")}</h2>}
       {notice && <p role="alert">{t(notice)}</p>}
-      {id && (
+      {readError&&<div><p role="alert">{t(readError)}</p>
+        <button type="button" onClick={()=>{setReadError('');setAttempt(value=>value+1);}}>{t('Retry loading')}</button>
+      </div>}
+      {!readError&&!(id?selected:page)&&<p role="status">{t('Loading saved reports…')}</p>}
+      {!id&&page&&<p role="status">{page.items.length?
+        t('Reports {first}–{last} of {total}').replace('{first}',String(page.offset+1))
+          .replace('{last}',String(page.offset+page.items.length)).replace('{total}',String(page.total)):
+        t('No saved reports.')}</p>}
+      {!id&&(offset>0||page&&page.total>PAGE_SIZE)&&<div className="inline" aria-label={t('Report pages')} role="group">
+        <button type="button" disabled={offset===0} onClick={()=>showPage(offset-PAGE_SIZE)}>{t('Previous reports')}</button>
+        <button type="button" disabled={!page||page.offset+PAGE_SIZE>=page.total||offset+PAGE_SIZE>10000}
+          onClick={()=>showPage(offset+PAGE_SIZE)}>{t('Next reports')}</button>
+      </div>}
+      {id && selected && (
         <label>
           {t("Revision")}
           <select
             value={revision ?? rows[0]?.revision ?? ""}
             onChange={(e) => navigate(outputPath(id, Number(e.target.value)))}
           >
+            {!versions.some(v=>v.revision===selected.revision)&&<option value={selected.revision}>{selected.revision}</option>}
             {versions.map((v) => (
               <option key={v.revision} value={v.revision}>
                 {v.revision}
@@ -121,7 +177,7 @@ export function SalesDocuments({
           </select>
         </label>
       )}
-      {rows.map((o) => (
+      {(id?rows:page?.items??[]).map((o) => (
         <div key={o.id + o.revision}>
           {id ? (
             <>
@@ -146,14 +202,13 @@ export function SalesDocuments({
                   {t("New discussion with this output")}
                 </button>
               )}
-              <OutputPanel output={o} t={t} navigate={navigate} />
+              <OutputPanel output={o} {...{t,navigate,buyerLabels,locale}} />
               {o.availability === "available" && (
                 <>
                   {canEdit && (
                     <NativeAction
                       output={o}
-                      api={api}
-                      t={t}
+                      {...{api,t,buyerLabels}}
                       onSaved={() => setNotice("Saved to buyer")}
                     />
                   )}
@@ -180,8 +235,9 @@ export function SalesDocuments({
               )}
             </>
           ) : (
-            <button onClick={() => navigate(outputPath(o.id, o.revision))}>
-              {t(o.kind.replaceAll("_", " "))} · {o.revision}
+            <button type="button" className="saved-report-entry" data-output-id={o.id} onClick={() => navigate(outputPath(o.id, o.revision))}>
+              <strong>{outputTitle(o,t)}</strong>
+              <span><OutputRevision output={o} {...{t,locale}}/></span>
             </button>
           )}
         </div>

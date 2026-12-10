@@ -2,12 +2,12 @@
 import {useEffect,useRef,useState} from 'react';
 import {useWorkspaceSession,useSessionSnapshot} from '@/features/providers/workspace-session';
 import {LiveCancelled,LiveError,describeLiveError} from '@/services/live/client';
-import {prepareLeadIntent,applyLeadIntent,recoverLeadIntents,getLeadIntent,acknowledgeLeadIntent,cancelLeadIntent,
-  type LeadIntentInput,type LeadIntentView} from '@/services/live/lead-intents';
+import {prepareLeadIntent,applyLeadIntent,recoverLeadIntents,getLeadIntent,acknowledgeLeadIntent,cancelLeadIntent,LeadPreflightFailed,
+  type LeadIntentInput,type LeadIntentReceipt,type LeadIntentView} from '@/services/live/lead-intents';
 import {leadText,type LeadLocale} from './copy';
 
 export function useLeadOperation(
-  buyerId:string|null,actions:readonly string[],readback:()=>Promise<void>,locale:LeadLocale,
+  buyerId:string|null,actions:readonly string[],readback:(receipt:LeadIntentReceipt)=>Promise<void>,locale:LeadLocale,
 ){
   const {client,session}=useWorkspaceSession(),snapshot=useSessionSnapshot();
   const [pending,setPending]=useState<LeadIntentView[]>([]),[busy,setBusy]=useState(false);
@@ -44,7 +44,7 @@ export function useLeadOperation(
       const receipt=await applyLeadIntent(client,session,staged);
       applied=true;staged={...staged,state:'applied',receipt,payload:null};
       if(!alive.current||!session.isCurrent(identity))return false;
-      await readback();
+      await readback(receipt);
       await acknowledgeLeadIntent(client,session,staged.id);
       if(alive.current&&session.isCurrent(identity)){
         const acknowledgedId=staged.id;
@@ -60,6 +60,11 @@ export function useLeadOperation(
       return false;
     }catch(cause){
       if(alive.current&&session.isCurrent(identity)&&!(cause instanceof LiveCancelled)){
+        if(cause instanceof LeadPreflightFailed){
+          setLoadedHistory('');
+          setError(t(describeLiveError(cause.cause)));
+          return false;
+        }
         const uncertain=applied||!(cause instanceof LiveError)||cause.status===0||cause.status>=500;
         setUnknown(uncertain);setMessage('');
         setError(uncertain?t('The save result is unconfirmed. Read the original operation before another edit.'):t(describeLiveError(cause)));
@@ -79,8 +84,12 @@ export function useLeadOperation(
     if(inFlight.current||busy)return;
     const identity=session.identity();inFlight.current=true;const epoch=++operationEpoch.current;setBusy(true);setError('');setMessage('');
     try{
-      await refreshPending(epoch);
-      if(alive.current&&session.isCurrent(identity))setMessage(t('Original operation history loaded. Read or continue the existing operation.'));
+      const rows=await refreshPending(epoch);
+      if(alive.current&&session.isCurrent(identity)){
+        if(rows.length)setMessage(t('Original operation history loaded. Read or continue the existing operation.'));
+        else if(unknown)setError(t('The save result is still unconfirmed. Check the status again.'));
+        else setMessage(t('Original operation history loaded.'));
+      }
     }catch(cause){if(alive.current&&session.isCurrent(identity)&&!(cause instanceof LiveCancelled))setError(t(describeLiveError(cause)));}
     finally{inFlight.current=false;if(alive.current&&session.isCurrent(identity))setBusy(false);}
   }
@@ -91,7 +100,9 @@ export function useLeadOperation(
     try{
       const current=await getLeadIntent(client,session,row.id);
       if(current.state==='applied'||resume){
-        await applyLeadIntent(client,session,current);await readback();
+        const receipt=await applyLeadIntent(client,session,current);
+        if(!alive.current||!session.isCurrent(identity))return;
+        await readback(receipt);
         await acknowledgeLeadIntent(client,session,current.id);
         if(alive.current&&session.isCurrent(identity)){setUnknown(false);setMessage(t('Lead evidence saved.'));}
       }else if(alive.current&&session.isCurrent(identity))setMessage(t('Unsubmitted original operation.'));
@@ -104,7 +115,10 @@ export function useLeadOperation(
     const identity=session.identity();setBusy(true);
     try{
       const value=await cancelLeadIntent(client,session,row.id);
-      if(value.state==='applied'){await readback();await acknowledgeLeadIntent(client,session,value.id);}
+      if(value.state==='applied'&&value.receipt){
+        if(!alive.current||!session.isCurrent(identity))return;
+        await readback(value.receipt);await acknowledgeLeadIntent(client,session,value.id);
+      }
       if(alive.current&&session.isCurrent(identity)){setUnknown(false);setError('');await refreshPending();}
     }catch(cause){if(alive.current&&session.isCurrent(identity)&&!(cause instanceof LiveCancelled))setError(t(describeLiveError(cause)));}
     finally{if(alive.current&&session.isCurrent(identity))setBusy(false);}

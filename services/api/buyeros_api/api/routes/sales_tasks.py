@@ -32,6 +32,7 @@ async def native_sources(workspace_id:uuid.UUID, project_id:uuid.UUID, request:R
     from ...db.icp import IcpVersion
     from ...db.runs import SearchRun
     from ...sales.contracts import SourceRef
+    from ...services.project_access import require_project_access
     from ...sales.native_sources import resolve_native_source
     items=[]
     # Authorization first, without workspace gates. The candidate collection and
@@ -44,6 +45,7 @@ async def native_sources(workspace_id:uuid.UUID, project_id:uuid.UUID, request:R
     scope=Scope(workspace_id=workspace_id,project_id=project_id,actor_id=actor)
     candidates=[]
     async with tenant_session(get_engine(), workspace_id) as session:
+        await require_project_access(session, workspace_id, project_id, actor)
         for kind,model,column in [('buyer',ProjectBuyer,'version'),('profile',IcpVersion,'number'),('run',SearchRun,'version')]:
             rows=(await session.scalars(select(model).where(model.workspace_id==workspace_id,
                 model.project_id==project_id).order_by(model.id).limit(50))).all()
@@ -55,12 +57,14 @@ async def native_sources(workspace_id:uuid.UUID, project_id:uuid.UUID, request:R
         # Short transaction: current policy/revision/native authority per source,
         # committed (and locks released) before the next batch starts.
         async with tenant_session(get_engine(), workspace_id) as session:
+            await require_project_access(session, workspace_id, project_id, actor)
             for ref,label in candidates[start:start+batch_size]:
                 try:
                     await resolve_native_source(session,scope,ref)
                 except (ValueError,ApiError):
                     continue
                 items.append({'label':label,'ref':ref.model_dump(mode='json')})
+            await require_project_access(session, workspace_id, project_id, actor)
     from ...sales.contracts import SalesNativeSources
     return envelope(SalesNativeSources(items=items).model_dump(mode='json'),request.state.request_id)
 

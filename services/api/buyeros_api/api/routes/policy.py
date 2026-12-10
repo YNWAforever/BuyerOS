@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, literal, or_, select, true
 
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
@@ -12,8 +12,9 @@ from ..idempotency import begin_idempotency, complete_idempotency, if_match_vers
 from ..schemas import PolicyWrite, SuppressionCreate, SuppressionRemove
 from ..policy_activation_schemas import ActivationSubmit, ActivationDecision, ActivationWithdrawal, ActivationPage
 from ...services import policy_activation_service as activation
-from ...db.buyers import Company
-from ...db.icp import canonical_hash
+from ...db.buyers import ProjectBuyer
+from ...db.icp import Project, canonical_hash
+from ...services.project_access import allowed_project, lock_unit_access, unit_access_enabled
 from ...services.audit_service import append_audit
 from ...db.policy import PolicyDecision, Suppression
 from ...db.runs import ContactPoint
@@ -27,6 +28,31 @@ async def _member(session, principal, workspace_id, operation):
     if not permission_for_roles(member["roles"], operation):
         raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
     return member
+
+
+def visible_subject(workspace_id, actor_id, kind, identity, *, mutation=False):
+    if not unit_access_enabled(workspace_id):
+        return true()
+    projects = select(Project.id).where(Project.workspace_id == workspace_id,
+        allowed_project(workspace_id, Project.id, actor_id))
+    companies = select(ProjectBuyer.company_id).where(ProjectBuyer.workspace_id == workspace_id,
+        ProjectBuyer.project_id.in_(projects))
+    # A company-wide change affects every project linked to that company.
+    if mutation:
+        restricted = select(ProjectBuyer.company_id).where(ProjectBuyer.workspace_id == workspace_id,
+            ProjectBuyer.project_id.not_in(projects))
+        companies = companies.where(ProjectBuyer.company_id.not_in(restricted))
+    contacts = select(ContactPoint.id).where(ContactPoint.workspace_id == workspace_id,
+        ContactPoint.company_id.in_(companies))
+    return or_(kind == 'domain', and_(kind == 'project', identity.in_(projects)),
+               and_(kind == 'company', identity.in_(companies)), and_(kind == 'contact_point', identity.in_(contacts)))
+
+
+async def require_subject_access(session, workspace_id, actor_id, kind, identity):
+    if unit_access_enabled(workspace_id):
+        await lock_unit_access(session, workspace_id)
+        if not await session.scalar(select(visible_subject(workspace_id, actor_id, literal(kind), literal(identity), mutation=True))):
+            raise ApiError(404, 'NOT_FOUND', 'subject not found')
 
 
 def _key(value):
@@ -136,8 +162,9 @@ async def list_policy_decisions(workspace_id: uuid.UUID, request: Request,
     offset: int = Query(default=0, ge=0), limit: int = Query(default=20, ge=1, le=100),
     subject_id: uuid.UUID | None = None, principal: Principal = Depends(get_principal)):
     async with tenant_scoped(workspace_id) as session:
-        await _member(session, principal, workspace_id, "listPolicyDecisions")
-        conditions = [PolicyDecision.workspace_id == workspace_id]
+        member = await _member(session, principal, workspace_id, "listPolicyDecisions")
+        conditions = [PolicyDecision.workspace_id == workspace_id, visible_subject(workspace_id, member["user_id"],
+            PolicyDecision.subject_type, PolicyDecision.subject_id)]
         if subject_id:conditions.append(PolicyDecision.subject_id == subject_id)
         total = (await session.execute(select(func.count()).select_from(PolicyDecision).where(*conditions))).scalar_one()
         rows = (await session.execute(select(PolicyDecision).where(*conditions)
@@ -153,6 +180,7 @@ async def record_policy_decision(workspace_id: uuid.UUID, payload: PolicyWrite, 
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "recordPolicyDecision")
         _controller(workspace_id, payload.controller_scope_id)
+        await require_subject_access(session, workspace_id, member["user_id"], payload.subject_type, payload.subject_id)
         if payload.status == "permitted":
             raise ApiError(403, "POLICY_APPROVAL_REQUIRED", "a reviewed controller policy activation is required")
         if payload.expires_at <= datetime.now(timezone.utc):
@@ -188,9 +216,11 @@ async def list_suppressions(workspace_id: uuid.UUID, request: Request,
     offset: int = Query(default=0, ge=0), limit: int = Query(default=20, ge=1, le=100),
     principal: Principal = Depends(get_principal)):
     async with tenant_scoped(workspace_id) as session:
-        await _member(session, principal, workspace_id, "listSuppressions")
-        total = (await session.execute(select(func.count()).select_from(Suppression).where(Suppression.workspace_id == workspace_id))).scalar_one()
-        rows = (await session.execute(select(Suppression).where(Suppression.workspace_id == workspace_id)
+        member = await _member(session, principal, workspace_id, "listSuppressions")
+        conditions = (Suppression.workspace_id == workspace_id, visible_subject(workspace_id, member["user_id"],
+            Suppression.subject_type, Suppression.subject_id))
+        total = (await session.execute(select(func.count()).select_from(Suppression).where(*conditions))).scalar_one()
+        rows = (await session.execute(select(Suppression).where(*conditions)
             .order_by(Suppression.created_at.desc(), Suppression.id.desc()).offset(offset).limit(limit))).scalars().all()
         items = [suppression_data(row) for row in rows]
     return envelope({"items": items, "offset": offset, "limit": limit, "total": total}, request.state.request_id)
@@ -203,6 +233,7 @@ async def create_suppression(workspace_id: uuid.UUID, payload: SuppressionCreate
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "createSuppression")
         _controller(workspace_id, payload.controller_scope_id)
+        await require_subject_access(session, workspace_id, member["user_id"], payload.subject_type, payload.subject_id)
         if payload.expires_at is not None and payload.expires_at <= datetime.now(timezone.utc):
             raise ApiError(422, "INVALID_REQUEST", "suppression expiry must be in the future")
         normalized_domain = normalize_domain(payload.normalized_domain) if payload.normalized_domain else None
@@ -239,6 +270,12 @@ async def remove_suppression(workspace_id: uuid.UUID, suppression_id: uuid.UUID,
     expected = if_match_version(if_match);body = payload.model_dump(mode="json")
     async with tenant_scoped(workspace_id) as session:
         member = await _member(session, principal, workspace_id, "removeSuppression")
+        if unit_access_enabled(workspace_id):
+            await lock_unit_access(session, workspace_id)
+            visible = visible_subject(workspace_id, member["user_id"], Suppression.subject_type, Suppression.subject_id, mutation=True)
+            if await session.scalar(select(Suppression.id).where(Suppression.workspace_id == workspace_id,
+                    Suppression.id == suppression_id, visible)) is None:
+                raise ApiError(404, 'NOT_FOUND', 'suppression not found')
         outcome = await begin_idempotency(session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id="removeSuppression", key=_key(idempotency_key), body=body,
             target={"suppression_id": str(suppression_id)}, precondition=if_match)

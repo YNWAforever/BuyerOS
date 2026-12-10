@@ -19,6 +19,7 @@ from ..errors import ApiError, envelope
 from ..idempotency import if_match_version
 from ...sales.contracts import Scope
 from ...sales.turn_contracts import TurnDecisionRequest, TurnRequest
+from ...services.project_access import project_access_allowed, unit_access_enabled
 from ...services.conversation_access import access
 from ...services import conversation_metrics
 from ...services import conversation_turns as service
@@ -51,6 +52,15 @@ async def _stream_events(workspace_id, project_id, actor_id, turn_id, after):
     last_heartbeat = time.monotonic()
     while True:
         async with tenant_session(get_engine(), workspace_id) as session:
+            if unit_access_enabled(workspace_id):
+                if not await project_access_allowed(session, workspace_id, project_id, actor_id):
+                    return
+                try:
+                    await service.stream_turn(session, scope, turn_id)
+                except ApiError as error:
+                    if error.status_code == 404:
+                        return
+                    raise
             rows = await read_turn_events(session, scope, turn_id, cursor)
             status = await service.turn_status(session, scope, turn_id)
         terminal = False

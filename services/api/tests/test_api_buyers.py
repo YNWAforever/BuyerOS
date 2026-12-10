@@ -51,7 +51,7 @@ def test_unimplemented_paths_match_openapi_spec():
         assert paths[operation_id] == (method, path), operation_id
 
 
-def test_registry_covers_every_unimplemented_contract_operation():
+def test_registry_covers_every_unimplemented_contract_operation(monkeypatch):
     """Regression guard: an out-of-slice operation must never silently 404."""
     implemented = {
         "startOfferDocumentUpload", "getOfferDocumentUpload", "putOfferDocumentChunk",
@@ -99,8 +99,17 @@ def test_registry_covers_every_unimplemented_contract_operation():
         "listLeadEvidence", "listLeadReviews", "getLeadWorkflow", "getLeadCase", "prepareLeadIntent",
         "listLeadIntents", "getLeadIntent", "applyLeadIntent", "acknowledgeLeadIntent", "cancelLeadIntent",
         "listLeadPreparations", "getLeadPreparation", "listLeadPreparationRevisions",
-        "getPilotBudget", "listPilotCostEvents",
+        "getPilotBudget", "listPilotCostEvents", "searchProjectRecords",
+        "createBusinessUnit", "listBusinessUnits", "listPlannedBusinessUnitGrants",
+        "reviewPlannedBusinessUnitGrant", "listProjectBusinessUnitReviews", "reviewProjectBusinessUnit",
+        "listCommercialAccounts", "linkCommercialProspect", "listCommercialOpportunities",
+        "createCommercialOpportunity", "updateCommercialOpportunity", "listCommercialMarketPlans",
+        "createCommercialMarketPlan", "updateCommercialMarketPlan", "listMarketPlanAccounts",
+        "setMarketPlanAccount", "listMarketPlanQualification", "listMarketPlanEvidence",
+        "listMarketPlanOutcomes", "listPlanAcceptedDeals", "proposePlanAcceptedDeal",
+        "reviewPlanAcceptedDeal", "listPlanPaidTrials", "proposePlanPaidTrial", "reviewPlanPaidTrial",
     }
+    monkeypatch.setenv('NEXT_PUBLIC_CONVERSATION_HOME', 'true')
     contract = _contract_operations()
     out_of_slice = set(contract) - implemented
     assert out_of_slice == set(UNIMPLEMENTED_OPERATIONS)
@@ -143,8 +152,9 @@ def test_list_buyers_declares_the_required_snapshot_id():
     assert snapshot[0]["required"] is True
 
 
-def test_no_declared_operation_is_left_on_a_501_stub():
+def test_no_declared_operation_is_left_on_a_501_stub(monkeypatch):
     """All contract operations now have domain routes; no stub may shadow one."""
+    monkeypatch.setenv('NEXT_PUBLIC_CONVERSATION_HOME', 'true')
     app = create_app()
     assert not UNIMPLEMENTED_OPERATIONS
     contract = set(_contract_operations().values())

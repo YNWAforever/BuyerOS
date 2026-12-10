@@ -2,6 +2,7 @@ import uuid
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
+from ...services.project_access import allowed_project, require_project_access, unit_access_enabled
 from ..auth import Principal, get_principal
 from ..errors import ApiError, envelope
 from ..schemas import ArchiveRequest, ProjectCreate, ProjectUpdate
@@ -71,16 +72,36 @@ async def list_projects(
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(membership["roles"], "listProjects"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
-        predicate = Project.workspace_id == workspace_id
-        total = (await session.execute(select(func.count()).select_from(Project).where(predicate))).scalar_one()
-        rows = (
-            await session.execute(
-                select(Project).where(predicate).order_by(Project.created_at, Project.id)
-                .offset(offset).limit(limit)
-            )
-        ).scalars().all()
-        senders = await _sender_map(session, rows)
-        items = [_project_data(p, senders.get(p.active_sender_identity_version_id)) for p in rows]
+        conditions = [Project.workspace_id == workspace_id]
+        directory = select(Project)
+        reviewed = unit_access_enabled(workspace_id)
+        if reviewed:
+            from ...db.business_units import BusinessUnit, ProjectUnitReview
+            conditions.append(allowed_project(workspace_id, Project.id, membership['user_id']))
+            latest_unit = select(ProjectUnitReview.unit_id).where(
+                ProjectUnitReview.workspace_id == workspace_id, ProjectUnitReview.project_id == Project.id,
+            ).order_by(ProjectUnitReview.version.desc()).limit(1).correlate(Project).scalar_subquery()
+            directory = directory.add_columns(BusinessUnit.id, BusinessUnit.name).outerjoin(
+                BusinessUnit, (BusinessUnit.workspace_id == workspace_id) & (BusinessUnit.id == latest_unit))
+        total = (await session.execute(select(func.count()).select_from(Project).where(*conditions))).scalar_one()
+        rows = (await session.execute(directory.where(*conditions).order_by(Project.created_at, Project.id)
+                                      .offset(offset).limit(limit))).all()
+        senders = await _sender_map(session, [row[0] for row in rows])
+        items = []
+        for project, *unit in rows:
+            item = _project_data(project, senders.get(project.active_sender_identity_version_id))
+            if (workspace_id, project.id) in getattr(request.app.state, 'campaign_projects', ()):
+                item['email_campaigns'] = True
+            if reviewed:
+                unit_id, name = unit
+                item['business_unit'] = {'id': str(unit_id), 'name': name} if unit_id else None
+                crm = getattr(request.app.state, 'crm_matching_projects', {}).get((workspace_id, project.id))
+                if crm and crm[0] == unit_id:
+                    item['crm_matching'] = True
+                finance = getattr(request.app.state, 'order_finance_projects', {}).get((workspace_id, project.id))
+                if finance and finance[0] == unit_id:
+                    item['order_finance'] = True
+            items.append(item)
     return envelope({"items": items, "offset": offset, "limit": limit, "total": total}, request.state.request_id)
 
 
@@ -112,6 +133,8 @@ async def create_project(
             target={"workspace_id": str(workspace_id)}, precondition=None,
         )
         if outcome.replay:
+            if outcome.record.resource_id:
+                await require_project_access(session, workspace_id, uuid.UUID(outcome.record.resource_id), membership['user_id'])
             if outcome.response is None:
                 raise ApiError(409, "IDEMPOTENCY_CONFLICT", "legacy replay requires a new key")
             response.headers["ETag"] = f'"{outcome.response["version"]}"'
@@ -152,6 +175,7 @@ async def get_project(
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(membership["roles"], "getProject"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, membership['user_id'])
         project = (
             await session.execute(
                 select(Project).where(Project.workspace_id == workspace_id, Project.id == project_id)
@@ -200,6 +224,7 @@ async def update_project(
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(membership["roles"], "updateProject"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, membership['user_id'], write=True)
         if sender_change is not None and not set(membership["roles"]).intersection({"reviewer", "workspace_admin"}):
             raise ApiError(403, "PERMISSION_DENIED", "sender configuration requires reviewer or admin")
         outcome = await begin_idempotency(
@@ -314,6 +339,7 @@ async def archive_project(
         membership = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(membership["roles"], "archiveProject"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, membership['user_id'], write=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=membership["user_id"],
             operation_id="archiveProject", key=idempotency_key, body=body,

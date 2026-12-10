@@ -229,7 +229,7 @@ test.describe.serial('T07 persisted offer/profile journey',()=>{
   test('viewer cannot enter write or approval flow',async({page})=>{
     await signIn(page,'fixture-viewer');
     await expect(page.getByRole('button',{name:'New project'})).toHaveCount(0);
-    await expect(page.getByRole('button',{name:'Offer'})).toBeDisabled();
+    await expect(page.getByRole('button',{name:'Offer & ideal customer profile'})).toBeDisabled();
     await expect(page.getByRole('button',{name:'Approve profile'})).toHaveCount(0);
   });
 });

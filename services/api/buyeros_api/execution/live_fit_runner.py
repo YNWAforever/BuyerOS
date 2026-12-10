@@ -22,7 +22,7 @@ class LiveFitDomainRunner(FitDomainRunner):
         from ..services.policy_service import evaluate_current_policy
         from ..services.research_policy_context import research_use, adapter_binding, evidence_urls
         from datetime import datetime, timezone
-        async with tenant_session(self.engine,self.workspace_id) as session:
+        async with tenant_session(self.engine,self.workspace_id,lock_unit=True) as session:
             basis,_=await self._model_basis(session,state)
             urls=await evidence_urls(session,project_id=basis['project_id'],
                 source_ids=[item['source_id'] for item in basis['evidence']])
@@ -66,12 +66,19 @@ class LiveFitDomainRunner(FitDomainRunner):
             'icp_version_id':str(icp.id),'icp_hash':icp.content_hash,'requirements':requirements,'evidence':evidence,'basis_hash':digest},buyer
 
     async def model_basis(self,state):
-        async with tenant_session(self.engine,self.workspace_id) as session:
+        async with tenant_session(self.engine,self.workspace_id,lock_unit=True) as session:
             basis,_=await self._model_basis(session,state)
             return basis
 
-    async def _receipt_details(self,state,basis):
-        saved=await self.receipts.get(state['proposal_id'])
+    async def _receipt_details(self,state,basis,session=None):
+        from ..providers.model_receipts import PostgresModelReceipts
+        from .provider_context import FitUnitAccessDenied
+        if session is not None and isinstance(self.receipts, PostgresModelReceipts):
+            saved = await self.receipts.get(state['proposal_id'], review_session=session)
+        else:
+            saved = await self.receipts.get(state['proposal_id'])
+        if saved is not None and 'request' not in saved:
+            raise FitUnitAccessDenied()
         if saved is None or saved['state']!='received' or not isinstance(saved['request'],ModelRequest):raise ValueError('verified model receipt unavailable')
         request=saved['request'];response=saved['response']
         if request.basis!=basis:raise ValueError('fit basis changed before model persistence')
@@ -99,9 +106,9 @@ class LiveFitDomainRunner(FitDomainRunner):
             if (await super().hard_exclusions(state))['hard_excluded'] is not True:raise ValueError('unproven hard exclusion flag')
             return await super().persist(state)
         if state.get('verified') is not True:raise ValueError('unverified model cannot persist')
-        async with tenant_session(self.engine,self.workspace_id) as session:
+        async with tenant_session(self.engine,self.workspace_id,lock_unit=True) as session:
             basis,buyer=await self._model_basis(session,state,lock_buyer=True,policy_action="research.persist")
-            details,response_hash=await self._receipt_details(state,basis)
+            details,response_hash=await self._receipt_details(state,basis,session)
             assessment_id=uuid.uuid5(uuid.NAMESPACE_URL,f"live-model-v1:{self.run_id}:{self.buyer_id}:{state['basis_hash']}:{response_hash}")
             existing=(await session.execute(select(FitAssessment).where(FitAssessment.id==assessment_id))).scalar_one_or_none()
             if existing is not None:

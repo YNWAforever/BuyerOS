@@ -8,7 +8,7 @@ import {METRICS_WINDOW_DAYS,formatLatency,formatMetricAmount,hasTurns,
 import type {LiveClient} from '@/services/live/client';
 import type {SessionScope} from '@/services/live/session';
 import {loadDiscussionContext,type ContextSection} from '@/services/live/discussion-context';
-import type {ChatRunReference,CitationItem,ProposalPart,SelectedSource,ThreadAccess,TurnStatus} from './types';
+import {pinnedOfferDocument,type ChatRunReference,type CitationItem,type ProposalPart,type SelectedSource,type ThreadAccess,type TurnStatus} from './types';
 import {approvalNoticeKey,decisionGate,followUpNoticeKey,proposalUiState,type DecisionChoice,type LocalDecision} from './approval';
 import type {OutputLinkPart} from './types';
 import type {PanelProposal} from './parts';
@@ -17,9 +17,12 @@ import type {TranscriptEntry} from './parts';
 import {nextTabIndex,tabSequenceIndex} from './a11y';
 
 export type PanelTab='results'|'sources'|'decisions'|'metrics';
+/** The record the discussion is working on, kept visible above the tabs. */
+export type PanelScope={projectName:string|null;onOpenPlans:()=>void;record?:{label:string;onOpen:()=>void}};
 type Props={
   t:(value:string)=>string;
   locale:'en'|'zh-HK';
+  scope?:PanelScope;
   tab:PanelTab;
   tabs:PanelTab[];
   onTab:(tab:PanelTab)=>void;
@@ -82,7 +85,7 @@ function SourcePicker({t,client,session,threadId,canViewOffer,selected,onToggleS
       <h4>{t(section.title)}</h4>
       {section.notice&&<p className="conversation-panel-note">{t(section.notice)}</p>}
       {section.items.map(item=><label key={item.id} className="conversation-source-option">
-        <input type="checkbox" disabled={busy} checked={selected.some(source=>source.id===item.id)} onChange={event=>onToggleSource({id:item.id,label:item.label},event.target.checked)}/>
+        <input type="checkbox" disabled={busy} checked={selected.some(source=>(pinnedOfferDocument(source.id)?.id??source.id)===item.id)} onChange={event=>onToggleSource({id:item.id,label:item.label},event.target.checked)}/>
         <span>{item.title!==item.label&&!item.id.startsWith('results:')?item.title:t(item.label)}</span>
         {(item.id.startsWith('document:')||item.id.startsWith('fact:'))&&item.status?<span className="pill gray">{t(item.status.replaceAll('_',' '))}</span>:null}
       </label>)}
@@ -111,7 +114,7 @@ function SourcesTab({t,citations,selectedSources,canEdit,onToggleSource,sourcesB
   return <div className="conversation-sources">
     {citations.length>0&&<><h4>{t('Cited sources')}</h4><ul className="conversation-citations" aria-label={t('Cited sources')}>{citations.map(item=><li key={item.id}>{item.href?<button type="button" onClick={()=>navigate(item.href!)}><Link2 size={13} aria-hidden="true"/>{t(item.label)}</button>:<span className="pill gray">{t(item.label)}</span>}</li>)}</ul></>}
     <h4>{t('Selected sources')} ({selectedSources.length})</h4>
-    {selectedSources.length?<ul className="conversation-selected-sources">{selectedSources.map(source=><li key={source.id}><span>{t(source.label)}</span>{canEdit&&<button type="button" disabled={sourcesBusy} onClick={()=>onToggleSource(source,false)}>{t('Remove')}</button>}</li>)}</ul>:<p className="conversation-panel-empty">{t('No sources selected.')}</p>}
+    {selectedSources.length?<ul className="conversation-selected-sources">{selectedSources.map(source=><li key={source.id}><span>{t(source.label)}{pinnedOfferDocument(source.id)&&` · ${t('Revision')} ${pinnedOfferDocument(source.id)?.version}`}</span>{canEdit&&<button type="button" disabled={sourcesBusy} onClick={()=>onToggleSource(source,false)}>{t('Remove')}</button>}</li>)}</ul>:<p className="conversation-panel-empty">{t('No sources selected.')}</p>}
     {canEdit&&selectedSources.some(source=>source.id.startsWith('drive:'))&&<button type="button" disabled={sourcesBusy} onClick={onRemoveDrive}>{t('Remove unavailable Google Drive selections')}</button>}
     <SourcePicker t={t} client={client} session={session} threadId={threadId} canViewOffer={canViewOffer} selected={selectedSources} onToggleSource={onToggleSource} busy={sourcesBusy} navigate={navigate} contextRevision={contextRevision}/>
     <details className="conversation-panel-details"><summary>{t('Google Drive')}</summary>{drive}</details>
@@ -228,7 +231,7 @@ function MetricsTab({t,locale,client,session}:{
 
 /** Right contextual panel. It only renders when the discussion has content for it. */
 export function ConversationPanel(props:Props){
-  const {t,tab,tabs,onTab,results,runs,citations,selectedSources,proposals,entries,access,threadId,contextRevision,canEdit,onDecide,deciding,decisionFor,turnStatusFor,drive,onClose}=props;
+  const {t,tab,tabs,onTab,results,runs,citations,selectedSources,proposals,entries,access,threadId,contextRevision,canEdit,onDecide,deciding,decisionFor,turnStatusFor,drive,onClose,scope}=props;
   const activeIndex=Math.max(0,tabs.indexOf(tab));
   function onTabKeyDown(event:KeyboardEvent<HTMLDivElement>){
     const next=nextTabIndex(event.key,activeIndex,tabs.length);
@@ -240,6 +243,10 @@ export function ConversationPanel(props:Props){
     event.currentTarget.querySelector<HTMLButtonElement>(`#conversation-tab-${nextTab}`)?.focus();
   }
   return <aside className="conversation-panel" aria-label={t('Discussion context')}>
+    {scope&&<div className="conversation-context-scope">
+      <div>{scope.projectName&&<small>{scope.projectName}</small>}<button type="button" onClick={scope.onOpenPlans}>{t('All market plans')}</button></div>
+      {scope.record&&<div><small>{t('Prospect record')}</small><button type="button" onClick={scope.record.onOpen}>{scope.record.label}</button></div>}
+    </div>}
     <div className="conversation-panel-head">
       <div role="tablist" aria-label={t('Discussion context')} aria-orientation="horizontal" className="conversation-panel-tabs" onKeyDown={onTabKeyDown}>
         {tabs.map((item,index)=><button key={item} type="button" role="tab" id={`conversation-tab-${item}`} aria-selected={tab===item} aria-controls={`conversation-panel-${item}`} tabIndex={tabSequenceIndex(activeIndex,index)} onClick={()=>onTab(item)}><PanelLabel tab={item} t={t}/></button>)}

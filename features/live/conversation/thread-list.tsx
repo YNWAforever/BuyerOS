@@ -47,7 +47,8 @@ export function ConversationThreadList({t,locale,items,total,currentId,fresh,not
           <span className="conversation-thread-row"><span className="conversation-thread-name">{thread.title}</span>{thread.pinned&&<Pin size={13} aria-hidden="true"/>}</span>
           <span className="conversation-thread-row"><span>{dateLabel(thread.updatedAt,locale)}</span>{thread.access!=='owner'?<span className="pill gray">{t(thread.access==='viewer'?'Viewer':'Editor')}</span>:thread.shareCount>0?<span className="pill gray">{t('Shared')}</span>:null}{thread.archived&&<span className="pill gray">{t('Archived')}</span>}</span>
         </button></li>)}
-      </ul>:<p className="conversation-threads-status">{t('No discussions in this project yet.')}</p>}
+      </ul>:notice?null:<p className="conversation-threads-status">{t(query.trim()?'No discussions match your search.':
+         archived?'No archived discussions.':'No discussions in this project yet.')}</p>}
     {onMore&&items.length<total&&<button type="button" className="conversation-more" onClick={onMore}>{t('Load more discussions')}</button>}
     {footer&&<div className="conversation-threads-extra">{footer}</div>}
   </aside>;

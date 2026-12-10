@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 
+from ...services.project_access import require_project_access, require_record_project
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
 from ..errors import ApiError, envelope
@@ -28,6 +29,8 @@ async def list_async_jobs(
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "listAsyncJobs"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        if project_id is not None:
+            await require_project_access(session, workspace_id, project_id, member['user_id'])
         from ...services.work_queue import async_job_conditions
         conditions = async_job_conditions(workspace_id=workspace_id, member=member,
                                           status=status, project_id=project_id)
@@ -83,6 +86,7 @@ async def retry_failed_async_job(
         raise ApiError(400, "INVALID_REQUEST", "Idempotency-Key header is required")
     async with tenant_scoped(workspace_id) as session:
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, AsyncJob, job_id, member['user_id'], write=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id=f"retryFailedAsyncJob:{job_id}", key=idempotency_key,
@@ -111,6 +115,7 @@ async def cancel_async_job(
         raise ApiError(400, "INVALID_REQUEST", "Idempotency-Key header is required")
     async with tenant_scoped(workspace_id) as session:
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
+        await require_record_project(session, workspace_id, AsyncJob, job_id, member['user_id'], write=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id=f"cancelAsyncJob:{job_id}", key=idempotency_key,

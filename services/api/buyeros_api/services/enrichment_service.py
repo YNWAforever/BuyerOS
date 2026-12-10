@@ -12,6 +12,7 @@ from ..db.outbox import OutboxEvent
 from .audit_service import append_audit
 from .settlement import release_unsubmitted_operation
 from .contact_result_service import settle_contact_job_if_ready
+from .project_access import allowed_project, lock_unit_access, unit_access_enabled
 
 
 async def require_job(session, workspace_id: uuid.UUID, job_id: uuid.UUID, *,
@@ -21,8 +22,12 @@ async def require_job(session, workspace_id: uuid.UUID, job_id: uuid.UUID, *,
         (EnrichmentQuote.workspace_id == EnrichmentJob.workspace_id) &
         (EnrichmentQuote.id == EnrichmentJob.quote_id),
     ).where(EnrichmentJob.workspace_id == workspace_id, EnrichmentJob.id == job_id)
+    if unit_access_enabled(workspace_id):
+        query = query.where(EnrichmentQuote.project_id.is_not(None),
+                            allowed_project(workspace_id, EnrichmentQuote.project_id, actor_id))
     if lock:
-        query = query.with_for_update(of=EnrichmentJob)
+        await lock_unit_access(session, workspace_id)
+        query = query.with_for_update(of=EnrichmentJob).execution_options(populate_existing=True)
     row = (await session.execute(query)).one_or_none()
     if row is None or (not is_admin and row[1].actor_id != actor_id):
         raise ApiError(404, "NOT_FOUND", "contact job not found")

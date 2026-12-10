@@ -15,6 +15,8 @@ from ..providers.live_search import canonical_json
 from ..services.research_page_scope import research_page_scope
 from ..services.run_events import append_event
 from ..services.run_usage import advance_usage
+from ..services.project_access import lock_unit_access
+from ..services.search_intake import SearchIntakeDenied
 from ..services.receipt_retention import bind_receipt_source
 from ..services.safe_fetch import fetch_permitted_document
 
@@ -35,6 +37,7 @@ async def execute_research_page(engine,*,workspace_id,run_id,raw_candidate_id,ca
     claim=None
     try:
         async with tenant_session(engine,workspace_id) as session:
+            await lock_unit_access(session, workspace_id)
             # Scope first locks the run; an existing claim may consume the last
             # page slot but cannot authorize a second GET or exceed the ceiling.
             run=(await session.execute(select(SearchRun).where(SearchRun.workspace_id==workspace_id,SearchRun.id==run_id).with_for_update())).scalar_one_or_none()
@@ -66,9 +69,14 @@ async def execute_research_page(engine,*,workspace_id,run_id,raw_candidate_id,ca
         result={'status':'quarantined','reason':'page_scope_or_byte_limit'}
     try:
         async with tenant_session(engine,workspace_id) as session:
-            current=await research_page_scope(session,workspace_id=workspace_id,run_id=run_id,raw_candidate_id=raw_candidate_id,
-                capability=capability,page_claim_id=claim_id)
-            if current!=scope:return {'status':'stale'}
+            await lock_unit_access(session, workspace_id)
+            try:
+                current=await research_page_scope(session,workspace_id=workspace_id,run_id=run_id,raw_candidate_id=raw_candidate_id,
+                    capability=capability,page_claim_id=claim_id)
+                if current!=scope:return {'status':'stale'}
+            except SearchIntakeDenied:
+                # Consume this completed GET without persisting the revoked page body or its digest.
+                result = {'status': 'stale', 'reason': 'actor_revoked'}
             run=(await session.execute(select(SearchRun).where(SearchRun.workspace_id==workspace_id,SearchRun.id==run_id))).scalar_one()
             if result['status']=='retrieved':
                 source_id=uuid.uuid5(raw_candidate_id,'page:'+digest)

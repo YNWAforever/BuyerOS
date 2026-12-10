@@ -32,14 +32,21 @@ async def require_run(session, workspace_id: uuid.UUID, run_id: uuid.UUID, *, lo
     return run
 
 
+def committed_company_ids(workspace_id: uuid.UUID, run_id: uuid.UUID):
+    return select(RawCandidate.canonical_company_id).where(
+        RawCandidate.workspace_id == workspace_id, RawCandidate.run_id == run_id,
+        RawCandidate.canonical_company_id.is_not(None),
+    ).distinct()
+
+
 async def run_snapshot(session, run: SearchRun) -> dict:
     workspace_id = run.workspace_id
     run_id = run.id
     latest = (await session.execute(select(func.coalesce(func.max(RunEvent.sequence), 0)).where(
         RunEvent.workspace_id == workspace_id, RunEvent.run_id == run_id))).scalar_one()
-    companies = (await session.execute(select(func.count(func.distinct(RawCandidate.canonical_company_id))).where(
-        RawCandidate.workspace_id == workspace_id, RawCandidate.run_id == run_id,
-        RawCandidate.canonical_company_id.is_not(None)))).scalar_one()
+    companies = (await session.execute(
+        select(func.count()).select_from(committed_company_ids(workspace_id, run_id).subquery())
+    )).scalar_one()
     assessed = (await session.execute(select(func.count()).select_from(FitAssessment).where(
         FitAssessment.workspace_id == workspace_id, FitAssessment.run_id == run_id))).scalar_one()
     spent = (await session.execute(select(func.coalesce(func.sum(BudgetAccount.settled_spend), 0)).where(

@@ -3,7 +3,7 @@ import uuid
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select, true
 
 from ..auth import Principal, get_principal
 from ..deps import load_membership, permission_for_roles, tenant_scoped
@@ -12,11 +12,29 @@ from ..idempotency import begin_idempotency, complete_idempotency, if_match_vers
 from ..schemas import BudgetUpdate
 from ...db.budget import BudgetAccount
 from ...db.icp import Project
+from ...db.runs import SearchRun
+from ...services.project_access import allowed_project, lock_unit_access, unit_access_enabled
 from ...services.audit_service import append_audit
 from ...services.budget_service import (enabled_categories, _money, _held, budget_data,
                                         ensure_period_accounts, lock_budget_workspace)
 
 router = APIRouter(prefix="/v1/workspaces/{workspace_id}/budgets", tags=["budgets"])
+
+
+def accessible_accounts(workspace_id, projects):
+    if not unit_access_enabled(workspace_id):
+        return true()
+    runs = select(SearchRun.id).where(SearchRun.workspace_id == workspace_id, SearchRun.project_id.in_(projects))
+    return or_(and_(BudgetAccount.scope == 'workspace', BudgetAccount.scope_id == workspace_id),
+               and_(BudgetAccount.scope.in_(('project', 'category')), BudgetAccount.scope_id.in_(projects)),
+               and_(BudgetAccount.scope == 'run', BudgetAccount.scope_id.in_(runs)))
+
+
+def accessible_projects(workspace_id, actor_id):
+    projects = select(Project.id).where(Project.workspace_id == workspace_id)
+    if unit_access_enabled(workspace_id):
+        projects = projects.where(allowed_project(workspace_id, Project.id, actor_id))
+    return projects
 
 
 @router.get("")
@@ -27,19 +45,21 @@ async def list_budgets(workspace_id: uuid.UUID, request: Request,
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "listBudgets"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await lock_unit_access(session, workspace_id)
         await lock_budget_workspace(session, workspace_id)
-        projects = (await session.execute(select(Project.id).where(Project.workspace_id == workspace_id))).scalars().all()
+        projects = accessible_projects(workspace_id, member["user_id"])
+        visible = accessible_accounts(workspace_id, projects)
         await ensure_period_accounts(session, workspace_id, None, None, None)
-        for project_id in projects:
+        for project_id in (await session.scalars(projects)).all():
             await ensure_period_accounts(session, workspace_id, project_id, None, None)
             for category in sorted(enabled_categories()):
                 await ensure_period_accounts(session, workspace_id, project_id, None, category)
-        rows = (await session.execute(select(BudgetAccount).where(BudgetAccount.workspace_id == workspace_id)
+        rows = (await session.execute(select(BudgetAccount).where(BudgetAccount.workspace_id == workspace_id, visible)
             .order_by(BudgetAccount.period_start.desc(), BudgetAccount.scope, BudgetAccount.scope_id,
                       BudgetAccount.category, BudgetAccount.id)
             .offset(offset).limit(limit))).scalars().all()
         total = (await session.execute(select(func.count()).select_from(BudgetAccount).where(
-            BudgetAccount.workspace_id == workspace_id))).scalar_one()
+            BudgetAccount.workspace_id == workspace_id, visible))).scalar_one()
         items = [await budget_data(session, row) for row in rows]
     return envelope({"items": items, "offset": offset, "limit": limit, "total": total}, request.state.request_id)
 
@@ -56,9 +76,11 @@ async def update_budget(workspace_id: uuid.UUID, budget_id: uuid.UUID, payload: 
         version = if_match_version(if_match)
         if not idempotency_key:
             raise ApiError(400, "INVALID_REQUEST", "Idempotency-Key header is required")
+        await lock_unit_access(session, workspace_id)
         await lock_budget_workspace(session, workspace_id)
+        visible = accessible_accounts(workspace_id, accessible_projects(workspace_id, member["user_id"]))
         row = (await session.execute(select(BudgetAccount).where(
-            BudgetAccount.workspace_id == workspace_id, BudgetAccount.id == budget_id
+            BudgetAccount.workspace_id == workspace_id, BudgetAccount.id == budget_id, visible
         ).with_for_update())).scalar_one_or_none()
         if row is None:
             raise ApiError(404, "NOT_FOUND", "budget account not found")

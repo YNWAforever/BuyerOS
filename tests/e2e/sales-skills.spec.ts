@@ -57,7 +57,7 @@ test('task14 purged output cannot return on reload or scope change',async({page}
  await gotoPage(page,`/fixture?route=/app/discussions/s/${threadId}`);
  await page.getByRole('button',{name:'Prepare and save output'}).click();
  await page.getByRole('button',{name:'Open saved output'}).click();
- await expect(page.getByText('Synthetic saved setup',{exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Synthetic saved setup',exact:true})).toBeVisible();
  const writes=requests.filter(r=>r.method==='POST').length;
  await page.route('**/sales-outputs/**',route=>route.fulfill({json:{data:{
   id:'d3000000-0000-4000-8000-000000000001',revision:1,visibility:'thread',kind:'project_setup',
@@ -121,7 +121,24 @@ test('saved output survives reload; follow-up is versioned and server messages a
  await page.getByRole('button',{name:'Open buyer',exact:true}).click();await expect(page.locator('#fixture-path')).toHaveText('/app/discover');
 });
 test('viewer cannot start, follow up, approve or prepare',async({page})=>{const {requests}=await fixture(page,{viewer:true,initial:true});await gotoPage(page,`/fixture?route=/app/discussions/s/${threadId}`);await expect(page.getByLabel('Saved messages')).toBeVisible();await expect(page.getByRole('button',{name:'Prepare and save output'})).toHaveCount(0);await expect(page.getByLabel('Describe your task')).toHaveCount(0);expect(requests.filter(r=>r.method==='POST')).toHaveLength(0);});
-test('exact output route reload and entry-off recovery use reads only',async({page})=>{const {requests}=await fixture(page,{initial:true});await gotoPage(page,`/fixture?route=/app/discussions/s/${threadId}`);await page.getByRole('button',{name:'Prepare and save output'}).click();await page.getByRole('button',{name:'Open saved output'}).click();await expect(page.getByRole('heading',{name:'Documents',exact:true})).toBeVisible();await expect(page.getByText('Synthetic saved setup',{exact:true})).toBeVisible();const url=new URL(page.url());url.searchParams.set('flag','off');const before=requests.filter(r=>r.method==='POST').length;await gotoPage(page,url.href);await expect(page.getByText('Synthetic saved setup',{exact:true})).toBeVisible();expect(requests.filter(r=>r.method==='POST')).toHaveLength(before);await expect(page.getByRole('button',{name:'New discussion',exact:true})).toHaveCount(0);});
+test('exact output route reload and entry-off recovery use reads only',async({page})=>{
+ const {requests}=await fixture(page,{initial:true});
+ await gotoPage(page,`/fixture?route=/app/discussions/s/${threadId}`);
+ await page.getByRole('button',{name:'Prepare and save output'}).click();
+ await page.getByRole('button',{name:'Open saved output'}).click();
+ const report=page.getByRole('region',{name:'Saved reports',exact:true});
+ const title=report.getByRole('heading',{name:'Synthetic saved setup',exact:true});
+ await expect(title).toBeVisible();
+ const url=new URL(page.url());
+ expect(url.searchParams.get('route')?.split('?')[0]).toBe('/app/documents/d3000000-0000-4000-8000-000000000001/versions/1');
+ url.searchParams.set('flag','off');
+ const before=requests.filter(r=>r.method==='POST').length;
+ await gotoPage(page,url.href);
+ await expect(title).toBeVisible();
+ expect(requests.filter(r=>r.method==='POST')).toHaveLength(before);
+ await expect(report.getByRole('button',{name:'New discussion with this output',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'New discussion',exact:true})).toHaveCount(0);
+});
 test('denied output announces policy error without rendering cached content',async({page})=>{await fixture(page,{denied:true});await gotoPage(page,'/fixture?route=/app/documents/d3000000-0000-4000-8000-000000000001/versions/1');await expect(page.getByRole('alert')).toHaveText('Policy does not allow this source or export.');await expect(page.getByText('Synthetic saved setup')).toHaveCount(0);});
 test('native export link requires an explicit currently-authorized download',async({page})=>{await fixture(page);let downloads=0;await page.route('**/v1/**/exports/export-fixture**',route=>{if(route.request().url().endsWith('/content')){downloads++;return route.fulfill({contentType:'application/pdf',body:Buffer.from('%PDF-1.4\nsynthetic fixture\n')});}return route.fulfill({json:{data:{id:'export-fixture',status:'completed'},data_mode:'live',request_id:'synthetic'}});});await gotoPage(page,'/fixture?route=/app/documents&export=export-fixture&flag=off');await expect(page.getByRole('button',{name:'Open authorised export'})).toBeVisible();expect(downloads).toBe(0);const saved=page.waitForEvent('download');await page.getByRole('button',{name:'Open authorised export'}).click();expect((await saved).suggestedFilename()).toBe('report.pdf');expect(downloads).toBe(1);});
 test('fresh discussion thread rejection never posts a sales task',async({page})=>{
@@ -248,7 +265,7 @@ for(const language of ['en','zh-HK'])test(`fix1 full shell history ${language}`,
  await expect(page.getByLabel(label('Offer Description','產品或服務描述'),{exact:true})).toHaveValue('Dirty intake only');
  // Native route -> actual shell discussion navigation creates a second history entry.
  await page.getByRole('button',{name:label('Open saved output','開啟已儲存成果'),exact:true}).click();
- await page.getByRole('button',{name:label('New discussion','新增討論'),exact:true}).click();
+ await page.getByRole('navigation').getByRole('button',{name:label('Conversation Studio','對話工作室'),exact:true}).click();
  await openThread(page,'Synthetic discussion');await openGuided(page);
  await expect(page.getByLabel(label('Offer Description','產品或服務描述'),{exact:true})).toHaveValue('Dirty intake only');
  page.removeAllListeners('dialog');page.on('dialog',d=>void d.dismiss());
@@ -359,7 +376,7 @@ for(const language of ['en','zh-HK'])test(`fix1 owned capability recovery ${lang
   await expect(page.locator('.sales-output')).toBeVisible();
   await gotoPage(page,`/app/discover/${cfg.run}?${base}`);
   await page.locator('summary').filter({hasText:language==='en'?'Linked outputs':'相關成果'}).click();
-  await page.getByRole('button',{name:cfg.outputKind.replaceAll('_',' ')+' · 1',exact:true}).click();
+  await page.locator(`button[data-output-id="${cfg.output}"]`).click();
   await expect(page.locator('.sales-output')).toBeVisible();
   await expect(page).toHaveURL(new RegExp('/app/documents/'+cfg.output+'/versions/1'));
   await expect(page.getByRole('button',{name:language==='en'?'New discussion with this output':'以此成果開始新討論',exact:true})).toHaveCount(0);

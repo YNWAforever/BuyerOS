@@ -24,7 +24,7 @@ registerStaffJourney('celery','keyboard',async ({page,reviewer,request,workspace
   expect(before.approval_id).toBeTruthy();
   const exportBefore=await request.get(`${base}/exports/${exportId}/content`,{headers:review});
   expect(exportBefore.status()).toBe(200);const approvedBytes=await exportBefore.body();
-  await page.getByRole('button',{name:ui('Drafts','草稿'),exact:true}).click();
+  await page.getByRole('button',{name:ui('Outreach preparations','聯絡準備'),exact:true}).click();
   const list=page.getByRole('region',{name:ui('Draft list','草稿列表'),exact:true});
   await expect(list.getByRole('button',{name:ui('Open draft','開啟草稿'),exact:true})).toHaveCount(1);
   await list.getByRole('button',{name:ui('Open draft','開啟草稿'),exact:true}).click();

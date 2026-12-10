@@ -4,6 +4,8 @@ import uuid
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 
+from ...db.contact import EnrichmentQuote
+from ...services.project_access import require_project_access, require_record_project
 from ...services.quote_service import cancel_quote, quote_data, quote_lookup, require_quote
 from ...services.confirm_service import confirm_lookup
 from ...services.audit_service import append_audit
@@ -39,6 +41,7 @@ async def quote_lookup_http(
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "quoteLookup"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_project_access(session, workspace_id, project_id, member["user_id"], write=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id="quoteLookup", key=idempotency_key,
@@ -72,6 +75,7 @@ async def get_lookup_quote(
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "getLookupQuote"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, EnrichmentQuote, quote_id, member["user_id"])
         quote = await require_quote(session, workspace_id, quote_id)
         if quote.actor_id != member["user_id"] and "workspace_admin" not in member["roles"]:
             raise ApiError(404, "NOT_FOUND", "quote not found")
@@ -94,6 +98,7 @@ async def cancel_lookup_quote(
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "cancelLookupQuote"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, EnrichmentQuote, quote_id, member["user_id"], write=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id=f"cancelLookupQuote:{quote_id}", key=idempotency_key,
@@ -127,6 +132,7 @@ async def confirm_lookup_http(
         member = await load_membership(session, principal=principal, workspace_id=workspace_id)
         if not permission_for_roles(member["roles"], "confirmLookup"):
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
+        await require_record_project(session, workspace_id, EnrichmentQuote, quote_id, member["user_id"], write=True)
         outcome = await begin_idempotency(
             session, workspace_id=workspace_id, actor_id=member["user_id"],
             operation_id=f"confirmLookup:{quote_id}", key=idempotency_key,

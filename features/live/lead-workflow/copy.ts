@@ -3,6 +3,8 @@ export type LeadLocale='en'|'zh-HK';
 const zh:Record<string,string>={
   'Checking original operations…':'正在核對原來操作…','Refresh original operations':'重新讀取原來操作',
   'Original operation history loaded. Read or continue the existing operation.':'已讀取原來操作紀錄，請查明或繼續原有操作。',
+  'Original operation history loaded.':'已讀取原來操作紀錄。',
+  'The save result is still unconfirmed. Check the status again.':'儲存結果仍未確認，請再次查詢狀態。',
   'Your current member identity is unavailable.':'目前無法核實你的成員身分。',
   'Leaving does not cancel or undo the original operation. Recover it before editing again.':'離開不會取消或撤回原來操作，請先查明原結果再編輯。',
 
@@ -127,6 +129,12 @@ const zh:Record<string,string>={
   'No publication date supplied':'未提供發布日期','Observed':'查閱時間','Publication date':'發布日期',
   'View source':'開啟來源','Read-only access':'唯讀權限','Lead workflow':'採購開發流程',
   'Source evidence is unavailable or expired.':'來源已不可用或超出保存期限。',
+  'Name unavailable':'姓名未能顯示',
+  'Record replacement evidence':'記錄替代證據',
+  'Replacing observation from':'正在替換以下時間的觀察紀錄',
+  'Replaced by a later observation':'已由較新的觀察紀錄取代',
+  'Cancel replacement':'取消替換',
+  'Record a replacement for the unavailable source in Evidence.':'請前往「證據」，為無法使用的來源記錄替代證據。',
   'Owner assignment remains in the buyer management controls.':'負責人仍可在既有買家管理功能指派。',
 };
 const messages:Record<string,string>={

@@ -23,6 +23,8 @@ from ..execution.run_emitter import emit_run_event
 from .policy_service import evaluate_current_policy
 from .budget_service import reserve_operation
 from .run_usage import advance_usage,UsageExceeded
+from .project_access import lock_unit_access, project_access_allowed
+from .settlement import release_unsubmitted_operation
 
 @dataclass(frozen=True)
 class PreparedRunSearch:
@@ -107,29 +109,71 @@ async def require_run_search_request(session,*,workspace_id,event,request,capabi
     await require_run_allocation(session,workspace_id=workspace_id,run_id=run.id,operation_id=operation_id)
     return run,query
 
-async def prepare_run_search(session,*,workspace_id,outbox_id,generation,capability):
+async def stop_unsubmitted_search(session, event, run, operation):
+    """Caller owns the event and has proved the durable submit right is unused."""
+    if operation is not None:
+        await release_unsubmitted_operation(session, operation.id)
+        operation.status = 'cancelled'
+    if run is not None:
+        if operation is not None:
+            advance_usage(run, {'in_flight': -1}, at=datetime.now(timezone.utc))
+        run.status = run.stage = 'failed'
+        run.terminal_reason = 'actor_revoked'
+        run.version += 1
+        await emit_run_event(session, run.id, 'run.failed', payload={'reason': 'actor_revoked'})
+    event.state = 'done'
+    event.lease_owner = event.lease_expires_at = None
+
+
+async def prepare_run_search(session,*,workspace_id,outbox_id,generation,capability,worker_step=False):
     """Caller commits request/operation/hold/counters together; never submits."""
     if not isinstance(workspace_id,uuid.UUID) or not isinstance(outbox_id,uuid.UUID) or type(generation) is not int or generation<1:
         raise ValueError('canonical workspace/outbox and generation required')
     if (await session.execute(text("SELECT current_setting('app.workspace_id',true)"))).scalar_one()!=str(workspace_id):
         raise ValueError('current tenant scope required')
+    await lock_unit_access(session, workspace_id)
     store=PostgresSearchReceipts(session.bind,workspace_id,capability);await store._require_schema(session)
     event=(await session.execute(select(OutboxEvent).where(OutboxEvent.workspace_id==workspace_id,OutboxEvent.id==outbox_id).with_for_update())).scalar_one_or_none()
     control=(await session.execute(text('SELECT backend,epoch FROM worker_runtime_control'))).one()
     if event is None or event.state!='dispatched' or event.fencing_generation!=generation or (event.runtime_backend,event.runtime_epoch)!=tuple(control):
         raise ValueError('current dispatched research fence required')
-    run,query,index,actor=await frozen_run_search(session,workspace_id=workspace_id,event=event,capability=capability,new_call=True)
-    intent=ProviderIntent(event.intent_key,'search',query['market'],query['language'],'company')
+    if event.event_type != 'run.discover':
+        raise ValueError('original research envelope required')
     operation_id=uuid.uuid5(workspace_id,'run-search:'+event.intent_key)
     existing=(await session.execute(select(ProviderOperation).where(ProviderOperation.workspace_id==workspace_id,ProviderOperation.intent_key==event.intent_key).with_for_update())).scalar_one_or_none()
     if existing is not None:
-        # Recovered accepted/unknown work can only reconcile, never reprepare.
         saved=(await session.execute(text("SELECT r.*,public.buyeros_receipt_dependency_expired(r.workspace_id,'search',r.id,r.request) AS dependency_expired FROM search_receipts r WHERE intent_key=:key"),{'key':event.intent_key})).mappings().one_or_none()
+        if (existing.id != operation_id or saved is None or saved['operation_id'] != operation_id or
+                saved['outbox_id'] != event.id or existing.provider_ref != str(saved['id'])):
+            raise ValueError('original research receipt required')
         decoded=store._decode(saved)
-        if existing.id!=operation_id or existing.status!='reserved' or decoded is None or decoded['state']!='prepared':
+        request=decoded.get('request')
+        if request is None:
+            raise ValueError('original research request unavailable')
+        if worker_step and existing.status in {'submitting', 'unknown', 'accepted', 'pending'}:
+            # A crash between the operation transition and the receipt claim can
+            # still prove zero submissions under the lock on the original outbox.
+            if (existing.status == 'submitting' and decoded['state'] == 'prepared' and
+                    not await project_access_allowed(session, workspace_id, request.project_id, request.actor_id)):
+                run = await session.scalar(select(SearchRun).where(SearchRun.workspace_id == workspace_id,
+                    SearchRun.id == uuid.UUID(event.payload['run_id']), SearchRun.project_id == request.project_id).with_for_update())
+                if run is None or run.execution_snapshot.get('actor_id') != str(request.actor_id):
+                    raise ValueError('original research requester required')
+                await stop_unsubmitted_search(session, event, run, existing)
+                return None
+            # execute_external routes the original liability directly to status recovery.
+            intent = ProviderIntent(request.key, 'search', request.market, request.language, request.role)
+            return PreparedRunSearch(uuid.UUID(event.payload['run_id']), operation_id, saved['id'], request, intent)
+        if existing.status!='reserved' or decoded['state']!='prepared':
             raise ValueError('existing research operation requires reconciliation')
-        request=decoded['request']
-    else:
+    run,query,index,actor=await frozen_run_search(session,workspace_id=workspace_id,event=event,capability=capability,new_call=True)
+    if not await project_access_allowed(session, workspace_id, run.project_id, actor):
+        if not worker_step:
+            raise ValueError('current project unit access required')
+        await stop_unsubmitted_search(session, event, run, existing)
+        return None
+    intent=ProviderIntent(event.intent_key,'search',query['market'],query['language'],'company')
+    if existing is None:
         if index!=(run.usage_counters or {}).get('queries',0):raise ValueError('next unclaimed frozen query required')
         remaining=run.limits['max_results']-(run.usage_counters or {}).get('raw_results',0)
         if remaining<=0:raise UsageExceeded('raw result ceiling reached')
@@ -153,10 +197,11 @@ async def prepare_run_search(session,*,workspace_id,outbox_id,generation,capabil
     operation.provider_ref=ref
     return PreparedRunSearch(run.id,operation_id,uuid.UUID(ref),request,intent)
 
-async def resume_received_run_search(session,*,workspace_id,operation_id,capability):
+async def resume_received_run_search(session,*,workspace_id,operation_id,capability,worker_step=False):
     """Current local response proof after status recovery; zero vendor calls."""
     if not isinstance(workspace_id,uuid.UUID) or not isinstance(operation_id,uuid.UUID):
         raise ValueError('canonical research operation required')
+    await lock_unit_access(session, workspace_id)
     row=(await session.execute(text('SELECT id,outbox_id FROM search_receipts WHERE workspace_id=:ws AND operation_id=:op'),
         {'ws':workspace_id,'op':operation_id})).mappings().one_or_none()
     event=(await session.execute(select(OutboxEvent).where(OutboxEvent.workspace_id==workspace_id,
@@ -164,7 +209,9 @@ async def resume_received_run_search(session,*,workspace_id,operation_id,capabil
     if event is None or event.event_type!='run.discover':raise ValueError('original research receipt binding required')
     from .search_intake import ingest_received_search
     run_id=uuid.UUID(event.payload['run_id'])
-    result=await ingest_received_search(session,workspace_id=workspace_id,run_id=run_id,receipt_id=row['id'],capability=capability)
+    result=await ingest_received_search(session,workspace_id=workspace_id,run_id=run_id,receipt_id=row['id'],capability=capability,worker_step=worker_step)
+    if result is None:
+        return None
     # Internal continuation ID comes only from the guarded original outbox.
     # The stored checkpoint remains unchanged; this is not a public schema.
     return {**result,'run_id':str(run_id)}

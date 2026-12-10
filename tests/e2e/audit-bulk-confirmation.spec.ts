@@ -11,7 +11,7 @@ async function fixture(command='seed',id?:string){
 }
 async function open(page:Parameters<typeof signInWorkbench>[0]){
  await signInWorkbench(page,true,'access');await page.getByRole('combobox',{name:/^(Language|語言)$/}).selectOption('en');
- await page.getByRole('button',{name:'Buyers',exact:true}).click();
+ await page.getByRole('button',{name:'Prospect review',exact:true}).click();
  const buyers=page.getByRole('region',{name:'Buyer results',exact:true});await expect(buyers.getByRole('checkbox',{name:/^Select /})).toHaveCount(12);
  return buyers;
 }
@@ -21,7 +21,7 @@ test.beforeEach(async()=>{await fixture();});
 test.afterEach(async()=>{await fixture('cleanup');});
 test('B02 adding a sixth buyer clears the previously confirmed five',async({page})=>{
  await signInWorkbench(page,true,'access');await page.getByRole('combobox',{name:/^(Language|語言)$/}).selectOption('en');
- await page.getByRole('button',{name:'Buyers',exact:true}).click();
+ await page.getByRole('button',{name:'Prospect review',exact:true}).click();
  const buyers=page.getByRole('region',{name:'Buyer results',exact:true});
  const rows=buyers.getByRole('checkbox',{name:/^Select /});await expect(rows).toHaveCount(12);
  for(let i=0;i<5;i++)await rows.nth(i).check();
@@ -79,7 +79,7 @@ test('B16 committed response loss locks changes and reconciles the same key afte
  const requests:{key:string;body:unknown}[]=[];
  await page.route(assignments,async route=>{requests.push({key:route.request().headers()['idempotency-key'],body:route.request().postDataJSON()});const response=await route.fetch();expect(response.status()).toBe(200);if(requests.length===1)await route.abort('failed');else await route.fulfill({response});});
  await panel.getByRole('button',{name:'Assign selected buyers'}).click();await expect(panel.getByRole('button',{name:'Retry same assignment'})).toBeVisible();await expect(panel.getByRole('combobox',{name:'Owner',exact:true})).toBeDisabled();expect(requests).toHaveLength(1);
- await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Buyers',exact:true}).click();await expect(panel.getByRole('button',{name:'Retry same assignment'})).toBeVisible();await expect(panel.getByRole('combobox',{name:'Owner',exact:true})).toHaveValue(seeded.colleagues[0].membership_id);await expect(panel.getByText(/Preview: 5 selected buyers/)).toBeVisible();
+ await page.getByRole('button',{name:'Settings',exact:true}).click();await page.getByRole('button',{name:'Prospect review',exact:true}).click();await expect(panel.getByRole('button',{name:'Retry same assignment'})).toBeVisible();await expect(panel.getByRole('combobox',{name:'Owner',exact:true})).toHaveValue(seeded.colleagues[0].membership_id);await expect(panel.getByText(/Preview: 5 selected buyers/)).toBeVisible();
  await panel.getByRole('button',{name:'Retry same assignment'}).click();await expect(panel.getByRole('button',{name:'Retry same assignment'})).toHaveCount(0);expect(requests).toHaveLength(2);expect(requests[1]).toEqual(requests[0]);
  const state=await fixture('inspect');expect(state.buyers.slice(0,5).every((b:{version:number})=>b.version===2)).toBe(true);writeFileSync('test-results/q05-lost-response.json',JSON.stringify({fixture_only:true,requests,state},null,2));
 });
@@ -111,6 +111,6 @@ test('B03 zh-HK mobile colleague search recovers a failed read',async({page})=>{
 });
 
 test('B03 viewer cannot assign through UI or direct API',async({page})=>{
- await signInWorkbench(page,true,'viewer');await page.getByRole('combobox',{name:/^(Language|語言)$/}).selectOption('en');await page.getByRole('button',{name:'Buyers',exact:true}).click();await expect(page.getByRole('region',{name:'Assign buyer owners',exact:true})).toHaveCount(0);
+ await signInWorkbench(page,true,'viewer');await page.getByRole('combobox',{name:/^(Language|語言)$/}).selectOption('en');await page.getByRole('button',{name:'Prospect review',exact:true}).click();await expect(page.getByRole('region',{name:'Assign buyer owners',exact:true})).toHaveCount(0);
  const result=await page.request.post(`http://127.0.0.1:8000/v1/workspaces/${workspace}/projects/${project}/buyer-owner-assignments`,{headers:{Authorization:'Bearer fixture-viewer','Idempotency-Key':'q05-viewer-denied'},data:{selection:{kind:'explicit',buyers:[{id:'e2000000-0000-4000-8000-000000000001',version:1}]},owner_membership_id:null,reason:'Fixture denial'}});expect(result.status()).toBe(403);
 });

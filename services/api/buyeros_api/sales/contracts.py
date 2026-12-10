@@ -612,6 +612,7 @@ class OutputCandidate(Contract):
 class OutputVersion(Contract):
     id: UUID
     revision: Revision
+    saved_at: AwareDatetime | None = None
     visibility: Literal["thread", "project"]
     native_refs: Annotated[tuple[NativeRef, ...], Field(max_length=100)]
     kind: OutputKind

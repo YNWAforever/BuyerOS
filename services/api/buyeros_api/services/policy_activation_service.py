@@ -17,6 +17,7 @@ from ..db.icp import Project, canonical_hash
 from ..db.ingestion import OfferDocument
 from ..db.policy import PolicyDecision
 from ..db.policy_activation import PolicyActivationRequest, PolicyActivationResolution, PolicyControllerAuthority
+from .project_access import require_project_access, require_record_project
 from .audit_service import append_audit
 from .membership_admin import lock_membership_admin
 from .policy_service import policy_workspace_lock
@@ -61,12 +62,14 @@ async def _admin(session, actor, *, mutation=False):
 
 
 async def _project(session, actor, project_id):
+    await require_project_access(session, actor.workspace_id, project_id, actor.user_id)
     if await session.scalar(select(Project.id).where(
             Project.workspace_id == actor.workspace_id, Project.id == project_id)) is None:
         raise ApiError(404, "NOT_FOUND", "project not found")
 
 
 async def _request(session, actor, request_id):
+    await require_record_project(session, actor.workspace_id, PolicyActivationRequest, request_id, actor.user_id)
     row = (await session.scalars(select(PolicyActivationRequest).where(
         PolicyActivationRequest.workspace_id == actor.workspace_id,
         PolicyActivationRequest.id == request_id))).one_or_none()
