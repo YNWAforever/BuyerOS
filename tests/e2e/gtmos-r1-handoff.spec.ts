@@ -21,7 +21,7 @@ async function readData(request:APIRequestContext,path:string,headers=operator){
 
 test('an operator, reviewer and viewer reopen one exact prospect preparation',async({page,browser,request,baseURL},testInfo)=>{
   // Real role sign-ins, three independent browser sessions and a held save response.
-  test.setTimeout(120_000);
+  test.setTimeout(testInfo.config.metadata.reviewedCampaign?240_000:120_000);
   await resetLead(request,{reviewNamesakes:true});
   let secondProject=defaultSecondProject;
   if(testInfo.config.metadata.rolloutRollback){
@@ -203,6 +203,14 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
     const reviewed=await readData(request,`/lead-preparations/${resourceId}`,reviewer);
     expect(reviewed).toMatchObject({state:'reviewed',revision_id:record.revision_id});
 
+    if(testInfo.config.metadata.reviewedCampaign){
+      const {exerciseReviewedCampaign}=await import('./fixtures/reviewed-campaign');
+      await test.step('recover the reviewed campaign draft and accept the original sales follow-up',async()=>{
+        await exerciseReviewedCampaign(page,reviewPage,request,exact!);
+      });
+      await reviewPage.goto(entry(reviewPath));
+      await page.goto(entry('/app/overview'));
+    }
     await reviewPanel.getByRole('link',{name:'Back to review queue'}).click();
     await expect(reviewPage.getByRole('dialog').getByText('Domain: buyer1.example.test',{exact:true})).toBeVisible();
     await expect(reviewPage.locator(`${reviewCard} output`)).toHaveText('24');
@@ -245,6 +253,15 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
     const translated=viewerPage.getByRole('region',{name:'聯絡準備稿',exact:true});
     await expect(translated.getByRole('heading',{name:'準備版本 1',exact:true})).toBeVisible();
     await expect(translated.getByText(body,{exact:true})).toBeVisible();
+    if(testInfo.config.metadata.reviewedCampaign){
+      await expect(translated.getByRole('link',{name:'建立推廣活動草稿'})).toHaveCount(0);
+      await viewerPage.goto(entry(`/app/outreach?source_preparation=${resourceId}&source_revision=${record.revision_id}`));
+      const campaigns=viewerPage.getByRole('region',{name:'電郵推廣活動',exact:true});
+      await expect(campaigns.getByRole('alert')).toContainText('需要推廣活動編輯權限');
+      await expect(campaigns.getByRole('button',{name:'儲存草稿'})).toHaveCount(0);
+      expect(await viewerPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      await viewerPage.goto(exact!);
+    }
     await translated.getByRole('link',{name:'返回待審核佇列',exact:true}).tap();
     const mobileDossier=viewerPage.locator('dialog.review-dossier:modal');
     await expect(mobileDossier).toContainText('buyer1.example.test');
@@ -288,6 +305,13 @@ test('an operator, reviewer and viewer reopen one exact prospect preparation',as
       }
       expect(writes).toEqual([]);
     });
+    if(testInfo.config.metadata.reviewedCampaign){
+      await viewerPage.getByLabel(/^(Account menu|帳戶選單)$/).click();
+      await viewerPage.getByRole('combobox',{name:/Language|語言/}).selectOption('en');
+      await expect(viewerPage.locator('html')).toHaveAttribute('lang','en');
+      const {verifySupersededCampaignSource}=await import('./fixtures/reviewed-campaign');
+      await verifySupersededCampaignSource(reviewPage,page,exact!,entry(reviewPath));
+    }
   }finally{
     await reviewContext.close();
     await viewContext.close();
