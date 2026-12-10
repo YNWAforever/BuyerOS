@@ -493,7 +493,13 @@ def main() -> None:
         if os.environ.get('BUYEROS_E2E_CAMPAIGNS') == '1':
             from buyeros_api.api.routes.email_campaigns import router as campaign_router
             from tools.seed_campaign_pilot import install
+            reviewed_buyers = None
             pilot_project = UUID('e1000000-0000-4000-8000-000000000001')
+            if os.environ.get('BUYEROS_E2E_REVIEWED_CAMPAIGN') == '1':
+                from tools.seed_lead_workflow_fixture import BUYERS, PROJECT, reset_lead_workflow_fixture
+                reset_lead_workflow_fixture(owner_dsn, review_namesakes=True)
+                pilot_project = UUID(PROJECT)
+                reviewed_buyers = BUYERS[:2]
             install(owner_dsn, UUID(WORKSPACE_ID), pilot_project,
                     simulated_dispatch=os.environ.get('BUYEROS_E2E_CAMPAIGN_DISPATCH') == '1')
             app.state.campaign_projects = {(UUID(WORKSPACE_ID), pilot_project)}
@@ -510,7 +516,7 @@ def main() -> None:
                 from tools.campaign_reply_fixture import deliver_sample_reply, seed_accounts
                 from buyeros_api.api.deps import tenant_scoped
                 with psycopg.connect(owner_dsn) as db:
-                    seed_accounts(db, UUID(WORKSPACE_ID), pilot_project, UUID('e0000000-0000-4000-8000-000000000005'), UUID(MEMBERSHIP_ID))
+                    seed_accounts(db, UUID(WORKSPACE_ID), pilot_project, UUID('e0000000-0000-4000-8000-000000000005'), UUID(MEMBERSHIP_ID), reviewed_buyers=reviewed_buyers)
 
                 @app.post('/fixture/campaign-reply/{request_id}', include_in_schema=False)
                 async def receive_fictional_reply(request_id: UUID, request: Request):

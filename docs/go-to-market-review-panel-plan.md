@@ -29,10 +29,18 @@ Open the [interactive design](go-to-market-os.html) to explore the panel prototy
 
 ## Remaining work
 
-The built panel passed both the synthetic browser journeys and the local PostgreSQL suite. CI verification on the release revision and the protected staff comparison remain open.
+The built panel passed the synthetic browser journeys and all eleven PostgreSQL cases locally and on GitHub. The [review panel acceptance record](./go-to-market-pilot-acceptance.md#review-panel-acceptance-run) links the CI artifact and the protected preview of the same source tree.
 
-1. Run the R1 CI job on the candidate revision. Its eleven cases include a worker-persisted fit assessment while Studio is open, queue recovery and the three-role preparation handoff. The [review panel acceptance run](./go-to-market-pilot-acceptance.md#review-panel-acceptance-run) records the expected counts, results and artifact.
+1. Confirm the approved staging API, worker, workspace, unit and rollback target for that preview. Record the release and rollback owners and the three participants’ staging identities.
 2. On the protected pilot, give an operator two same-name prospects and a domain to identify, a reviewer the resulting revision link, and a viewer the shared result. Use the [baseline workbook](go-to-market-baseline-sheet.xlsx) to compare uncoached completion, time, extra lookups, and wrong or duplicate selections against the current route. The pilot lead sets targets from the baseline. The release owner reviews the results before widening access.
 3. Repeat the same uncoached comparison on **Unassigned prospects** and **Unknown fit**, and confirm against real research output that a new fit assessment clears a buyer from Unknown fit.
 
 The [readiness matrix](go-to-market-release-readiness.md) tracks the protected pilot and the separate decisions on campaign delivery, CRM, finance and production migration.
+
+## From a reviewed preparation to an accepted sales follow-up
+
+In a project with campaigns enabled, an editor can open **Start campaign draft** from a current reviewed preparation. The composer shows the buyer and domain, selects the reviewed revision, and starts the outgoing email from the campaign template. The first write is **Save draft**. A stale or archived preparation requires the operator to reopen the source. A saved campaign includes a link to the exact preparation revision.
+
+Run the [joined browser suite](../playwright.reviewed-campaign.config.ts) with the same emitted build and disposable PostgreSQL environment as R1. It puts the source-backed review buyer and the fictional recipient's commercial account in the same project. The rehearsal interrupts a committed campaign save, reopens it, reviews the campaign, delivers a simulated reply and follows the original message through acceptance by the assigned sales owner. The additional browser cases exercise an empty catalog, scope changes and read-only access. CI records the tested revision, Playwright discovery and JUnit in the reviewed-campaign artifact.
+
+The staff comparison still uses the two R1 deployments in the [pilot record](go-to-market-pilot-acceptance.md#review-panel-acceptance-run). A signed-in pilot operator, reviewer and viewer must complete the original comparison before the release lead widens the cohort. Live delivery and CRM activation have separate owners and approval gates in the readiness matrix.

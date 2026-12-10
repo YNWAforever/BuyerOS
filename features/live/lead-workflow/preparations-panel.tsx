@@ -19,7 +19,7 @@ import {useLeadOperation,LeadRecovery} from './operation';
 import {leadText,safeLeadUrl,leadTime,type LeadLocale} from './copy';
 
 const actions=['preparation.create','preparation.revise','preparation.review','preparation.archive','preparation.request_review'] as const;
-export function LeadPreparationsPanel({locale,canEdit,canReview,reviewQueue=false}:{locale:LeadLocale;canEdit:boolean;canReview:boolean;reviewQueue?:boolean}){
+export function LeadPreparationsPanel({locale,canEdit,canReview,canStartCampaign=false,reviewQueue=false}:{locale:LeadLocale;canEdit:boolean;canReview:boolean;canStartCampaign?:boolean;reviewQueue?:boolean}){
   const {session}=useWorkspaceSession(),snapshot=useSessionSnapshot();
   const locationSearch=useSearchParams().toString();
   const [link,setLink]=useState<ReturnType<typeof readPreparationLink>|null>(null);
@@ -45,14 +45,14 @@ export function LeadPreparationsPanel({locale,canEdit,canReview,reviewQueue=fals
     <p>{t('Content review is separate from formal sending approval.')}</p>
     <PreparationCompanyPicker buyerId={buyer} onSelect={chooseBuyer} locale={locale}/>
     {buyer&&link?.revision&&link.preparation?<PinnedPreparation key={`${snapshot.identity}:${link.preparation}:${link.revision}`}
-      buyerId={buyer} preparationId={link.preparation} revisionId={link.revision} locale={locale}/>:
-      buyer&&<PreparationEditor key={`${snapshot.identity}:${buyer}:${link?.discussion??''}`} buyerId={buyer}
+      buyerId={buyer} preparationId={link.preparation} revisionId={link.revision} locale={locale} canStartCampaign={canStartCampaign}/>:
+      buyer&&<PreparationEditor key={`${snapshot.identity}:${buyer}:${link?.discussion??link?.preparation??''}`} buyerId={buyer}
         origin={link?.origin??null} discussionId={link?.discussion??null} initialId={link?.preparation??null}
-        locale={locale} canEdit={canEdit} canReview={canReview}/>}
+        locale={locale} canEdit={canEdit} canReview={canReview} canStartCampaign={canStartCampaign}/>}
   </section>;
 }
-function PreparationEditor({buyerId,locale,canEdit,canReview,origin,discussionId,initialId}:{
-  buyerId:string;locale:LeadLocale;canEdit:boolean;canReview:boolean;origin:LeadPreparationOrigin|null;discussionId:string|null;initialId:string|null;
+function PreparationEditor({buyerId,locale,canEdit,canReview,canStartCampaign,origin,discussionId,initialId}:{
+  buyerId:string;locale:LeadLocale;canEdit:boolean;canReview:boolean;canStartCampaign:boolean;origin:LeadPreparationOrigin|null;discussionId:string|null;initialId:string|null;
 }){
   const {client,session}=useWorkspaceSession();
   const [rows,setRows]=useState<LeadPreparation[]>([]),[selected,setSelected]=useState(''),[data,setData]=useState<LeadPreparation|null>(null);
@@ -246,6 +246,7 @@ function PreparationEditor({buyerId,locale,canEdit,canReview,origin,discussionId
       <span>{offset+1}–{Math.min(offset+rows.length,total)} / {total}</span><button disabled={offset+rows.length>=total||blocked} onClick={()=>void changePage(offset+20)}>{t('Next page')}</button></div>}
     {data&&<>
       <PreparationLinks preparation={data} locale={locale}/>
+      {canStartCampaign&&!blocked&&!dirty&&<StartCampaign preparation={data} locale={locale}/>}
       <p>{t('Preparation state')}: {t(data.state)}</p><p>{t('Revision')}: {data.revision_number} · {data.content_hash}</p>
       <p>{t('Source context')}: {data.context_hash}</p>
       {data.blockers.map(item=><p key={item}>{t(item)}</p>)}
@@ -321,16 +322,25 @@ function PreparationLinks({preparation,locale}:{preparation:LeadPreparation;loca
       preparation:preparation.id,revision:preparation.revision_id})}>
       {preparationText(locale,'Open this preparation revision')}</LeadLink></>;
 }
-function PinnedPreparation({buyerId,preparationId,revisionId,locale}:{buyerId:string;preparationId:string;revisionId:string;locale:LeadLocale}){
+function StartCampaign({preparation,locale}:{preparation:LeadPreparation;locale:LeadLocale}){
+  const review=reviewOrigin(useSearchParams(),{workspace:preparation.workspace_id,project:preparation.project_id},preparation.buyer_id);
+  if(preparation.state!=='reviewed'||!preparation.context_current||!preparation.content||preparation.redacted)return null;
+  const params=new URLSearchParams({workspace:preparation.workspace_id,project:preparation.project_id,buyer:preparation.buyer_id,
+    source_preparation:preparation.id,source_revision:preparation.revision_id,...review});
+  return <p><LeadLink href={`/app/outreach?${params}#email-campaigns`}>{locale==='zh-HK'?'建立推廣活動草稿':'Start campaign draft'}</LeadLink></p>;
+}
+function PinnedPreparation({buyerId,preparationId,revisionId,locale,canStartCampaign}:{buyerId:string;preparationId:string;revisionId:string;locale:LeadLocale;canStartCampaign:boolean}){
   const {client,session}=useWorkspaceSession();
   const review=reviewOrigin(useSearchParams(),session.current(),buyerId);
   const [result,setResult]=useState<LeadPreparationRevision|null>();
+  const [current,setCurrent]=useState<LeadPreparation|null>(null);
   const t=(value:string)=>preparationText(locale,value);
   useEffect(()=>{
     const own=new AbortController(),identity=session.identity();
     void getLeadPreparation(client,session,preparationId,own.signal).then(async root=>{
       if(root.buyer_id!==buyerId||root.id!==preparationId||!session.isCurrent(identity))return null;
       const page=await listLeadPreparationRevisions(client,session,preparationId,0,1,own.signal,revisionId);
+      if(!own.signal.aborted&&session.isCurrent(identity)&&root.revision_id===revisionId)setCurrent(root);
       return page.items.find(item=>item.id===revisionId&&item.preparation_id===preparationId)??null;
     }).then(row=>{if(!own.signal.aborted&&session.isCurrent(identity))setResult(row);})
       .catch(()=>{if(!own.signal.aborted&&session.isCurrent(identity))setResult(null);});
@@ -342,6 +352,7 @@ function PinnedPreparation({buyerId,preparationId,revisionId,locale}:{buyerId:st
     <h3>{t('Preparation revision')} {result.revision_number}</h3>
     {result.content?<><h4>{result.content.subject}</h4><p style={{whiteSpace:'pre-wrap'}}>{result.content.body}</p></>:
       <p role="alert">{t('Source evidence is unavailable or expired.')}</p>}
+    {canStartCampaign&&current&&result.content&&<StartCampaign preparation={current} locale={locale}/>}
     {result.content?.origin_discussion&&<DiscussionOriginLink buyerId={buyerId} origin={result.content.origin_discussion} locale={locale}/>}
     <LeadLink href={preparationPath(buyerId,{...review,workspace:session.current().workspace??undefined,
       project:session.current().project??undefined,preparation:preparationId})}>{t('Open current preparation')}</LeadLink>
