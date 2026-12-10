@@ -263,6 +263,8 @@ body{margin:0;background:var(--buyeros-background);color:var(--buyeros-ink);font
 .live-sidebar-footer .user-profile b,.live-sidebar-footer .user-profile small{display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .live-sidebar-footer .user-profile small{color:var(--buyeros-copy)}
 
+.brand-sidebar .workspace-tag,.brand-sidebar .workspace-tag span,.brand-sidebar .user-profile,.brand-sidebar .user-profile span,.brand-sidebar .user-profile b,.brand-sidebar .user-profile small{word-break:keep-all;overflow-wrap:normal}
+
 .live-topbar{position:sticky;top:0;z-index:20}
 .live-topbar .breadcrumb{color:var(--buyeros-copy)}
 .live-topbar b{color:var(--buyeros-ink)}
