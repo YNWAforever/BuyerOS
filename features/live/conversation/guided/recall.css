@@ -1,0 +1,24 @@
+.recall-panel{display:grid;gap:10px}
+.recall-search{display:flex;align-items:center;gap:7px;border:1px solid var(--line,#dadbd6);border-radius:12px;padding:7px 9px;background:var(--paper,#fbfbf8)}
+.recall-search input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:inherit;color:inherit;padding:2px}
+.recall-filters{display:flex;flex-wrap:wrap;gap:5px}
+.recall-filters button{border:1px solid var(--line,#dadbd6);border-radius:999px;padding:4px 8px;font:inherit;font-size:12px;background:transparent;color:inherit;cursor:pointer}
+.recall-filters button[aria-pressed="true"]{background:var(--ink,#23332c);color:#fff;border-color:transparent}
+.recall-filters button:disabled{opacity:.42;cursor:default}
+.recall-readonly{margin:0;font-size:12px;color:var(--muted,#68736d)}
+.recall-empty{display:grid;justify-items:center;gap:4px;text-align:center;padding:20px 8px;color:var(--muted,#68736d)}
+.recall-empty b{color:var(--ink,#23332c);font-size:13px}
+.recall-empty small{font-size:12px}
+.recall-results{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.recall-results button{display:grid;grid-template-columns:auto 1fr auto;gap:9px;align-items:start;width:100%;border:1px solid var(--line,#dadbd6);border-radius:12px;padding:9px 10px;background:var(--paper,#fbfbf8);text-align:left;color:inherit;font:inherit;cursor:pointer}
+.recall-kind{font-size:10px;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:3px 7px;background:#eef1ed;color:#45524b;white-space:nowrap}
+.recall-body{display:grid;gap:2px;min-width:0}
+.recall-body b{font-size:13px;overflow-wrap:anywhere}
+.recall-body small{color:var(--muted,#68736d);font-size:11px}
+.recall-body p{margin:2px 0 0;font-size:12px;line-height:1.4;color:var(--muted,#68736d);overflow-wrap:anywhere}
+.recall-detail{border:1px solid #bdd8c7;border-radius:12px;padding:10px;background:#f4faf5;display:grid;gap:8px}
+.recall-detail header{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.recall-detail header span{display:grid;gap:2px}
+.recall-detail small{color:var(--muted,#68736d);font-size:11px}
+.recall-detail p{margin:0;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;max-height:230px;overflow:auto}
+.recall-detail-actions{display:flex;gap:8px;flex-wrap:wrap}

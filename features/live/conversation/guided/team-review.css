@@ -1,0 +1,93 @@
+.bos-review-policy {
+  display: grid;
+  gap: 10px;
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #d8e3e4;
+  border-radius: 12px;
+}
+.bos-pref-fields .bos-review-policy label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.bos-pref-fields .bos-review-policy input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  accent-color: #137366;
+}
+.bos-review-policy small, .bos-team-progress small { color: #53676f; }
+.bos-team-progress { margin: 8px 0; padding: 0; list-style: none; }
+.bos-team-progress li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-block: 7px;
+}
+.bos-review-quote, .bos-suggestion, .bos-transfer, .bos-wording-alerts, .bos-audit-detail {
+  margin: 10px 0;
+  padding: 10px 14px;
+  background: #eff7f5;
+  border-radius: 8px;
+  color: #184c45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: 18rem;
+  overflow: auto;
+  line-height: 1.55;
+}
+.bos-review-quote { border-left: 3px solid #38938c; }
+.bos-review-quote small { display: block; margin-bottom: 4px; }
+.bos-wording-alerts, .bos-transfer {
+  background: #fff5e4;
+  color: #754319;
+  list-style-position: inside;
+}
+.bos-audit-detail { font-size: 12px; color: #33454b; background: #f3f6f6; }
+.bos-suggestion button, .bos-transfer button { margin: 6px 10px 0 0; }
+.bos-comment-form, .bos-comment-form label { display:grid; gap:8px; min-width:0; }
+.bos-comment-form { margin-top:16px; }
+.bos-comment-form > button { justify-self:start; }
+.bos-doc-section .bos-comment-form select {
+  width:100%;
+  min-width:0;
+  padding:9px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:white;
+  font:inherit;
+}
+.bos-outreach-sim { display:grid; gap:9px; margin-top:16px; padding:13px; border:1px solid #badbd2; border-radius:12px; background:#f4fbf8 }
+.bos-outreach-sim h4 { margin:0 }
+.bos-outreach-sim p, .bos-outreach-sim small, .bos-outreach-sim dd { color:#385d55; margin:0 }
+.bos-outreach-sim dl { display:grid; grid-template-columns:auto 1fr; gap:5px 12px; margin:0 }
+.bos-outreach-sim dt { color:#5b746e }
+.bos-outreach-sim dd { overflow-wrap:anywhere }
+.bos-outreach-sim label { display:grid; gap:5px }
+.bos-outreach-sim button { justify-self:start }
+.bos-outreach-sim .bos-sim-badge { display:inline-block; justify-self:start; padding:3px 8px; border-radius:99px; background:#e5f3e7; color:#28654d; font-weight:700; font-size:12px }
+.bos-doc-meta { display:flex; flex-wrap:wrap; gap:10px; margin:6px 30px 10px 25px }
+.bos-doc-meta label { display:grid; gap:3px; font-size:12px; color:#56656b }
+.bos-doc-meta input { min-width:0; width:150px; max-width:100%; padding:5px 7px; border:1px solid var(--line); border-radius:6px; font:inherit }
+.bos-delivery-dry { display:grid; gap:4px; padding:10px 12px; border-radius:9px; background:#eef7f4; color:#205547; overflow-wrap:anywhere }
+.bos-delivery-dry[data-status=blocked], .bos-delivery-dry[data-status=suppressed] { background:#fff5e4; color:#754319 }
+.bos-delivery-dry[data-status=failed] { background:#fff0ef; color:#862e2a }
+
+.bos-claim-guardrails{display:grid;gap:7px;border:1px solid #e7c9c4;border-radius:11px;padding:10px 11px;background:#fff8f6}
+.bos-claim-guardrails h4{margin:0;font-size:13px}
+.bos-claim-guardrails ul{margin:0;padding-left:18px;display:grid;gap:7px;font-size:12px}
+.bos-claim-guardrails li{display:grid;gap:3px}
+.bos-claim-guardrails li small{font-size:11px;color:#68736d}
+.bos-claim-guardrails li button{justify-self:start;width:fit-content}
+.bos-guardrail-history{font-size:12px}
+.bos-guardrail-history summary{cursor:pointer;font-weight:600}
+.bos-guardrail-history ol{margin:6px 0 0;padding-left:18px;display:grid;gap:3px;font-size:11px;color:#53676f}
+.bos-claim-guardrails p{margin:0;font-size:12px}
+.bos-claim-ack{display:grid;gap:7px}
+.bos-claim-ack input:not([type=checkbox]){width:100%;box-sizing:border-box}
+.bos-claim-guardrails,.bo-gdraft-guardrails{overflow-wrap:anywhere}

@@ -1,0 +1,17 @@
+.sf-card { display:grid; gap:9px; padding:14px; border:1px solid #c8ded5; border-radius:13px; background:#f4fbf8; color:var(--ink); min-width:0; scroll-margin-top:16px; }
+.sf-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 10px; }
+.sf-kicker { color:#246457; font-size:12px; font-weight:700; }
+.sf-ready { color:#3d6659; font-size:12px; }
+.sf-main { display:flex; align-items:flex-start; gap:9px; color:#246457; min-width:0; }
+.sf-main>div { min-width:0; }
+.sf-main h3, .sf-clear h3 { margin:0; font-size:16px; line-height:1.35; overflow-wrap:anywhere; }
+.sf-main p, .sf-clear p { margin:3px 0 0; font-size:13px; line-height:1.45; overflow-wrap:anywhere; }
+.sf-main small { display:block; margin-top:3px; color:#4c5e59; }
+.sf-clear { display:flex; align-items:flex-start; gap:10px; background:#fff; border-color:var(--line); color:var(--muted); }
+.sf-clear>div { min-width:0; }
+.sf-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px 13px; }
+.sf-actions .g-primary { display:inline-flex; align-items:center; gap:6px; max-width:100%; min-height:36px; white-space:normal; text-align:left; }
+.sf-actions .g-link { padding:5px 2px; text-align:left; max-width:100%; white-space:normal; }
+.sf-actions button:focus-visible { outline:2px solid #6e275f; outline-offset:2px; }
+.sf-counts { color:var(--muted); font-size:11px; }
+@media (max-width:390px) { .sf-card { padding:12px; } .sf-actions { gap:8px; } }

@@ -1,0 +1,35 @@
+.g-studio .bb-card {
+  width:min(100%,680px); min-width:0; display:grid; gap:16px; padding:20px;
+  border:1px solid var(--line); border-radius:18px; background:white; overflow-wrap:anywhere;
+}
+.bb-card header,.bb-card footer,.bb-card ul li { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; justify-content:space-between }
+.g-answer .bb-card h2,.g-answer .bb-card h3,.g-answer .bb-card p { margin:0; line-height:1.5 }
+.g-answer .bb-card h2 { font-size:20px }
+.g-answer .bb-card h3 { font-size:13px; font-weight:600; color:#485e5b; margin-bottom:5px }
+.g-answer .bb-card p,.bb-card li { font-size:14px; line-height:1.55 }
+.bb-card small,.bb-card time,.bb-card ul span { color:#516864; font-size:12px }
+.bb-status { display:inline-flex; gap:6px; align-items:center; background:#e6f4ef; color:#14634e; border-radius:14px; padding:5px 10px; font-size:13px; font-weight:600 }
+.bb-card:is([data-momentum=due],[data-momentum=overdue],[data-momentum=stalled],[data-momentum=waiting_on_us]) .bb-status { background:#fff1d9; color:#794611 }
+.bb-card[data-momentum=opted_out] .bb-status { background:#fce6e6; color:#932d38 }
+.bb-focus { display:grid; gap:4px; background:var(--soft); padding:12px 14px; border-radius:12px }
+.bb-card ul,.bb-card ol { list-style:none; padding:0; margin:0 }
+.bb-card li { padding:7px 0; border-bottom:1px solid var(--line) }
+.bb-card ol li { display:grid; grid-template-columns:86px minmax(0,1fr); align-items:baseline; gap:6px }
+.bb-card time { font-variant-numeric:tabular-nums }
+.bb-records { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; white-space:pre-wrap }
+.bb-card footer { border-top:1px solid var(--line); padding-top:10px }
+.bb-card blockquote { margin:8px 0; padding:10px 12px; border-left:3px solid #1d7a62; background:var(--soft); font-size:14px; line-height:1.5 }
+.bb-card [data-brief-prep] li { display:flex; gap:10px; align-items:flex-start; justify-content:space-between }
+.bb-card footer small { margin-left:auto }
+.bb-primary{display:flex;justify-content:flex-start}
+.bb-primary .g-btn{display:inline-flex;align-items:center;gap:6px}
+.bb-more{border-top:1px solid var(--line);padding-top:10px;min-width:0}
+.bb-more summary{padding:5px 0;font-size:13px;font-weight:600;color:#405c56;cursor:pointer}
+.bb-more[open]>div{padding-top:8px;gap:8px}
+.g-studio .bb-card .g-btn { white-space:normal; min-height:36px }
+@media(max-width:560px){
+  .g-studio .bb-card { padding:14px; gap:12px }
+  .bb-records { grid-template-columns:1fr }
+  .bb-card ol li { grid-template-columns:1fr; gap:2px }
+  .g-studio .bb-card .g-btn { min-height:40px }
+}

@@ -1,0 +1,33 @@
+.g-studio .gb-review,.g-studio .gb-inbox{width:min(100%,680px)}
+.gb-review .gb-signals label,.gb-review .gb-check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.gb-review .gb-signals label{padding:10px;border:1px solid var(--line);border-radius:12px;margin:5px 0;background:var(--soft)}
+.gb-review .gb-signals label:has(:checked){background:#f0f8f5;border-color:#c7e6db}
+.gb-review .gb-signals span{display:grid;gap:3px;min-width:0}
+.gb-review input[type=checkbox]{flex:none;width:17px;height:17px;accent-color:var(--wine);margin:2px 0 0}
+.gb-review .gb-lane,.gb-review .gb-write,.gb-review .gb-memory {display:grid;gap:11px;min-width:0;border-top:1px solid var(--line);padding:15px 0 0}
+.gb-review .gb-lane .g-btn{justify-self:start}
+.gb-review .gb-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);gap:10px}
+.gb-review .gb-tip,.gb-review .gb-warning{padding:12px 15px;border-radius:12px;font-size:14px;line-height:1.5}
+.gb-review .gb-warning{background:#fff5e6;color:#7b4514}
+.gb-review .gb-tip{background:#f4f5fc;color:#414769}
+.gb-review .gb-saved{display:flex;align-items:center;gap:6px;color:#216f53;font-weight:600}
+.gb-review label small,.gb-inbox small{font-weight:400}
+.gb-review .gb-lane details label{margin-top:8px}
+.gb-review .g-primary,.gb-inbox .g-primary{justify-self:start}
+.gb-review .g-btn,.gb-review .g-link{white-space:normal}
+.gb-context{display:grid;gap:4px;overflow-wrap:anywhere;font-size:13px;color:#435d57;line-height:1.5}
+.gb-more{border:1px solid var(--line);border-radius:12px;padding:0 12px;min-width:0}
+.gb-more summary{padding:12px 0;font-size:14px;cursor:pointer;font-weight:600}
+.gb-strategies{display:grid;gap:8px}
+.gb-strategies .g-btn{display:grid;gap:3px;justify-items:start;text-align:left;white-space:normal}
+.gb-strategies .g-btn[aria-pressed=true]{border-color:#1d7a62;background:#f0f8f5}
+.gb-strategies small{font-weight:400;color:#516864}
+.gb-more[open]>*:not(summary){margin:0 0 12px;min-width:0}
+.gb-more .gb-signals{padding:0;border:none}
+.gb-write{scroll-margin-top:85px}
+.gd-strategy label.gb-check{display:flex;align-items:center;gap:6px}
+.gd-strategy .gb-check input{width:17px;height:17px;accent-color:var(--wine)}
+@media(max-width:560px){
+ .gb-review .gb-pair{grid-template-columns:1fr}
+ .gb-review select,.gb-inbox select{font-size:16px}
+}

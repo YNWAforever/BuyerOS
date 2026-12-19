@@ -1,0 +1,29 @@
+.gm-inbox,.gm-setup { display:grid; gap:12px }
+.gm-setup { justify-items:start; padding:18px; border:1px dashed var(--line); border-radius:13px; background:#fbfafc }
+.gm-setup h3 { font-size:16px }
+.gm-setup p { color:var(--muted); max-width:55ch }
+.gm-setup code { display:block; width:100%; padding:7px 9px; border-radius:8px; background:#f1eff4; font-size:12px;
+  overflow-wrap:anywhere }
+.gm-status { display:flex; align-items:center; gap:7px; padding:9px 10px; border:1px solid #d8e9df;
+  border-radius:10px; background:#f4fbf7; color:#315b44; font-size:13px }
+.gm-status small { margin-left:auto; color:#557b67 }
+.gm-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.gm-list { display:grid; gap:9px }
+.gm-item { display:grid; gap:6px; padding:12px; border:1px solid var(--line); border-radius:12px; background:#fff }
+.gm-item>header { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.gm-item>header time { color:var(--muted); font-size:11px }
+.gm-item h4 { font-size:14px }
+.gm-item p { color:var(--muted); font-size:12px; overflow-wrap:anywhere }
+.gm-matched,.gm-unmatched { padding:3px 7px; border-radius:999px; font-size:11px; font-weight:650 }
+.gm-matched { color:#315b44; background:#e8f7ee }
+.gm-unmatched { color:#8a4e09; background:#fff2d9 }
+.gm-assign { display:grid; gap:8px; padding-top:8px; border-top:1px solid #f1f0f3 }
+.gm-assign label { display:grid; gap:4px; color:var(--muted); font-size:12px }
+.gm-assign select { min-height:34px; border:1px solid var(--line); border-radius:8px; background:#fff; padding:4px 7px }
+.gm-empty { display:grid; justify-items:center; gap:5px; padding:24px 12px; color:var(--muted); text-align:center }
+.gm-empty strong { color:var(--ink) }
+.gm-review { display:grid; gap:7px; padding:12px; background:var(--soft); border-radius:10px; overflow-wrap:anywhere }
+.gm-review span,.gm-review small { color:var(--muted); font-size:12px }
+.gm-review button { justify-self:start }
+.gm-review select,.gm-status span,.gm-item { min-width:0; max-width:100%; overflow-wrap:anywhere }
+.gm-item h4 { margin:0 }

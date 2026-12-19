@@ -1,0 +1,48 @@
+.rl-board { display:grid; gap:12px; width:100%; min-width:0; padding:18px 20px; border:1px solid #d8e4e1; border-radius:16px; background:linear-gradient(125deg,#f4fbf8,#fff 64%); color:#2d353c; overflow-wrap:anywhere; }
+.rl-head { display:grid; gap:3px; }
+.rl-head .g-link { justify-self:start }
+.rl-kicker { color:#246457; font-size:12px; font-weight:680; }
+.g-answer .rl-head h3 { margin:0; font-size:17px; line-height:1.4; color:#242e33; }
+.rl-head small { color:#5d6d6b; font-size:12px; line-height:1.45; }
+.rl-warning { display:flex; align-items:flex-start; gap:7px; margin:0; padding:9px 11px; border-radius:9px; background:#fff1e8; border:1px solid #efd5c3; color:#7a431d; font-size:12.5px; line-height:1.5; }
+.rl-warning svg { margin-top:2px; }
+.rl-proof { padding:10px 12px; border:1px solid #e5dbc9; border-radius:11px; background:#fffaf1; font-size:12.5px; line-height:1.5; }
+.rl-proof summary { cursor:pointer; font-weight:650; color:#614a23; }
+.rl-proof ul { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:7px; }
+.rl-proof li { display:grid; gap:3px; }
+.rl-proof q { display:block; quotes:none; color:#3d5049; }
+.rl-proof small { color:#6d6657; }
+.rl-evidence { display:grid; gap:8px; min-width:0; padding:12px; border:1px solid #dfe8e5; border-radius:11px; background:#fff; }
+.rl-board h4 { margin:0; font-size:13.5px; line-height:1.4; color:#273835; }
+.rl-evidence-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
+.rl-evidence-grid>div { display:grid; gap:5px; align-content:start; min-width:0; padding:9px; border-radius:9px; background:#f7faf9; }
+.rl-evidence-grid b { font-size:12px; line-height:1.4; color:#38554f; }
+.rl-evidence-grid ul, .rl-proposals { display:grid; gap:5px; margin:0; padding-left:17px; min-width:0; }
+.rl-evidence-grid li { font-size:12px; line-height:1.45; color:#4f5b5b; overflow-wrap:anywhere; }
+.rl-evidence-grid q { display:block; color:#2e4743; font-style:normal; }
+.rl-evidence-grid [data-evidence-explicit] q::before { content:'“'; }
+.rl-evidence-grid [data-evidence-explicit] q::after { content:'”'; }
+.rl-section { display:grid; gap:8px; min-width:0; }
+.rl-proposals { padding:0; list-style:none; }
+.rl-proposal { display:grid; gap:7px; min-width:0; padding:11px 12px; border:1px solid #dee7e4; border-radius:11px; background:#fff; }
+.rl-proposal-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:3px 10px; min-width:0; }
+.rl-proposal-head b { font-size:13px; color:#273b38; }
+.rl-proposal-head q { flex:1 1 180px; color:#576565; font-size:12px; line-height:1.45; }
+.rl-field { display:grid; gap:4px; min-width:0; font-size:12px; font-weight:600; color:#536263; }
+.rl-field input, .rl-field select, .rl-field textarea { width:100%; min-width:0; border:1px solid #d8dfe0; border-radius:8px; padding:7px 9px; background:#fff; font:inherit; font-size:13px; font-weight:400; color:#222b2e; }
+.rl-field textarea { resize:vertical; }
+.rl-two { display:grid; grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr); gap:8px; }
+.rl-preview { font-size:11.5px; line-height:1.45; color:#667273; overflow-wrap:anywhere; }
+.rl-actions { display:flex; flex-wrap:wrap; align-items:center; gap:7px 11px; }
+.rl-actions .g-btn, .rl-actions .g-link { display:inline-flex; align-items:center; gap:5px; padding:6px 10px; font-size:12.5px; white-space:normal; max-width:100%; }
+.rl-status { flex:none; padding:3px 8px; border-radius:999px; background:#e9f4ef; color:#2d6253; font-size:11.5px; font-weight:660; }
+[data-memory-status="skipped"] .rl-status { background:#f1eee9; color:#6b6258; }
+[data-memory-status="edited"] .rl-status { background:#f5ecf9; color:#6d3e7e; }
+.rl-result { margin:0; font-size:13px; line-height:1.5; color:#334744; white-space:pre-wrap; }
+.rl-error { margin:0; padding:7px 9px; border-radius:8px; background:#fff1e8; color:#7a431d; font-size:12px; line-height:1.45; }
+.rl-linked { display:flex; align-items:center; gap:6px; margin:0; padding:8px 10px; border-radius:9px; background:#eaf6ef; color:#285a4a; font-size:12.5px; line-height:1.45; }
+@media (max-width:640px) {
+  .rl-board { padding:14px; }
+  .rl-evidence-grid { grid-template-columns:minmax(0,1fr); }
+  .rl-two { grid-template-columns:minmax(0,1fr); }
+}

@@ -1,0 +1,72 @@
+/* The transcript is the only scrolling work surface. */
+.g-thread { width:min(790px,calc(100% - 64px)); padding-bottom:28px }
+.g-bubble.user { background:#fbeaf3; line-height:1.65; padding:12px 17px; margin:21px 0 21px auto; max-width:min(88%,660px) }
+.g-thread .g-bubble.assistant { padding:0; border:0; line-height:1.65; color:#373641; margin:17px 0 }
+.g-thread .g-bubble.assistant+.g-bubble.assistant { margin-top:-7px }
+.g-thread .g-by { color:var(--wine); font-weight:670; font-size:14px; gap:7px }
+.g-thread .g-bubble .g-by { margin-bottom:6px }
+.g-thread .g-bubble.assistant .g-link { max-width:100%; text-align:left; gap:5px; font-size:12px; color:#8c2356 }
+.g-bubble .g-past { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:11px 14px; background:#fcfbfc;
+  border:1px solid #ebe8ed; border-radius:12px; font-size:14px; color:#535362 }
+.g-bubble .g-past span { min-width:0; flex:1 1 210px }
+.g-bubble .g-past svg { color:#34755c }
+.g-bubble .g-past button { margin-left:0!important }
+.g-thread .g-answer { margin-top:20px; gap:13px; scroll-margin-top:94px }
+.g-studio .g-toast { bottom:auto; top:72px }
+.g-thread .g-bubble.assistant:has(.g-past)+.g-bubble.assistant { margin-top:-9px }
+.g-studio .g-inline-work {
+  scroll-margin-block:18px; width:100%; min-width:0; display:block; border:1px solid #e7dae3;
+  background:white; border-radius:16px; overflow-wrap:anywhere; box-shadow:0 3px 14px #41243f07;
+  text-align:left; outline:none
+}
+.g-welcome>.g-inline-work { width:calc(100% - 40px); margin:18px 20px 0 }
+.g-inline-work>header { display:flex; align-items:center; gap:9px; padding:9px 13px 9px 19px;
+  border-bottom:1px solid #efe6ec; background:linear-gradient(100deg,#fff5fa,#fffbfd);
+  border-radius:16px 16px 0 0; color:#aa1659 }
+.g-inline-work>header h2 { margin:0; font-size:15px; font-weight:650; line-height:1.5; color:#2c2830 }
+.g-inline-work>header small { font-size:12px; color:#98607d }
+.g-inline-work>header .g-icon { margin-left:auto; color:#7a6873 }
+.g-inline-work>header .g-icon:hover { background:#f8e7ef; color:var(--wine) }
+.g-inline-work .g-pane { overflow:visible; min-height:0; display:flex; padding:18px 20px 20px; gap:13px }
+.g-inline-work .g-pane>h2 { font-size:18px }
+.g-inline-work .g-check { background:#fffafd }
+.g-inline-work .g-pane>.g-btn, .g-inline-work .g-pane>.g-primary { align-self:flex-start }
+.g-inline-work .g-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+.g-inline-work .g-form> :is(details,p,button),.g-inline-work .g-form label:has(textarea) { grid-column:1/-1 }
+.g-inline-work .g-form>button { justify-self:start; padding-inline:19px }
+.g-inline-work .bo-gdraft { gap:13px }
+.g-inline-work .bo-gdraft-fields { padding:0 }
+.g-inline-work .bo-gdraft-fields :is(input,textarea) { border-radius:10px }
+.g-inline-work .bo-gdraft-fields textarea { font:15px/1.55 "Segoe UI","Microsoft JhengHei",sans-serif; resize:vertical;
+  min-height:168px; height:220px; field-sizing:content; max-height:420px }
+@supports(field-sizing:content) { .g-inline-work .bo-gdraft-fields textarea { height:auto } }
+.g-inline-work .bo-gdraft-status { font-size:12px }
+.g-inline-work .bo-gdraft-history { padding-top:11px }
+.g-inline-work .g-recover { display:flex; gap:12px; align-items:center; text-align:left; color:#7b4418;
+  background:#fff8eb; padding:10px 13px; border-radius:10px; font-size:13px }
+.g-inline-work .g-recover small { display:block; margin-top:3px }
+.g-followups { padding-top:1px }
+.g-followups .g-btn { border-radius:20px; color:var(--wine); border-color:#ebd5df }
+.g-thread .g-return { margin-top:2px }
+.g-thread .g-inline-work { scroll-margin-top:clamp(68px,14dvh,128px) }
+.g-studio .g-foot { width:min(790px,calc(100% - 64px)); position:relative }
+.g-foot:before { content:''; position:absolute; left:0; right:0; top:-13px; height:14px; pointer-events:none; background:linear-gradient(transparent,#fff) }
+@container(max-width:750px){
+  .g-thread { width:calc(100% - 38px) }
+}
+@container(max-width:590px){
+  .g-thread { width:calc(100% - 30px); padding-top:15px }
+  .g-bubble.user { max-width:95%; font-size:14px; margin-block:15px }
+  .g-bubble .g-past { font-size:13px; gap:6px }
+  .g-inline-work .g-pane { padding:13px; gap:12px }
+  .g-inline-work>header { padding:6px 9px 6px 13px }
+  .g-inline-work .g-form { grid-template-columns:minmax(0,1fr) }
+  .g-inline-work .bo-gdraft-fields textarea { font-size:16px }
+  .g-welcome>.g-inline-work { margin:15px 4px; width:calc(100% - 8px) }
+  .g-inline-work .g-form>button { justify-self:stretch }
+  .g-thread .g-inline-work { scroll-margin-top:62px }
+}
+@media(max-width:600px){
+  .g-studio .g-foot { width:calc(100% - 24px) }
+  .g-foot>small { font-size:11px }
+}

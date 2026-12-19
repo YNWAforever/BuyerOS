@@ -1,0 +1,465 @@
+{
+  "buyers": [
+    {
+      "id": "B01",
+      "name": "Longdan",
+      "channel": "w",
+      "region": {
+        "zh": "倫敦",
+        "en": "London"
+      },
+      "signal": {
+        "zh": "批發目錄列出 10kg 泰國香米。",
+        "en": "Wholesale catalogue lists 10 kg rice from Thailand."
+      },
+      "question": {
+        "zh": "會直接進口，定經英國代理？",
+        "en": "Do they import directly or buy through a UK agent?"
+      },
+      "date": "2026-09-18",
+      "url": "https://wholesale.longdan.co.uk/products/green-dragon-thai-fragrant-rice-10kg"
+    },
+    {
+      "id": "B02",
+      "name": "Hoo Hing",
+      "channel": "w",
+      "region": {
+        "zh": "羅姆福德",
+        "en": "Romford"
+      },
+      "signal": {
+        "zh": "有米類及泰國食品，供應餐廳同超市。",
+        "en": "Carries rice and Thai products for restaurants and supermarkets."
+      },
+      "question": {
+        "zh": "自家品牌有冇排他安排？",
+        "en": "Are there restrictions around own-label brands?"
+      },
+      "date": "2026-09-18",
+      "url": "https://www.hoohing.shop/PBCPPlayer.asp?ID=1676824"
+    },
+    {
+      "id": "B10",
+      "name": "Tradewinds Oriental",
+      "channel": "w",
+      "region": {
+        "zh": "英國批發",
+        "en": "UK wholesale"
+      },
+      "signal": {
+        "zh": "10kg 包裝嘅產品頁列明泰國產地。",
+        "en": "The 10 kg listing names Thailand as origin."
+      },
+      "question": {
+        "zh": "要按每款產品核對品牌同來源。",
+        "en": "Verify origin and brand for each individual product."
+      },
+      "date": "2026-09-18",
+      "url": "https://tradewindsorientalwholesale.co.uk/products/green-dragon-thai-rice-10kg"
+    },
+    {
+      "id": "B12",
+      "name": "Vitaplus",
+      "channel": "w",
+      "region": {
+        "zh": "紹索爾",
+        "en": "Southall"
+      },
+      "signal": {
+        "zh": "批發平台列出 5kg 泰國茉莉香米。",
+        "en": "Lists 5 kg Thai jasmine rice on a wholesale portal."
+      },
+      "question": {
+        "zh": "未確認入貨量及採購人。",
+        "en": "Confirm volume and the category buyer."
+      },
+      "date": "2026-09-18",
+      "url": "https://vitaplusuk.com/product/green-dragon-aaa-rice"
+    },
+    {
+      "id": "B03",
+      "name": "Kwan Yick",
+      "channel": "w",
+      "region": {
+        "zh": "南威爾斯",
+        "en": "South Wales"
+      },
+      "signal": {
+        "zh": "供應香米、糯米及長米。",
+        "en": "Assortment includes fragrant, glutinous and long-grain rice."
+      },
+      "question": {
+        "zh": "現有品牌合約幾時檢討？",
+        "en": "When do they review current supplier contracts?"
+      },
+      "date": "2026-09-18",
+      "url": "https://www.kwanyick.com/"
+    },
+    {
+      "id": "B08",
+      "name": "Aytac",
+      "channel": "w",
+      "region": {
+        "zh": "英格蘭多市",
+        "en": "Multiple cities"
+      },
+      "signal": {
+        "zh": "目錄列出 10kg 及 6 × 5kg 米，多個貨倉。",
+        "en": "Lists 10 kg and 6 × 5 kg rice across multiple depots."
+      },
+      "question": {
+        "zh": "現時有冇存貨及採購計劃？",
+        "en": "Are these lines in stock or due for replenishment?"
+      },
+      "date": "2026-09-18",
+      "url": "https://aytacwholesale.co.uk/products/green-dragon-thai-frag-rice-1x10kg"
+    },
+    {
+      "id": "B13",
+      "name": "SOP International",
+      "channel": "w",
+      "region": {
+        "zh": "哈洛",
+        "en": "Harlow"
+      },
+      "signal": {
+        "zh": "亞洲食品進口商，有 20kg 長米。",
+        "en": "Asian food importer listing 20 kg long-grain rice."
+      },
+      "question": {
+        "zh": "有冇空間引入其他米類品牌？",
+        "en": "Is there room for a new brand?"
+      },
+      "date": "2026-09-18",
+      "url": "https://sopinternational.com/"
+    },
+    {
+      "id": "B06",
+      "name": "JK Foods",
+      "channel": "w",
+      "region": {
+        "zh": "諾定咸",
+        "en": "Nottingham"
+      },
+      "signal": {
+        "zh": "亞洲食品批發目錄有米類。",
+        "en": "Rice appears in the Asian wholesale catalogue."
+      },
+      "question": {
+        "zh": "現有品牌同新產品會唔會重疊？",
+        "en": "Would another range overlap with existing brands?"
+      },
+      "date": "2026-09-18",
+      "url": "https://www.jkfoods.co.uk/"
+    },
+    {
+      "id": "B05",
+      "name": "Wing Yip",
+      "channel": "w",
+      "region": {
+        "zh": "英格蘭多市",
+        "en": "Multiple cities"
+      },
+      "signal": {
+        "zh": "設有多個批發及零售據點。",
+        "en": "Operates several wholesale and retail locations."
+      },
+      "question": {
+        "zh": "採購由總部定分店負責？",
+        "en": "Is procurement central or branch-led?"
+      },
+      "date": "2026-09-18",
+      "url": "https://wingyip.com/"
+    },
+    {
+      "id": "B04",
+      "name": "Wanis",
+      "channel": "w",
+      "region": {
+        "zh": "倫敦",
+        "en": "London"
+      },
+      "signal": {
+        "zh": "專營環球食品，客戶包括零售及批發商。",
+        "en": "World-food supplier to retailers and wholesalers."
+      },
+      "question": {
+        "zh": "有冇泰國米採購需求？",
+        "en": "Is there demand for Thai rice?"
+      },
+      "date": "2026-09-18",
+      "url": "https://www.wanis.com/"
+    },
+    {
+      "id": "B22",
+      "name": "Tazaki Foods / Yutaka",
+      "channel": "w",
+      "region": {
+        "zh": "倫敦",
+        "en": "London"
+      },
+      "signal": {
+        "zh": "網店有 5kg 米，另設貿易渠道。",
+        "en": "A 5 kg listing and a distinct trade route."
+      },
+      "question": {
+        "zh": "原資料註明不接受英國網上轉售合作。",
+        "en": "Source excludes UK online resale proposals."
+      },
+      "date": "2026-09-18",
+      "url": "https://shop.yutaka.london/products/green-dragon-fragrant-rice-5kg"
+    },
+    {
+      "id": "B07",
+      "name": "Adams Foodservice",
+      "channel": "f",
+      "region": {
+        "zh": "英國分店網絡",
+        "en": "UK network"
+      },
+      "signal": {
+        "zh": "目錄有 10kg 泰國香米，提供批量選項。",
+        "en": "Lists 10 kg Thai fragrant rice with bulk-buy options."
+      },
+      "question": {
+        "zh": "邊個負責米類採購？",
+        "en": "Who is responsible for rice procurement?"
+      },
+      "date": "2026-09-18",
+      "url": "https://adamsfoodservice.com/products/green-dragon-thai-fragrant-rice-sack-10kg-4089"
+    },
+    {
+      "id": "B17",
+      "name": "Brakes / Sysco GB",
+      "channel": "f",
+      "region": {
+        "zh": "英國餐飲",
+        "en": "UK foodservice"
+      },
+      "signal": {
+        "zh": "有 5kg 茉莉米及供應商登記渠道。",
+        "en": "Lists 5 kg jasmine rice and a supplier registration route."
+      },
+      "question": {
+        "zh": "自家品牌協議會唔會限制新供應商？",
+        "en": "Do own-brand agreements limit new suppliers?"
+      },
+      "date": "2026-09-18",
+      "url": "https://www.brake.co.uk/dry-store/rice-pasta-noodles/rice/speciality-rice/brakes-thai-jasmine-rice/p/122502"
+    },
+    {
+      "id": "B11",
+      "name": "Bibi’s Direct",
+      "channel": "f",
+      "region": {
+        "zh": "格拉斯哥",
+        "en": "Glasgow"
+      },
+      "signal": {
+        "zh": "餐飲批發商，目錄有 10kg 包裝米。",
+        "en": "Foodservice wholesaler with a 10 kg rice listing."
+      },
+      "question": {
+        "zh": "需要核實採購公司全名。",
+        "en": "Confirm the purchasing entity before outreach."
+      },
+      "date": "2026-09-18",
+      "url": "https://www.bibisdirect.com/products/green-dragon-thai-jasmine-rice-10kg"
+    },
+    {
+      "id": "B18",
+      "name": "Bidfood",
+      "channel": "f",
+      "region": {
+        "zh": "英國餐飲",
+        "en": "UK foodservice"
+      },
+      "signal": {
+        "zh": "供應商平台列明商業、技術同物流要求。",
+        "en": "Supplier portal sets commercial, technical and logistics requirements."
+      },
+      "question": {
+        "zh": "未見具體泰國米採購需求。",
+        "en": "Check for current Thai rice needs."
+      },
+      "date": "2026-09-18",
+      "url": "https://www.bidfoodsuppliers.co.uk/"
+    },
+    {
+      "id": "B19",
+      "name": "Bestway Wholesale",
+      "channel": "f",
+      "region": {
+        "zh": "英國多個貨倉",
+        "en": "UK depots"
+      },
+      "signal": {
+        "zh": "具備餐飲及零售批發服務。",
+        "en": "Offers wholesale services for catering and retail."
+      },
+      "question": {
+        "zh": "要核實米類負責人及入貨窗口。",
+        "en": "Identify the category lead and buying window."
+      },
+      "date": "2026-09-18",
+      "url": "https://www.bestwaywholesale.co.uk/contacts"
+    },
+    {
+      "id": "B20",
+      "name": "Iceland Foods",
+      "channel": "r",
+      "region": {
+        "zh": "英國超市",
+        "en": "UK grocery"
+      },
+      "signal": {
+        "zh": "有 5kg 泰國香米及新供應商聯絡渠道。",
+        "en": "Lists Thai Hom Mali rice and a new-supplier route."
+      },
+      "question": {
+        "zh": "何時檢討產品組合？",
+        "en": "When will the range be reviewed?"
+      },
+      "date": "2026-09-18",
+      "url": "https://www.iceland.co.uk/p/green-dragon-thai-hom-mali-fragrant-rice-5kg/104353.html"
+    },
+    {
+      "id": "B16",
+      "name": "Oriental Mart",
+      "channel": "r",
+      "region": {
+        "zh": "諾定咸",
+        "en": "Nottingham"
+      },
+      "signal": {
+        "zh": "網店及門市有 5kg 泰國香米。",
+        "en": "Lists 5 kg Thai jasmine rice through retail and online."
+      },
+      "question": {
+        "zh": "採購工作係咪集中處理？",
+        "en": "Is purchasing centralized?"
+      },
+      "date": "2026-09-18",
+      "url": "https://www.orientalmart.co.uk/royal-umbrella-thai-jasmine-fragrant-rice-5kg"
+    },
+    {
+      "id": "B15",
+      "name": "Thai Food Direct",
+      "channel": "r",
+      "region": {
+        "zh": "希欽",
+        "en": "Hitchin"
+      },
+      "signal": {
+        "zh": "有茉莉香米專區同 10kg 產品。",
+        "en": "Jasmine rice category and a 10 kg listing."
+      },
+      "question": {
+        "zh": "會唔會直接向供應商入貨？",
+        "en": "Do they purchase directly from suppliers?"
+      },
+      "date": "2026-09-18",
+      "url": "https://www.thaifooddirect.co.uk/"
+    },
+    {
+      "id": "B09",
+      "name": "Yau Brothers",
+      "channel": "r",
+      "region": {
+        "zh": "全英配送",
+        "en": "UK delivery"
+      },
+      "signal": {
+        "zh": "網店有 5kg 米，提供全英配送。",
+        "en": "A 5 kg listing advertises UK delivery."
+      },
+      "question": {
+        "zh": "預售產品係咪有現貨？",
+        "en": "Is the pre-order item currently available?"
+      },
+      "date": "2026-09-18",
+      "url": "https://yaubros.co.uk/products/5kg-green-dragon-fragrant-rice"
+    },
+    {
+      "id": "B21",
+      "name": "Ocado Retail",
+      "channel": "r",
+      "region": {
+        "zh": "英國網店",
+        "en": "UK online"
+      },
+      "signal": {
+        "zh": "設有新供應商申請途徑。",
+        "en": "Has a dedicated prospective-supplier route."
+      },
+      "question": {
+        "zh": "未確認會否引入泰國米。",
+        "en": "Is the rice category accepting new suppliers?"
+      },
+      "date": "2026-09-18",
+      "url": "https://ocadoretail.com/about-us/"
+    },
+    {
+      "id": "B24",
+      "name": "Veena’s",
+      "channel": "r",
+      "region": {
+        "zh": "巴金賽德",
+        "en": "Barkingside"
+      },
+      "signal": {
+        "zh": "網店有米類及英國配送服務。",
+        "en": "Rice listed online with UK grocery delivery."
+      },
+      "question": {
+        "zh": "需核實品種、產地及採購公司。",
+        "en": "Confirm variety, origin and commercial entity."
+      },
+      "date": "2026-09-18",
+      "url": "https://veenas.com/products/green-dragon-thai-fragrant-rice"
+    },
+    {
+      "id": "B14",
+      "name": "SeeWoo Chinatown",
+      "channel": "r",
+      "region": {
+        "zh": "倫敦",
+        "en": "London"
+      },
+      "signal": {
+        "zh": "亞洲雜貨零售商，供應進口食品。",
+        "en": "Asian grocer carrying imported foods."
+      },
+      "question": {
+        "zh": "只確認唐人街門市，需核實採購實體。",
+        "en": "Confirm the buying entity for the Chinatown shop."
+      },
+      "date": "2026-09-18",
+      "url": "https://seewoo-chinatown.com/"
+    },
+    {
+      "id": "B23",
+      "name": "Sous Chef",
+      "channel": "r",
+      "region": {
+        "zh": "英國網店",
+        "en": "UK online"
+      },
+      "signal": {
+        "zh": "目錄有 5kg 茉莉米，列明中國產地。",
+        "en": "Lists 5 kg jasmine rice of Chinese origin."
+      },
+      "question": {
+        "zh": "要另外確認泰國米需求。",
+        "en": "Thai rice demand needs separate evidence."
+      },
+      "date": "2026-09-18",
+      "url": "https://www.souschef.co.uk/products/ru-fragrant-jasmine-rice-5kg"
+    }
+  ],
+  "source": {
+    "name": "TC-01-Golden-Resources-QA-Source.md",
+    "excerpt": "Thai rice for a proposed Great Britain wholesale, retail and foodservice pilot; actual brands, SKUs and specifications await Golden Resources approval.\n\nValue proposition: Proposed supply proposition to be tested with UK buyers: consistent cooking performance, viable channel economics and reliable replenishment. No price, certification, lead-time or brand-rights claims are approved.",
+    "date": "2026-12-12"
+  }
+}
