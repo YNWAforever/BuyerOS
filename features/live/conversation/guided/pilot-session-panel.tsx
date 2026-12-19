@@ -790,7 +790,7 @@ export function PilotSessionPanel({ s }: { s: Studio }) {
     persistFindings(updateFinding(findings, id, patch, new Date()))
   }
 
-  function useObservedIssue(issue: ObservedFindingIssue) {
+  function fillObservedIssue(issue: ObservedFindingIssue) {
     const title = SESSION_TASK_DEFINITIONS[issue.taskId].title[s.lang]
     setFindingDraft({
       participantId: issue.participantId,
@@ -1862,7 +1862,7 @@ export function PilotSessionPanel({ s }: { s: Studio }) {
               <small>{formatDate(observed.attemptAt, zh)} · {observed.attemptId.slice(0, 8)}</small>
             </div>
             {observed.note && <p>{observed.note}</p>}
-            <button type="button" className="g-btn" data-use-issue={observed.key} onClick={() => useObservedIssue(observed)}>
+            <button type="button" className="g-btn" data-use-issue={observed.key} onClick={() => fillObservedIssue(observed)}>
               {t('用呢個問題','Use this issue')}
             </button>
           </li>)}

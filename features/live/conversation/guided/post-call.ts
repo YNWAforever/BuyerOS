@@ -60,7 +60,7 @@ function resolveDate(text:string,today:string,lang:Lang):{date:string;explicit:b
   const days=/\bin (\d{1,2}) (?:working )?days?\b|(\d{1,2})日後/i.exec(text)
   if(days){const n=Number(days[1]??days[2]);if(n>0&&n<=90)return {date:addWorkingDays(today,n),explicit:true}}
   const zhDay=/星期([一二三四五六日天])|週([一二三四五六日天])/.exec(text)
-  if(zhDay){const map:Record<string,number>={一:1,二:2,三:3,四:4,五:5,六:6,日:0,天:0};const target=map[zhDay[1]??zhDay[2]]!;const now=new Date(explicit).getUTCDay();let n=(target-now+7)%7||7;return {date:shift(n),explicit:true}}
+  if(zhDay){const map:Record<string,number>={一:1,二:2,三:3,四:4,五:5,六:6,日:0,天:0};const target=map[zhDay[1]??zhDay[2]]!;const now=new Date(explicit).getUTCDay();const n=(target-now+7)%7||7;return {date:shift(n),explicit:true}}
   return {date:addWorkingDays(today,3),explicit:false}
 }
 

@@ -661,7 +661,7 @@ export function PlaybookStudio({ lang, brand, history = [], proposal, library = 
     }
   }
 
-  function useTemplate(template: PlaybookTemplate) {
+  function applyTemplate(template: PlaybookTemplate) {
     setDraft(playbookDraftFromTemplate(template, lang))
     setError('')
     setNotice(zh ? `已載入範本「${template.name}」` : `Loaded template “${template.name}”`)
@@ -1193,7 +1193,7 @@ export function PlaybookStudio({ lang, brand, history = [], proposal, library = 
           <small>{template.createdBy} · {template.createdAt}</small>
         </div>
         <div className="bos-playbook-actions">
-          <button type="button" disabled={!canWrite} onClick={() => useTemplate(template)}>
+          <button type="button" disabled={!canWrite} onClick={() => applyTemplate(template)}>
             {zh ? '套用範本' : 'Use template'}
           </button>
           {onCreateBrandFromTemplate && canWrite && <button type="button" onClick={() => onCreateBrandFromTemplate(template)}>

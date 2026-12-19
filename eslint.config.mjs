@@ -27,6 +27,29 @@ const eslintConfig = defineConfig([
       "react-hooks/set-state-in-effect": "off",
     },
   },
+  {
+    // These Guided Studio views fetch data in effects and deliberately reset
+    // their local form/draft state when the active thread, turn or workspace
+    // changes. Keep the rule on everywhere else while those reset patterns are
+    // migrated incrementally.
+    files: [
+      "features/live/conversation/guided/action-inbox.tsx",
+      "features/live/conversation/guided/buyer-reply-card.tsx",
+      "features/live/conversation/guided/draft-editor.tsx",
+      "features/live/conversation/guided/knowledge-review-inbox.tsx",
+      "features/live/conversation/guided/onboarding.tsx",
+      "features/live/conversation/guided/panel.tsx",
+      "features/live/conversation/guided/pilot-dashboard.tsx",
+      "features/live/conversation/guided/pilot-session-panel.tsx",
+      "features/live/conversation/guided/sales-advice.tsx",
+      "features/live/conversation/guided/use-studio.ts",
+      "features/studio-pilot/admin.tsx",
+      "features/studio-pilot/review-tools.tsx",
+    ],
+    rules: {
+      "react-hooks/set-state-in-effect": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

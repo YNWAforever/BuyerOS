@@ -98,7 +98,7 @@ async function finishSlot(panel) {
 }
 
 async function runSlot(page, code, issue = 'none') {
-  await useAssignedPlaybook(page, code)
+  await openAssignedPlaybook(page, code)
   const panel = await cohortTab(page)
   const row = panel.locator(`[data-cohort-row="${code}"]`)
   assert.equal(await panel.locator(`[data-run-code="${code}"]`).getAttribute('data-run-blocker'), 'attestation')
@@ -116,7 +116,7 @@ async function runSlot(page, code, issue = 'none') {
 
 const ASSIGNED_PLAYBOOK = { P01: 'services', P02: 'services', P03: 'wholesale', P04: 'partnership', P05: 'agency' }
 
-async function useAssignedPlaybook(page, code) {
+async function openAssignedPlaybook(page, code) {
   const playbook = ASSIGNED_PLAYBOOK[code]
   await page.locator('.g-rail').getByRole('button', { name: /^My brand/ }).click()
   const settings = page.locator('.g-inline-work')
