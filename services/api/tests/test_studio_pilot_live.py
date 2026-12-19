@@ -328,12 +328,6 @@ def test_windows_activation_is_private_and_fails_closed_on_damage(tmp_path):
     account = GoAccount("sample", "org", "sa", "BuyerOS-Pilot", "dummy-test-key-for-offline-tests",
                         now, now + timedelta(days=7), "test-zero", True, 0)
     path = tmp_path / "test.dpapi"
-    if os.name != "nt":
-        with pytest.raises(OSError, match="Windows"):
-            seal(account)
-        path.write_bytes(b"not-a-dpapi-envelope")
-        assert read_activation(path) is None
-        return
     path.write_bytes(seal(account))
     assert account.key.encode() not in path.read_bytes()
     assert read_activation(path) == account

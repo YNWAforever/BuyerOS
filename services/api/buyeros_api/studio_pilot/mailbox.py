@@ -81,7 +81,7 @@ class MailboxConfig:
             return None
         client_id = os.environ.get("BUYEROS_GMAIL_CLIENT_ID", "").strip()
         client_secret = os.environ.get("BUYEROS_GMAIL_CLIENT_SECRET", "").strip()
-        if not client_id and not client_secret and os.name == "nt":
+        if not client_id and not client_secret:
             path = cls.protected_file()
             if path.is_file() and not path.is_symlink():
                 if path.stat().st_size > 65_536:
