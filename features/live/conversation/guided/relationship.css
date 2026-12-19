@@ -1,0 +1,44 @@
+.g-studio .gr-card,.g-studio .gr-profile,.g-studio .gr-open,.g-studio .gr-memories {
+  display:grid;min-width:0;gap:14px;max-width:100%;overflow-wrap:anywhere;
+}
+.g-studio .gr-card,.g-studio .gr-profile {
+  border:1px solid var(--line);border-radius:18px;padding:20px;background:var(--paper);
+  box-shadow:0 2px 8px #281d3505;margin:10px 0;
+}
+.gr-card header,.gr-confirm,.gr-open button,.gr-toggle {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.gr-card header>svg,.gr-card .gr-meta,.gr-card header>span {color:var(--wine)}
+.gr-card header>span {margin-left:auto;font-size:12px;background:var(--rose);padding:3px 10px;border-radius:99px;font-weight:600}
+.gr-card label,.gr-profile label:not(.gr-toggle),.gr-preview {display:grid;gap:6px;min-width:0}
+.gr-card label,.gr-card legend,.gr-profile legend,.gr-profile label {font-weight:600;font-size:13px}
+.gr-card fieldset {min-width:0;border:0;margin:0;padding:0}
+.gr-card legend {padding:0;margin:0 0 7px}
+.gr-card :is(input,textarea,select),.gr-profile textarea {
+  width:100%;min-width:0;max-width:100%;padding:9px 11px;background:var(--paper);
+  color:var(--ink);border:1px solid #d9d8df;border-radius:10px;resize:vertical;font-size:15px;line-height:1.55;font-weight:400;
+}
+.gr-card .gr-chip {display:flex;align-items:center;gap:4px;min-height:34px;padding:5px 11px;border:1px solid var(--line);border-radius:20px;font-size:13px}
+.gr-card .gr-chip[aria-pressed=true] {border-color:#edabc9;background:var(--rose);color:var(--wine);font-weight:600}
+.gr-card :is(.gr-chip,.g-btn):hover,.gr-open button:hover {background:var(--soft)}
+.gr-card .gr-meta {font-size:12px;margin-top:-9px}
+.gr-card .gr-action {display:grid;grid-template-columns:minmax(0,2fr) minmax(110px,1fr);gap:10px}
+.gr-card .gr-preview {border-top:1px solid var(--line);padding-top:16px;gap:12px}
+.gr-card .gr-preview select{width:auto;margin-left:auto;font-size:14px}
+.gr-card details,.gr-memories details {padding:10px 12px;background:var(--soft);border-radius:10px}
+.gr-card summary,.gr-memories summary {cursor:pointer;font-weight:600}
+.gr-card details p,.gr-memories p {white-space:pre-wrap;margin-top:6px}
+.gr-card .g-flex,.gr-memories .g-flex{gap:8px;flex-wrap:wrap}
+.gr-card .g-primary {display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:9px 14px;border-radius:12px;background:var(--pink);color:white;font-weight:600}
+.gr-card .g-primary:hover{background:var(--wine)}
+.gr-card button:disabled{opacity:.65;cursor:default}
+.gr-open,.gr-memories {margin:14px 0;text-align:left}
+.gr-open button{padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.gr-open button span{flex:1;min-width:120px}
+.gr-open button svg{color:var(--wine)}
+.gr-profile p {color:var(--muted);font-size:13px}
+.gr-profile input[type=checkbox]{width:16px;height:16px;accent-color:var(--pink)}
+@media(max-width:560px){
+  .g-studio .gr-card,.g-studio .gr-profile{padding:13px;gap:12px}
+  .gr-card .gr-action{grid-template-columns:1fr}
+  .gr-card :is(input,textarea),.gr-profile textarea{font-size:16px}
+  .gr-card .gr-chip{min-height:40px}
+}

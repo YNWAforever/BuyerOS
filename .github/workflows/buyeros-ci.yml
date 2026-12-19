@@ -65,7 +65,7 @@ jobs:
           mkdir -p test-results
           pnpm test:core --test-reporter=junit --test-reporter-destination=test-results/core-client.xml --test-reporter=spec --test-reporter-destination=stdout
           python scripts/check-required-tests.py --junit test-results/core-client.xml
-          python -c "import xml.etree.ElementTree as E; cases=list(E.parse('test-results/core-client.xml').getroot().iter('testcase')); names={c.get('name') for c in cases}; assert len(cases)==len(names)==221, 'missing, duplicate or file-only core client execution'"
+          python -c "import xml.etree.ElementTree as E; cases=list(E.parse('test-results/core-client.xml').getroot().iter('testcase')); names={c.get('name') for c in cases}; assert len(cases)==len(names)==552, 'missing, duplicate or file-only core client execution'"
       - run: node tests/domain-checks.mjs
       - run: node tests/live-adapter-checks.mjs
       - run: node tests/buyer-import-checks.mjs
@@ -277,6 +277,8 @@ jobs:
       BUYEROS_TEST_DATABASE_URL: postgresql://buyeros:buyeros@127.0.0.1:5432/buyeros_test_api
       BUYEROS_STRICT_INTEGRATION: '1'
       SALES_TEST_EVIDENCE_DIR: ${{ github.workspace }}/services/api/artifacts/sales-browser
+      STUDIO_PILOT_LEGACY_SAMPLE: '1'
+      STUDIO_PILOT_TEST_DSN: postgresql://buyeros:buyeros@127.0.0.1:5432/buyeros_test_studio_pilot
     steps:
       - uses: actions/checkout@v4
         with:
@@ -307,6 +309,14 @@ jobs:
       - run: python -m pip install uv==0.11.27
       - run: uv sync --frozen
         working-directory: services/api
+      - name: Create disposable Studio pilot database
+        working-directory: services/api
+        run: |
+          uv run --frozen python - <<'PY'
+          import psycopg
+          with psycopg.connect("postgresql://buyeros:buyeros@127.0.0.1:5432/buyeros_test_api", autocommit=True) as conn:
+              conn.execute("CREATE DATABASE buyeros_test_studio_pilot")
+          PY
       - run: uv run --frozen python ../../scripts/generate-operation-routes.py --check
         working-directory: services/api
       - name: Create verified controlled policy test target
@@ -692,13 +702,13 @@ jobs:
         working-directory: services/api
         run: |
           uv run --frozen pytest tests --collect-only -q > artifacts/c61-full-discovery.txt
-          python ../../scripts/check-required-tests.py --pytest-discovery artifacts/c61-full-discovery.txt --expected-count 4284 --discovery-only
+          python ../../scripts/check-required-tests.py --pytest-discovery artifacts/c61-full-discovery.txt --expected-count 5888 --discovery-only
       - name: Prepare owned marketing intake fixture
         working-directory: services/api
         run: uv run --frozen python tools/run_marketing_intake.py --github-env --receipt artifacts/marketing-api.target.json
       - run: uv run --frozen pytest tests -q --junitxml=artifacts/tests.xml
         working-directory: services/api
-      - run: python scripts/check-required-tests.py --pytest-discovery services/api/artifacts/c61-full-discovery.txt --expected-count 4284 --junit services/api/artifacts/tests.xml
+      - run: python scripts/check-required-tests.py --pytest-discovery services/api/artifacts/c61-full-discovery.txt --expected-count 5888 --junit services/api/artifacts/tests.xml
       - name: Clean owned marketing intake fixture
         if: ${{ always() && hashFiles('services/api/artifacts/marketing-api.target.json') != '' }}
         working-directory: services/api

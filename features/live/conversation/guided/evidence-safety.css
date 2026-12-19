@@ -1,0 +1,8 @@
+.bos-evidence-quote{display:grid;gap:7px}
+.bos-evidence-label{display:flex;align-items:center;gap:6px;margin:0;color:var(--muted,#66736c);font-size:12px;font-weight:600}
+.bos-evidence-answer[data-instruction-like="true"] .bos-evidence-quote h2{color:#783627}
+.bos-evidence-warning{display:grid;gap:3px;border:1px solid #e8cfb0;border-left:4px solid #b87428;border-radius:10px;padding:9px 11px;background:#fff8ec;color:#513b20;font-size:12px;line-height:1.45}
+.bos-evidence-warning strong{color:#783f15}
+.bos-evidence-warning small{color:#6b5841}
+.bos-evidence-provenance{display:flex;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--muted,#66736c)}
+.bos-passage-match[data-instruction-like="true"]{border-left-color:#b87428;background:#fffaf1}

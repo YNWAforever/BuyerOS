@@ -1,0 +1,26 @@
+.g-synced { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#227156; white-space:nowrap; padding:0 8px }
+.g-synced[data-sync=saving] { color:#686777 }
+.g-synced[data-sync=offline],.g-synced[data-sync=conflict],.g-plan-error { color:#93431d }
+.g-signed .g-user b { text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+.g-signed .g-user button { flex:none }
+.g-signed .g-user div { flex:1 }
+.g-signed .g-rail button.g-icon { padding:0 4px }
+.g-signed .g-continuation { text-align:left; color:var(--pink); margin-top:20px; gap:14px }
+.g-signed .g-continuation span { display:grid; gap:4px; flex:1 }
+.g-signed .g-continuation span b { text-overflow:ellipsis; overflow:hidden; font-size:15px }
+.g-signed .g-continuation svg:last-child { color:var(--pink) }
+.g-signed .g-pilot-steps [data-status=done],.g-eligibility[data-state=accepted] { color:#197058 }
+.g-signed .g-pilot-steps [data-status=ready],.g-signed .g-pilot-steps [data-status=choice] { color:var(--wine); font-weight:600 }
+.g-signed .g-pilot-steps [data-status=blocked],.g-eligibility { color:#965019 }
+.g-eligibility { font-size:12px }
+.g-studio .g-file-note { display:flex; gap:10px; align-items:center; border:1px solid #d9ebe1; background:#f6fbf8; color:#203e34; padding:12px 15px; text-align:left; border-radius:13px; width:100% }
+.g-file-note span { flex:1; min-width:0; overflow-wrap:anywhere }
+.g-file-note small { display:block; color:#267359; margin-top:4px; font-size:12px }
+.g-file-note:hover { background:#ebf8f1 }
+.g-plan-error { margin-top:8px; font-size:13px }
+.g-planning { position:fixed; z-index:30; left:50%; top:70px; transform:translateX(-50%); border-radius:11px; font-size:13px; background:#fff4f8; color:var(--wine); padding:7px 13px; box-shadow:0 2px 9px #240b1e12 }
+.g-signed .g-inform { flex-wrap:wrap }
+.g-signed .g-draft-warning { padding:12px; background:#fff8ee; color:#884513; font-size:13px; border-radius:12px }
+@media(max-width:1180px){.g-signed .g-path, .g-signed .g-top .g-project { display:none!important }}
+@media(max-width:690px){.g-synced span { display:none } .g-synced { padding:0 3px }}
+@media(max-width:440px){.g-signed .g-top .g-brand b { font-size:13px } .g-signed .g-tools .g-icon { width:32px }}

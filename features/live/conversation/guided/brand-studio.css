@@ -1,0 +1,53 @@
+.bs-switcher,.bos-brand-studio{display:grid;gap:12px}
+.bs-filter-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.bs-search{flex:1 1 180px;min-width:150px}
+.bs-search input{width:100%}
+.bs-filters{display:flex;gap:6px;flex-wrap:wrap}
+.bs-filters button{border:1px solid var(--line,#dadbd6);background:transparent;color:inherit;border-radius:999px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+.bs-filters button[aria-pressed="true"]{background:var(--ink,#23332c);color:#fff;border-color:transparent}
+.bs-brand-list{display:grid;gap:8px}
+.bs-brand-card{border:1px solid var(--line,#dadbd6);border-radius:14px;padding:11px 12px;display:grid;gap:7px;background:var(--paper,#fbfbf8)}
+.bs-brand-main{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;background:none;padding:0;color:inherit;text-align:left;cursor:pointer;font:inherit}
+.bs-brand-main span:first-child{display:grid;gap:2px}
+.bs-brand-main b{font-size:14px}
+.bs-brand-main small,.bs-brand-meta,.bs-missing{color:var(--muted,#68736d);font-size:12px}
+.bs-score{font-size:12px;font-weight:700;border-radius:999px;padding:3px 8px;background:#eef1ed}
+.bs-brand-card[data-readiness="ready"] .bs-score{background:#dff1e5;color:#1e613d}
+.bs-brand-card[data-readiness="draft"] .bs-score{background:#fff0d6;color:#7a5200}
+.bs-brand-meta{display:flex;gap:10px;flex-wrap:wrap}
+.bs-missing{color:#8b5e00}
+.bs-brand-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bs-current{display:inline-flex;gap:4px;align-items:center;color:#1e613d;font-size:12px;font-weight:600}
+.bs-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.bs-head>div{display:grid;gap:2px}
+.bs-head h3{margin:0}
+.bs-head small{color:var(--muted,#68736d)}
+.bs-current-card{border:1px solid var(--line,#dadbd6);border-radius:14px;padding:12px;display:grid;gap:10px;background:var(--paper,#fbfbf8)}
+.bs-current-card>div:first-child{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.bs-status{font-size:12px;padding:2px 8px;border-radius:999px;background:#eef1ed}
+.bs-checks,.bs-draft-checks{display:flex;flex-wrap:wrap;gap:6px}
+.bs-checks span,.bs-draft-checks span{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:3px 8px;border:1px solid var(--line,#dadbd6);border-radius:999px;color:var(--muted,#68736d)}
+.bs-checks span[data-done="true"],.bs-draft-checks span[data-done="true"]{color:#1e613d;border-color:#b9dac5;background:#f0f8f2}
+.bs-kit-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bs-inline-check{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted,#68736d)}
+.bs-file{position:relative;overflow:hidden}
+.bs-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.bs-success{margin:0;color:#1e613d;font-size:12px}
+.bs-wizard{border:1px solid var(--line,#dadbd6);border-radius:14px;padding:14px;display:grid;gap:10px;background:var(--paper,#fbfbf8)}
+.bs-wizard>header{display:flex;align-items:center;justify-content:space-between}
+.bs-wizard h4{margin:0}
+.bs-wizard-start{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.bs-qa{display:grid;gap:2px;font-size:12px}
+.bs-qa span{display:inline-flex;align-items:center;gap:4px}
+.bs-qa-ok{color:#1e613d}.bs-qa-warn{color:#8b5e00}.bs-qa-bad{color:#a3342a}
+.bs-qa small{color:var(--muted,#68736d)}
+.bs-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.bs-fields .bs-wide{grid-column:1/-1}
+.bs-fields input,.bs-fields textarea,.bs-fields select{width:100%}
+.bs-preview{border-top:1px dashed var(--line,#dadbd6);padding-top:8px}
+.bs-preview summary{display:flex;gap:6px;align-items:center;cursor:pointer;font-weight:600;font-size:13px}
+.bs-preview ol{margin:8px 0;padding-left:20px;display:grid;gap:6px}
+.bs-preview li{display:grid;gap:2px;font-size:12px}
+.bs-preview li small,.bs-preview>small{color:var(--muted,#68736d)}
+.bs-wizard-foot{margin:0;font-size:12px;color:var(--muted,#68736d)}
+@media (max-width:560px){.bs-fields{grid-template-columns:1fr}}

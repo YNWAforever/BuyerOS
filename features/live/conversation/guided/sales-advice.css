@@ -1,0 +1,48 @@
+.sa-card {
+  display:grid; gap:12px; width:100%; min-width:0; padding:18px 20px; overflow-wrap:anywhere;
+  border:1px solid #e2d7e9; border-radius:16px; background:linear-gradient(120deg,#fbf7fd,#fff 66%); color:#302b3c;
+}
+.sa-head { display:grid; gap:5px; min-width:0; }
+.sa-origin { display:inline-flex; align-items:center; gap:6px; color:#6c4878; font-size:12px; font-weight:650; line-height:1.4; }
+.g-answer .sa-head h2 { margin:0; font-size:17px; line-height:1.4; font-weight:680; color:#282333; overflow-wrap:anywhere; }
+.sa-list { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+.sa-list>li { display:grid; gap:5px; min-width:0; padding:11px 12px; border:1px solid #e8e3ed; border-radius:11px; background:#fff; }
+.sa-item-head { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 10px; min-width:0; }
+.sa-item-head h3 { margin:0; min-width:0; font-size:14.5px; line-height:1.4; font-weight:650; color:#2b2636; overflow-wrap:anywhere; }
+.sa-item-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px 10px; min-width:0; }
+.sa-item-foot .sa-hint { flex:1 1 170px; min-width:0; }
+.sa-choose { flex:none; padding:5px 10px !important; font-size:12.5px !important; background:white; }
+.sa-chosen { flex:none; color:#26544e; font-size:12px; font-weight:650; }
+.sa-reason { padding:3px 7px; border-radius:7px; background:#fff1df; color:#82471d; font-size:12px; font-weight:650; line-height:1.4; }
+.sa-list>li[data-advice-reason="reply"] .sa-reason { background:#fdeaf2; color:#8a2352; }
+.sa-list>li[data-advice-reason="future"] .sa-reason { background:#edf4f1; color:#315e50; }
+.sa-detail { margin:0; font-size:13px; line-height:1.5; color:#5a5566; overflow-wrap:anywhere; }
+.sa-hint { display:flex; flex-wrap:wrap; align-items:center; gap:3px 6px; font-size:12.5px; line-height:1.45; color:#6b4478; }
+.sa-hint span { color:#6d6678; }
+.sa-hint b { color:#26544e; font-weight:660; }
+.sa-hint svg { color:#647884; }
+.sa-empty, .sa-more { margin:0; line-height:1.55; }
+.sa-empty { font-size:14px; color:#484154; }
+.sa-more { font-size:12px; color:#6e6779; }
+.sa-clarify { display:grid; gap:6px; min-width:0; }
+.sa-clarify p { margin:0; font-size:14px; line-height:1.55; }
+.sa-clarify ul { display:grid; gap:3px; margin:0; padding-left:20px; font-size:13px; line-height:1.55; }
+.sa-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 10px; padding-top:10px; border-top:1px solid #eee5f2; min-width:0; }
+.sa-foot small { flex:1 1 200px; min-width:0; color:#6d6678; font-size:11.5px; line-height:1.45; }
+.sa-foot .g-btn { display:inline-flex; align-items:center; gap:5px; flex:none; max-width:100%; padding:7px 11px; font-size:13px; white-space:normal; }
+.sa-receipt, .sa-confirm-error { margin:0; padding:9px 11px; border-radius:9px; font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.sa-receipt { background:#edf7f2; color:#285449; border:1px solid #cfe5da; }
+.sa-confirm-error { background:#fff2ea; color:#7c3d1b; border:1px solid #f0d4c2; }
+.sa-confirm { display:grid; gap:8px; min-width:0; padding:12px; border:1px solid #dac9e3; border-radius:11px; background:#fdf9ff; }
+.sa-confirm h3 { margin:0; font-size:14px; line-height:1.4; color:#2b2636; }
+.sa-confirm p { margin:0; font-size:13.5px; line-height:1.5; overflow-wrap:anywhere; }
+.sa-confirm small { color:#5f596d; font-size:12px; line-height:1.45; }
+.sa-confirm-actions { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 10px; min-width:0; }
+.sa-confirm-actions .g-primary, .sa-confirm-actions .g-btn, .sa-confirm-actions .g-link { white-space:normal; max-width:100%; }
+.sa-confirm-actions label { display:grid; gap:4px; flex:1 1 190px; min-width:0; font-size:12px; font-weight:600; color:#544d60; }
+.sa-confirm-actions input[type="date"] { min-height:34px; border:1px solid #d8d1df; border-radius:8px; padding:5px 8px; background:white; max-width:100%; }
+@media (max-width:520px) {
+  .sa-card { padding:14px; }
+  .sa-list>li { padding:10px; }
+  .sa-foot .g-btn { flex:1 1 auto; justify-content:center; }
+}
