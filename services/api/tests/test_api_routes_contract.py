@@ -166,7 +166,9 @@ def test_implemented_response_fields_are_declared_by_the_contract():
         display_name = "C"
         domain = None
 
-    assert set(buyer_data(_Buyer(), _Company())) <= buyer_keys
+    projected_buyer = buyer_data(_Buyer(), _Company(), suppressed=True)
+    assert set(projected_buyer) <= buyer_keys
+    assert projected_buyer["suppressed"] is True
     assert {"id", "name", "roles", "data_mode"} <= workspace_keys
 
     import yaml

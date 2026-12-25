@@ -40,6 +40,25 @@ def test_company_suppression_create_remove_retains_history_and_never_grants_perm
     buyer_id = _seed_buyer(seeded, name="Suppressed company", fit="match", review="accepted")
     with psycopg.connect(seeded) as conn:
         company_id = str(conn.execute("SELECT company_id FROM project_buyers WHERE id=%s", (buyer_id,)).fetchone()[0])
+    buyers = f"/v1/workspaces/{WORKSPACE_A}/projects/{PROJECT_A}/buyers"
+    snapshot = api.post(
+        f"/v1/workspaces/{WORKSPACE_A}/projects/{PROJECT_A}/buyer-snapshots",
+        json={"filters": {}, "sort": "name_asc", "requested_limit": 20},
+        headers=_h(key="suppression-buyer-snapshot"),
+    )
+    assert snapshot.status_code == 201, snapshot.text
+    snapshot_id = snapshot.json()["data"]["id"]
+    detail = f"/v1/workspaces/{WORKSPACE_A}/buyers/{buyer_id}"
+
+    def assert_buyer_suppression(expected):
+        response = api.get(detail, headers=_h(subject=VIEWER))
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["suppressed"] is expected
+        page = api.get(buyers, params={"snapshot_id": snapshot_id}, headers=_h())
+        assert page.status_code == 200, page.text
+        assert next(row for row in page.json()["data"]["items"] if row["id"] == buyer_id)["suppressed"] is expected
+
+    assert_buyer_suppression(False)
     path = f"/v1/workspaces/{WORKSPACE_A}/suppressions"
     body = {"subject_type": "company", "subject_id": company_id, "controller_scope_id": WORKSPACE_A,
             "purposes": ["contact_research", "export_contacts"], "reason": "Fixture data owner requested stop"}
@@ -48,6 +67,7 @@ def test_company_suppression_create_remove_retains_history_and_never_grants_perm
     assert_contract_response("SuppressionResponse", created.json())
     item = created.json()["data"]
     assert item["active"] is True and item["version"] == 1
+    assert_buyer_suppression(True)
     listed = api.get(path, headers=_h(subject=REVIEWER))
     assert listed.status_code == 200, listed.text
     assert_contract_response("SuppressionPageResponse", listed.json())
@@ -57,10 +77,25 @@ def test_company_suppression_create_remove_retains_history_and_never_grants_perm
     assert removed.status_code == 200, removed.text
     assert_contract_response("SuppressionResponse", removed.json())
     assert removed.json()["data"]["active"] is False and removed.json()["data"]["version"] == 2
+    assert_buyer_suppression(False)
     assert api.post(f"{path}/{item['id']}/remove", json={"reason": "Again"},
                     headers=_h(subject=ADMIN, key="t10-stale-remove", **{"If-Match": '"1"'})).status_code == 412
     with psycopg.connect(seeded) as conn:
         assert conn.execute("SELECT count(*) FROM suppressions WHERE id=%s", (item["id"],)).fetchone()[0] == 1
+        contact_id = uuid.uuid4()
+        conn.execute(
+            "INSERT INTO contact_points(id,workspace_id,company_id,normalized_value) VALUES (%s,%s,%s,%s)",
+            (contact_id, WORKSPACE_A, company_id, "person@scope.example"),
+        )
+    specific = api.post(
+        path,
+        json={**body, "subject_type": "contact_point", "subject_id": str(contact_id)},
+        headers=_h(subject=ADMIN, key="suppression-only-one-contact"),
+    )
+    assert specific.status_code == 201, specific.text
+    assert_buyer_suppression(False)
+    with psycopg.connect(seeded) as conn:
+        assert conn.execute("SELECT quarantined FROM contact_points WHERE id=%s", (contact_id,)).fetchone() == (True,)
 
 
 def _gate(subject, purpose):
@@ -137,6 +172,9 @@ def test_active_domain_suppression_overrides_fixture_policy_and_remove_keeps_app
         "controller_scope_id": WORKSPACE_A, "purposes": ["contact_research"], "reason": "Fixture controller stop"},
         headers=_h(subject=ADMIN, key="t10-domain-stop"))
     assert created.status_code == 201, created.text
+    detail = api.get(f"/v1/workspaces/{WORKSPACE_A}/buyers/{buyer_id}", headers=_h(subject=VIEWER))
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["data"]["suppressed"] is True
     assert _gate(subject, "contact_research")["status"] == "suppressed"
     without_caller_domain = {key: value for key, value in subject.items() if key != "normalized_domain"}
     assert _gate(without_caller_domain, "contact_research")["status"] == "suppressed"

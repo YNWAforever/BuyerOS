@@ -135,7 +135,8 @@ def snapshot_data(snapshot, *, sort: str, total: int, result_limit_reached: bool
     }
 
 
-def buyer_data(buyer, company, *, fit=None, fit_freshness="current", review=None, review_fit=None, owner_membership_id=None, evidence_count=0) -> dict:
+def buyer_data(buyer, company, *, fit=None, fit_freshness="current", review=None, review_fit=None, owner_membership_id=None,
+               evidence_count=0, suppressed: bool) -> dict:
     data = {
         "id": str(buyer.id),
         "workspace_id": str(buyer.workspace_id),
@@ -147,7 +148,7 @@ def buyer_data(buyer, company, *, fit=None, fit_freshness="current", review=None
         "company_id": str(buyer.company_id),
         "name": company.display_name,
         "contact_research_status": "not_researched",
-        "suppressed": False,
+        "suppressed": suppressed,
         "owner_membership_id": str(owner_membership_id) if owner_membership_id else None,
         "note": buyer.note or "",
         "contacts": [],

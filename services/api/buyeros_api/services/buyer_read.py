@@ -1,13 +1,17 @@
 """Load the contract Buyer view for a project buyer (BO-008)."""
 
 import uuid
+from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 
-from ..db.buyers import Evidence, FitAssessment, HumanReview, SourceDocument
+from ..api.errors import ApiError
+from ..db.buyers import Company, Evidence, FitAssessment, HumanReview, SourceDocument
 from ..db.models import Membership
+from ..db.policy import Suppression
 from ..db.runs import RawCandidate
 from .buyer_view import buyer_data, evidence_data
+from .policy_service import normalize_domain
 
 
 async def _latest(session, model, workspace_id, buyer_id):
@@ -22,7 +26,6 @@ async def _latest(session, model, workspace_id, buyer_id):
 
 async def contact_detail(session, *, workspace_id, buyer) -> list[dict]:
     """Purpose-gated retained values for authorized detail readers, never list fixtures."""
-    from datetime import datetime, timezone
     from ..db.runs import ContactPoint
     from .policy_service import evaluate_contact_policies
     from .provider_policy_context import company_context
@@ -55,6 +58,40 @@ async def contact_detail(session, *, workspace_id, buyer) -> list[dict]:
             item["checked_at"] = contact.checked_at.isoformat()
         result.append(item)
     return result
+
+
+async def _suppressed_company_ids(session, workspace_id: uuid.UUID, companies: list[Company]) -> set[uuid.UUID]:
+    company_ids = {company.id for company in companies}
+    domains: dict[str, set[uuid.UUID]] = {}
+    for company in companies:
+        if not company.domain:
+            continue
+        try:
+            domain = normalize_domain(company.domain)
+        except ApiError:
+            continue
+        domains.setdefault(domain, set()).add(company.id)
+    matches = [and_(Suppression.subject_type == "company", Suppression.subject_id.in_(company_ids))]
+    if domains:
+        matches.append(and_(Suppression.subject_type == "domain", Suppression.normalized_domain.in_(list(domains))))
+    rows = (await session.execute(
+        select(Suppression.subject_type, Suppression.subject_id, Suppression.normalized_domain)
+        .where(
+            Suppression.workspace_id == workspace_id,
+            Suppression.controller_scope_id == workspace_id,
+            Suppression.active.is_(True),
+            or_(Suppression.expires_at.is_(None), Suppression.expires_at > datetime.now(timezone.utc)),
+            or_(*matches),
+        )
+        .distinct()
+    )).all()
+    suppressed: set[uuid.UUID] = set()
+    for subject_type, subject_id, domain in rows:
+        if subject_type == "company" and subject_id is not None:
+            suppressed.add(subject_id)
+        elif domain is not None:
+            suppressed.update(domains[domain])
+    return suppressed
 
 
 async def _fit_freshness(session, *, workspace_id, fits, buyers_by_id) -> dict:
@@ -139,10 +176,11 @@ async def view(session, *, workspace_id, buyer, company) -> dict:
     freshness = await _fit_freshness(
         session, workspace_id=workspace_id, fits=[fit] if fit else [], buyers_by_id={buyer.id: buyer},
     )
+    suppressed = await _suppressed_company_ids(session, workspace_id, [company])
     return buyer_data(
         buyer, company, fit=fit, fit_freshness=freshness.get(fit.id, "current") if fit else "current",
         review=review, review_fit=review_fit,
-        owner_membership_id=owner_membership_id, evidence_count=evidence_count,
+        owner_membership_id=owner_membership_id, evidence_count=evidence_count, suppressed=company.id in suppressed,
     )
 
 
@@ -211,6 +249,7 @@ async def view_many(session, *, workspace_id, rows) -> list[dict]:
         session, workspace_id=workspace_id, fits=fits,
         buyers_by_id={buyer.id: buyer for buyer, _ in rows},
     )
+    suppressed = await _suppressed_company_ids(session, workspace_id, [company for _, company in rows])
     return [
         buyer_data(
             buyer, company, fit=fit_by_buyer.get(buyer.id),
@@ -220,6 +259,7 @@ async def view_many(session, *, workspace_id, rows) -> list[dict]:
             if buyer.id in review_by_buyer else None,
             owner_membership_id=owners.get(buyer.owner_user_id),
             evidence_count=evidence_counts.get((buyer.project_id, buyer.company_id), 0),
+            suppressed=company.id in suppressed,
         )
         for buyer, company in rows
     ]
