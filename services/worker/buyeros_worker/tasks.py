@@ -253,8 +253,12 @@ def record_worker_heartbeat_sync() -> None:
 
 @celery_app.task(name="buyeros.execute_intent", acks_late=True, bind=True)
 def execute_intent(self, intent_key: str, workspace_id: str, generation: int) -> str:
+    from .config import get_settings
     try:
-        return execute_intent_sync(intent_key, workspace_id, generation)
+        return execute_intent_sync(
+            intent_key, workspace_id, generation,
+            checkpoint_dsn=get_settings().checkpoint_database_url,
+        )
     except RetryRequested:
         raise self.retry(countdown=30, max_retries=3)
 
