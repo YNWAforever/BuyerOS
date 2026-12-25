@@ -64,19 +64,24 @@ def test_execute_intent_task_passes_configured_checkpoint_connection(monkeypatch
 
     calls = []
 
-    def fake_execute_intent_sync(intent_key, workspace_id, generation, **kwargs):
-        calls.append((intent_key, workspace_id, generation, kwargs))
+    def fake_without_checkpoint(intent_key, workspace_id, generation):
+        calls.append((intent_key, workspace_id, generation, {}))
         return "done"
 
-    monkeypatch.setattr(tasks, "execute_intent_sync", fake_execute_intent_sync)
+    def fake_with_checkpoint(intent_key, workspace_id, generation, *, checkpoint_dsn):
+        calls.append((intent_key, workspace_id, generation, {"checkpoint_dsn": checkpoint_dsn}))
+        return "done"
+
+    monkeypatch.setattr(tasks, "execute_intent_sync", fake_without_checkpoint)
     monkeypatch.delenv("BUYEROS_CHECKPOINT_DATABASE_URL", raising=False)
     worker_settings.cache_clear()
     try:
         assert tasks.execute_intent.run("job:fit-unconfigured", "ws", 1) == "done"
-        assert calls[-1] == ("job:fit-unconfigured", "ws", 1, {"checkpoint_dsn": None})
+        assert calls[-1] == ("job:fit-unconfigured", "ws", 1, {})
         checkpoint_dsn = "postgresql://worker:credential@127.0.0.1:5432/buyeros_test_worker"
         monkeypatch.setenv("BUYEROS_CHECKPOINT_DATABASE_URL", checkpoint_dsn)
         worker_settings.cache_clear()
+        monkeypatch.setattr(tasks, "execute_intent_sync", fake_with_checkpoint)
         assert tasks.execute_intent.run("job:fit-configured", "ws", 1) == "done"
         assert calls[-1] == ("job:fit-configured", "ws", 1, {"checkpoint_dsn": checkpoint_dsn})
     finally:

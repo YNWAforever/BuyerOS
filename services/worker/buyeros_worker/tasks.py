@@ -255,10 +255,12 @@ def record_worker_heartbeat_sync() -> None:
 def execute_intent(self, intent_key: str, workspace_id: str, generation: int) -> str:
     from .config import get_settings
     try:
-        return execute_intent_sync(
-            intent_key, workspace_id, generation,
-            checkpoint_dsn=get_settings().checkpoint_database_url,
-        )
+        checkpoint_dsn = get_settings().checkpoint_database_url
+        if checkpoint_dsn:
+            return execute_intent_sync(
+                intent_key, workspace_id, generation, checkpoint_dsn=checkpoint_dsn,
+            )
+        return execute_intent_sync(intent_key, workspace_id, generation)
     except RetryRequested:
         raise self.retry(countdown=30, max_retries=3)
 

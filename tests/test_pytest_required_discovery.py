@@ -51,7 +51,7 @@ class PytestRequiredDiscoveryTests(unittest.TestCase):
   self.assertLess(body.index(install),body.index('uv run --frozen pytest tests -q'))
   self.assertIn('SALES_TEST_EVIDENCE_DIR: ${{ github.workspace }}/services/api/artifacts/sales-browser',body)
   self.assertIn('            services/api/artifacts/sales-browser/',body)
- def test_original_worker_requires_full_native_collection_and_exact_execution(self):self.assert_original_job('worker',469,'owned-worker-capacity')
+ def test_original_worker_requires_full_native_collection_and_exact_execution(self):self.assert_original_job('worker',471,'owned-worker-capacity')
  def test_original_CI_discovers_and_executes_all_gate_controls(self):
   workflow=(ROOT/'.github/workflows/buyeros-ci.yml').read_text(encoding='utf-8');body=workflow.split('      - name: Verify required full pytest discovery guards\n',1)[1].split('      - name: Discover C61 evidence checker assertions before running',1)[0]
   self.assertIn("pattern='test_pytest_required_discovery.py'",body);self.assertIn('assert len(names)==len(set(names))==21,',body);self.assertIn('assert result.testsRun==21 and result.wasSuccessful() and not result.skipped,',body)
