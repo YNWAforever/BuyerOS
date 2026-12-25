@@ -68,7 +68,8 @@ test('SSE fallback drains paginated events using the committed cursor and bearer
   t.mock.method(globalThis,'fetch',async(url,init)=>{
     if(phase==='terminal'){
       terminalFetches+=1;
-      return response([bytes(frame({...event(1),type:'run.completed'}))]);
+      return response([bytes(frame({...event(1),type:'run.partial'})+
+        frame({...event(2),type:'run.resumed'})+frame({...event(3),type:'run.completed'}))]);
     }
     if(phase==='reconnect'){
       reconnectFetches+=1;
@@ -93,7 +94,7 @@ test('SSE fallback drains paginated events using the committed cursor and bearer
   subscribe(t,terminalCtx,update=>terminalSeen.push(update),0,10);
   await new Promise(resolve=>setTimeout(resolve,35));
   assert.equal(terminalFetches,1);
-  assert.deepEqual(terminalSeen.filter(update=>update.kind==='event').map(update=>update.event.sequence),[1]);
+  assert.deepEqual(terminalSeen.filter(update=>update.kind==='event').map(update=>update.event.sequence),[1,2,3]);
   phase='reconnect';
   const originalAdd=AbortSignal.prototype.addEventListener,originalRemove=AbortSignal.prototype.removeEventListener;
   t.mock.method(AbortSignal.prototype,'addEventListener',function(type,listener,options){
@@ -116,16 +117,23 @@ test('SSE fallback drains paginated events using the committed cursor and bearer
   assert.equal(abortRemoves,abortAdds);
 });
 
-for(const transport of ['sse','poll'])test(`${transport} 401 clears identity and stops progress`,async t=>{
+for(const transport of ['sse','poll'])test(`${transport} 401 reconnects with the renewed token or clears a rejected current session`,async t=>{
   let current,rotate=false;
-  const make=()=>context(async()=>{
+  const presented=[],recoveredEvent=event(8);
+  const make=()=>context(async request=>{
+    presented.push([request.token,new URL(request.path,'https://api.example.test').searchParams.get('after_sequence')]);
+    if(request.token==='renewed-token')return {items:[recoveredEvent],has_more:false};
     if(rotate)current.session.setToken('renewed-token');
     throw new LiveError('expired','UNAUTHORIZED',401,'fixture',false);
   });
   current=make();
-  t.mock.method(globalThis,'fetch',async()=>{
-    if(rotate&&transport==='sse')current.session.setToken('renewed-token');
-    return new Response('',{status:transport==='sse'?401:503});
+  t.mock.method(globalThis,'fetch',async(_url,init)=>{
+    if(transport==='poll')return new Response('',{status:503});
+    const token=init.headers.Authorization.split(' ')[1];
+    presented.push([token,init.headers['Last-Event-ID']]);
+    if(token==='renewed-token')return response([bytes(frame(recoveredEvent))]);
+    if(rotate)current.session.setToken('renewed-token');
+    return new Response('',{status:401});
   });
   const seen=[];
   subscribe(t,current,update=>seen.push(update));
@@ -134,25 +142,35 @@ for(const transport of ['sse','poll'])test(`${transport} 401 clears identity and
   assert.equal(current.session.current().actor,'');
   assert.equal(seen.some(update=>update.kind==='event'),false);
   current=make();rotate=true;
-  subscribe(t,current,()=>{});
+  presented.length=0;
+  const recovered=[];
+  const stop=subscribe(t,current,update=>recovered.push(update),7);
   await settle();await settle();
+  stop();
+  assert.deepEqual(presented,[['memory-token','7'],['renewed-token','7']]);
+  assert.deepEqual(recovered.filter(update=>update.kind==='event').map(update=>update.event),[recoveredEvent]);
   assert.equal(current.session.token(),'renewed-token');
   assert.equal(current.session.current().actor,'actor');
 });
 
-test('A-B-A scope changes discard a delayed stream and abort its request',async t=>{
+test('A-B-A scope changes discard delayed stream data and 401s',async t=>{
   let release,signal;
-  const held=new Promise(resolve=>{release=resolve;});
-  t.mock.method(globalThis,'fetch',async(_url,init)=>{signal=init.signal;return held;});
-  const seen=[],ctx=context(async()=>assert.fail('stale stream must not poll'));
-  subscribe(t,ctx,update=>seen.push(update));
-  await settle();
-  ctx.session.next({workspace:'other'});
-  ctx.session.next({workspace:'ws'});
-  assert.equal(signal.aborted,true);
-  release(response([bytes(frame(event(1)))]));
-  await settle();
-  assert.equal(seen.some(update=>update.kind==='event'),false);
+  t.mock.method(globalThis,'fetch',async(_url,init)=>{
+    signal=init.signal;
+    return new Promise(resolve=>{release=resolve;});
+  });
+  for(const staleResponse of [response([bytes(frame(event(1)))]),new Response('',{status:401})]){
+    const seen=[],ctx=context(async()=>assert.fail('stale stream must not poll'));
+    subscribe(t,ctx,update=>seen.push(update));
+    await settle();
+    ctx.session.next({workspace:'other'});
+    ctx.session.next({workspace:'ws'});
+    assert.equal(signal.aborted,true);
+    release(staleResponse);
+    await settle();
+    assert.equal(seen.some(update=>update.kind==='event'),false);
+    assert.equal(ctx.session.token(),'memory-token');
+  }
 });
 
 test('unsubscribing discards an already requested polling response',async t=>{

@@ -101,6 +101,12 @@ export interface RunSubscription {
   retryMs?:number;
 }
 
+const haltedEvents=new Set(['run.completed','run.cancelled','capability_blocked']);
+const haltedStatuses=new Set(['completed','cancelled','blocked']);
+export function isRunHalted(status:string):boolean {
+  return haltedStatuses.has(status);
+}
+
 /** Bearer fetch stream with cursor replay; JSON polling is the same authorized endpoint. */
 export function subscribeRun({runId,afterSequence,ctx,onEvent,retryMs=3000}:RunSubscription):()=>void {
   const own=new AbortController();
@@ -112,9 +118,12 @@ export function subscribeRun({runId,afterSequence,ctx,onEvent,retryMs=3000}:RunS
   const active=()=>!basis.signal.aborted&&basis.isCurrent();
   const path=`/v1/workspaces/${encodeURIComponent(ctx.workspaceId)}/runs/${encodeURIComponent(runId)}/events`;
   const emit=(update:RunUpdate)=>{if(active())onEvent(update);};
-  const settledEvents=new Set(['run.completed','run.cancelled','run.failed','run.partial','budget.paused','capability_blocked']);
-  const settledStatuses=new Set(['completed','cancelled','blocked','failed','partial','paused_budget']);
   const settle=()=>{finished=true;own.abort();};
+  const retryUnauthorized=(token:string|undefined)=>{
+    if(!token||!active())return false;
+    if(ctx.session.clearTokenIfCurrent(token))return false;
+    return Boolean(ctx.session.token());
+  };
   const pause=(ms:number)=>new Promise<void>(resolve=>{
     if(basis.signal.aborted)return resolve();
     let settled=false;
@@ -128,11 +137,11 @@ export function subscribeRun({runId,afterSequence,ctx,onEvent,retryMs=3000}:RunS
       const latest=await getRun(ctx,runId);
       if(!active())return;
       cursor=latest.last_event_sequence;emit({kind:'snapshot',run:latest});
-      if(settledStatuses.has(latest.status))settle();
+      if(isRunHalted(latest.status))settle();
       return;
     }
     cursor=item.sequence;emit({kind:'event',event:item});
-    if(settledEvents.has(item.type))settle();
+    if(haltedEvents.has(item.type))settle();
   };
   const poll=async()=>{
     emit({kind:'connection',transport:'poll'});
@@ -140,6 +149,7 @@ export function subscribeRun({runId,afterSequence,ctx,onEvent,retryMs=3000}:RunS
       let presented:string|undefined;
       try{
         const token=await basis.getToken();
+        if(!active())return;
         presented=token;
         const page=await ctx.client.request<RunEventPage>({path:`${path}?after_sequence=${cursor}&limit=200`,
           token,scope:basis.identity,signal:basis.signal});
@@ -148,7 +158,7 @@ export function subscribeRun({runId,afterSequence,ctx,onEvent,retryMs=3000}:RunS
       }catch(error){
         if(error instanceof LiveCancelled||!active())return;
         if(error instanceof LiveError&&error.status===401){
-          if(presented)ctx.session.clearTokenIfCurrent(presented);
+          if(retryUnauthorized(presented))continue;
           return;
         }
         emit({kind:'error',error});
@@ -162,11 +172,16 @@ export function subscribeRun({runId,afterSequence,ctx,onEvent,retryMs=3000}:RunS
       let presented:string|undefined;
       try{
         const token=await basis.getToken();
+        if(!active())return;
         presented=token;
         const response=await fetch(`${ctx.apiBaseUrl.replace(/\/$/,'')}${path}?after_sequence=${cursor}&limit=200`,{
           headers:{Authorization:`Bearer ${token}`,Accept:'text/event-stream','Last-Event-ID':String(cursor)},
           signal:basis.signal,cache:'no-store'});
-        if(response.status===401){ctx.session.clearTokenIfCurrent(token);return;}
+        if(!active()||response.status===401){
+          void response.body?.cancel().catch(()=>{});
+          if(response.status===401&&retryUnauthorized(token))continue;
+          return;
+        }
         if(!response.ok||!response.body||!response.headers.get('content-type')?.includes('text/event-stream')){
           await poll();return;
         }
@@ -186,7 +201,7 @@ export function subscribeRun({runId,afterSequence,ctx,onEvent,retryMs=3000}:RunS
       }catch(error){
         if(!active()||error instanceof LiveCancelled)return;
         if(error instanceof LiveError&&error.status===401){
-          if(presented)ctx.session.clearTokenIfCurrent(presented);
+          if(retryUnauthorized(presented))continue;
           return;
         }
         await poll();return;

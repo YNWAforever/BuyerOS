@@ -11,7 +11,7 @@ import {createOperationClient} from '@/services/live/operations';
 import {validCapabilities,type CapabilityPage} from '@/services/live/capabilities';
 import {LiveCancelled,describeLiveError} from '@/services/live/client';
 import {readLatestProfile} from '@/services/live/profile-read';
-import {cancelRun,getRun,listRuns,retryRun,startResearch,hasUncertainResearch,resetResearchIntent,uncertainResearchBody,subscribeRun,type Run,type RunContext,type RunPage} from '@/services/live/runs';
+import {cancelRun,getRun,listRuns,retryRun,startResearch,hasUncertainResearch,resetResearchIntent,uncertainResearchBody,subscribeRun,isRunHalted,type Run,type RunContext,type RunPage} from '@/services/live/runs';
 
 type Project=components['schemas']['Project'];
 type Load={kind:'loading'}|{kind:'ready';page:RunPage}|{kind:'error';message:string};
@@ -126,7 +126,7 @@ export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',on
       if(!active||!session.isCurrent(identity))return;
       if(value.project_id!==ctx.projectId){setDetailError('Run not found (404)');return;}
       setRun(value);
-      if(['completed','cancelled','blocked','failed','partial','paused_budget'].includes(value.status))return;
+      if(isRunHalted(value.status))return;
       unsubscribe=subscribeRun({runId,afterSequence:value.last_event_sequence,ctx,onEvent:update=>{
         if(!active||!session.isCurrent(identity))return;
         if(update.kind==='connection')setTransport(update.transport);
