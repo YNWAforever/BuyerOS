@@ -129,6 +129,127 @@ async def evaluate_current_policy_readonly(session, subject: dict, purpose: str,
         raise ValueError('read-only current policy transaction required')
     return await _evaluate_current_policy(session,subject,purpose,now,lock_workspace=False,use_context=use_context)
 
+_CONTROLLED_PURPOSES = {"account_research", "contact_research", "draft_preparation", "outreach"}
+_SUPPRESSION_PURPOSES = {"contact_research", "draft_preparation", "outreach", "export_contacts"}
+
+
+async def _row_set_decision(session, rows, *, purpose: str, now: datetime,
+                            use_context: PolicyUseContext | None,
+                            terms_cache: dict[uuid.UUID, object | None]) -> dict:
+    active, unproven = [], False
+    for row in rows:
+        if row.expires_at <= now:
+            continue
+        if row.status == "permitted" and purpose in _CONTROLLED_PURPOSES:
+            # Controlled use needs its exact canonical context; a manual
+            # permit cannot stand in for verified provider terms.
+            if use_context is None:
+                unproven = True
+                continue
+            if row.id not in terms_cache:
+                terms_cache[row.id] = await resolve_approved_policy_terms(session, row, now)
+            terms = terms_cache[row.id]
+            if terms is None or not match_policy_use(terms, use_context, now):
+                unproven = True
+                continue
+        active.append(row.status)
+    expired = any(row.expires_at <= now for row in rows)
+    status = effective_decision([{"purpose": purpose, "status": value} for value in active], purpose)
+    if (expired or unproven) and status == "permitted":
+        status = "unknown"
+    reasons = {"permitted": [], "blocked": ["policy_blocked"], "requires_review": ["policy_review_required"], "unknown": ["policy_unknown"]}
+    return {"status": status, "allowed": status == "permitted", "reason_codes": reasons[status]}
+
+
+async def evaluate_contact_policies(session, *, workspace_id: uuid.UUID, project_id: uuid.UUID,
+                                    company_id: uuid.UUID, contact_ids: list[uuid.UUID],
+                                    purpose: str, now: datetime,
+                                    use_contexts: dict[uuid.UUID, PolicyUseContext]) -> dict[uuid.UUID, dict]:
+    """Evaluate retained contacts from one locked policy snapshot.
+
+    Project/company decisions and proof are shared. Contact-specific decisions,
+    use contexts and suppressions remain independently checked per contact.
+    """
+    if purpose not in PURPOSES or now.tzinfo is None:
+        raise ValueError("purpose and timezone-aware now are required")
+    contact_ids = list(dict.fromkeys(contact_ids))
+    if not contact_ids:
+        return {}
+    await policy_workspace_lock(session, workspace_id)
+    now = max(now, datetime.now(timezone.utc))
+    company = (await session.execute(select(Company).where(
+        Company.workspace_id == workspace_id, Company.id == company_id,
+    ))).scalar_one_or_none()
+    if company is None:
+        unknown = {"status": "unknown", "allowed": False, "reason_codes": ["subject_unresolved"]}
+        return {contact_id: dict(unknown) for contact_id in contact_ids}
+    domain = None
+    if company.domain:
+        try:
+            domain = normalize_domain(company.domain)
+        except ApiError:
+            unknown = {"status": "unknown", "allowed": False, "reason_codes": ["domain_unverified"]}
+            return {contact_id: dict(unknown) for contact_id in contact_ids}
+    shared = or_(
+        and_(PolicyDecision.subject_type == "project", PolicyDecision.subject_id == project_id),
+        and_(PolicyDecision.subject_type == "company", PolicyDecision.subject_id == company_id),
+    )
+    conditions = [shared]
+    if contact_ids:
+        conditions.append(and_(PolicyDecision.subject_type == "contact_point",
+                               PolicyDecision.subject_id.in_(contact_ids)))
+    rows = (await session.execute(
+        select(PolicyDecision).where(
+            PolicyDecision.workspace_id == workspace_id,
+            PolicyDecision.controller_scope_id == workspace_id,
+            PolicyDecision.purpose == purpose, or_(*conditions),
+        )
+        .distinct(PolicyDecision.subject_type, PolicyDecision.subject_id)
+        .order_by(PolicyDecision.subject_type, PolicyDecision.subject_id, PolicyDecision.version.desc(),
+                  PolicyDecision.created_at.desc(), PolicyDecision.id.desc())
+    )).scalars().all()
+    shared_rows = [row for row in rows if row.subject_type in {"project", "company"}]
+    by_contact = {contact_id: [] for contact_id in contact_ids}
+    for row in rows:
+        if row.subject_type == "contact_point" and row.subject_id in by_contact:
+            by_contact[row.subject_id].append(row)
+
+    shared_suppression, suppressed_contacts = False, set()
+    if purpose in _SUPPRESSION_PURPOSES:
+        suppress_conditions = [
+            and_(Suppression.subject_type == "company", Suppression.subject_id == company_id),
+            and_(Suppression.subject_type == "contact_point", Suppression.subject_id.in_(contact_ids)),
+        ]
+        if domain:
+            suppress_conditions.append(and_(Suppression.subject_type == "domain",
+                                            Suppression.normalized_domain == domain))
+        suppressions = (await session.execute(
+            select(Suppression.subject_type, Suppression.subject_id).where(
+                Suppression.workspace_id == workspace_id,
+                Suppression.controller_scope_id == workspace_id, Suppression.active.is_(True),
+                or_(Suppression.expires_at.is_(None), Suppression.expires_at > now),
+                Suppression.purposes.any(purpose), or_(*suppress_conditions),
+            )
+        )).all()
+        for subject_type, subject_id in suppressions:
+            if subject_type in {"company", "domain"}:
+                shared_suppression = True
+            elif subject_type == "contact_point" and subject_id in by_contact:
+                suppressed_contacts.add(subject_id)
+
+    terms_cache = {}
+    results = {}
+    suppressed = {"status": "suppressed", "allowed": False, "reason_codes": ["suppression_active"]}
+    for contact_id in contact_ids:
+        if shared_suppression or contact_id in suppressed_contacts:
+            results[contact_id] = dict(suppressed)
+            continue
+        results[contact_id] = await _row_set_decision(
+            session, [*shared_rows, *by_contact[contact_id]], purpose=purpose, now=now,
+            use_context=use_contexts.get(contact_id), terms_cache=terms_cache,
+        )
+    return results
+
 
 async def _evaluate_current_policy(session, subject: dict, purpose: str, now: datetime, *,
                                    lock_workspace: bool, use_context: PolicyUseContext | None = None) -> dict:
@@ -172,27 +293,10 @@ async def _evaluate_current_policy(session, subject: dict, purpose: str, now: da
         .order_by(PolicyDecision.subject_type, PolicyDecision.subject_id, PolicyDecision.version.desc(),
                   PolicyDecision.created_at.desc(), PolicyDecision.id.desc())
     )).scalars().all()
-    active, unproven = [], False
-    for row in rows:
-        if row.expires_at <= now:
-            continue
-        if row.status == "permitted" and purpose in {"account_research", "contact_research", "draft_preparation", "outreach"}:
-            # Every controlled operation needs a canonical use context. A
-            # provider grant cannot be inferred from a manual permit or flag.
-            # Deny absent context before touching the proof projection.
-            if use_context is None:
-                unproven = True
-                continue
-            terms = await resolve_approved_policy_terms(session, row, now)
-            if terms is None or not match_policy_use(terms, use_context, now):
-                unproven = True
-                continue
-        active.append(row.status)
-    expired = any(row.expires_at <= now for row in rows)
-    status = effective_decision([{"purpose": purpose, "status": value} for value in active], purpose)
-    if (expired or unproven) and status == "permitted":status = "unknown"
+    decision = await _row_set_decision(session, rows, purpose=purpose, now=now,
+                                       use_context=use_context, terms_cache={})
     suppressions = []
-    if purpose in {"contact_research", "draft_preparation", "outreach", "export_contacts"}:
+    if purpose in _SUPPRESSION_PURPOSES:
         suppress_conditions = []
         if subject.get("company_id"):
             suppress_conditions.append(and_(Suppression.subject_type == "company", Suppression.subject_id == uuid.UUID(str(subject["company_id"]))))
@@ -208,8 +312,7 @@ async def _evaluate_current_policy(session, subject: dict, purpose: str, now: da
             )).scalars().all()
     if suppressions:
         return {"status": "suppressed", "allowed": False, "reason_codes": ["suppression_active"]}
-    reasons = {"permitted": [], "blocked": ["policy_blocked"], "requires_review": ["policy_review_required"], "unknown": ["policy_unknown"]}
-    return {"status": status, "allowed": status == "permitted", "reason_codes": reasons[status]}
+    return decision
 
 
-__all__ = ["PURPOSES", "effective_decision", "evaluate_current_policy", "normalize_domain", "policy_workspace_lock", "quarantine_contacts_for_suppression", "policy_data", "suppression_data", "validate_subject"]
+__all__ = ["PURPOSES", "effective_decision", "evaluate_contact_policies", "evaluate_current_policy", "normalize_domain", "policy_workspace_lock", "quarantine_contacts_for_suppression", "policy_data", "suppression_data", "validate_subject"]

@@ -1,6 +1,7 @@
 """T19 fit consumes T18 persisted evidence and commits one immutable assessment."""
 
 import asyncio
+import json
 import uuid
 
 import psycopg
@@ -97,3 +98,56 @@ def test_discovery_hands_off_to_checkpointed_fit_worker(discovery_case):
     finally:
         with psycopg.connect(owner_dsn, autocommit=True) as db:
             db.execute("ALTER ROLE buyeros_worker NOLOGIN")
+
+
+def test_standard_celery_task_runs_queued_fit_retry_with_configured_checkpoint(
+    discovery_case, monkeypatch,
+):
+    from buyeros_api.execution.config import get_settings as worker_settings
+    from buyeros_api.services.outbox_service import build_intent
+    from buyeros_worker.tasks import execute_intent
+
+    owner_dsn, runtime_dsn = discovery_case
+    assert _execute(runtime_dsn, SearchFixture(owner_dsn)) == "done"
+    payload = {"run_id": RUN_ID}
+    retry_intent = build_intent("run.fit", payload, 2)
+    with psycopg.connect(owner_dsn, autocommit=True) as db:
+        first_fit = db.execute(
+            "DELETE FROM outbox_events WHERE workspace_id=%s AND event_type='run.fit' AND state='ready' "
+            "RETURNING intent_key", (WS_A,),
+        ).fetchone()
+        assert first_fit == (build_intent("run.fit", payload, 1),)
+        updated = db.execute(
+            "UPDATE search_runs SET status='queued',stage='fit',attempt=2,version=version+1 "
+            "WHERE workspace_id=%s AND id=%s RETURNING version", (WS_A, RUN_ID),
+        ).fetchone()
+        assert updated is not None
+        backend, epoch = db.execute(
+            "SELECT backend,epoch FROM worker_runtime_control WHERE singleton=1"
+        ).fetchone()
+        db.execute(
+            "INSERT INTO outbox_events(id,workspace_id,intent_key,event_type,payload,state,"
+            "fencing_generation,runtime_backend,runtime_epoch) "
+            "VALUES (%s,%s,%s,'run.fit',%s::jsonb,'dispatched',1,%s,%s)",
+            (uuid.uuid4(), WS_A, retry_intent, json.dumps(payload), backend, epoch),
+        )
+    monkeypatch.setenv("BUYEROS_CHECKPOINT_DATABASE_URL", runtime_dsn)
+    worker_settings.cache_clear()
+    try:
+        assert execute_intent.run(retry_intent, WS_A, 1) == "done"
+        with psycopg.connect(owner_dsn) as db:
+            assert db.execute(
+                "SELECT status,stage,attempt,version FROM search_runs WHERE id=%s", (RUN_ID,)
+            ).fetchone() == ("completed", "review", 2, updated[0] + 2)
+            assert db.execute(
+                "SELECT count(*) FROM fit_assessments WHERE run_id=%s", (RUN_ID,)
+            ).fetchone() == (1,)
+            assert db.execute(
+                "SELECT count(*) FROM buyeros_graph.checkpoints WHERE thread_id LIKE %s",
+                (f"{WS_A}:{RUN_ID}:fit-v1:2:%",),
+            ).fetchone()[0] > 0
+            assert db.execute(
+                "SELECT state FROM outbox_events WHERE intent_key=%s", (retry_intent,)
+            ).fetchone() == ("done",)
+    finally:
+        worker_settings.cache_clear()

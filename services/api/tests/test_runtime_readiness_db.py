@@ -22,11 +22,25 @@ def test_readiness_uses_observed_worker_heartbeat_not_environment_flag(api, seed
             assert none.json()['data']['worker']=='unavailable'
             assert none.json()['data']['ready'] is False
             owner.execute("INSERT INTO worker_heartbeats(worker_id,observed_at,broker_state) VALUES (%s,%s,'ready')",
-                          ('test-sweeper',datetime.now(timezone.utc)-timedelta(minutes=5)))
+                          ('dispatcher:fixture',datetime.now(timezone.utc)))
+            dispatcher_only=api.get(path,headers=_h(subject=ADMIN))
+            assert dispatcher_only.json()['data']['worker']=='unavailable'
+            assert dispatcher_only.json()['data']['queue']=='unavailable'
+            assert dispatcher_only.json()['data']['ready'] is False
+            owner.execute("DELETE FROM worker_heartbeats WHERE worker_id='dispatcher:fixture'")
+            owner.execute("INSERT INTO worker_heartbeats(worker_id,observed_at,broker_state) VALUES ('celery-sweeper',%s,'ready')",
+                          (datetime.now(timezone.utc),))
+            legacy=api.get(path,headers=_h(subject=ADMIN))
+            assert legacy.json()['data']['worker']=='unavailable'
+            assert legacy.json()['data']['queue']=='unavailable'
+            assert legacy.json()['data']['ready'] is False
+            owner.execute("DELETE FROM worker_heartbeats WHERE worker_id='celery-sweeper'")
+            owner.execute("INSERT INTO worker_heartbeats(worker_id,observed_at,broker_state) VALUES (%s,%s,'ready')",
+                          ('celery-consumer',datetime.now(timezone.utc)-timedelta(minutes=5)))
             stale=api.get(path,headers=_h(subject=ADMIN))
             assert stale.json()['data']['worker']=='stale'
             assert stale.json()['data']['queue']=='unavailable'
-            owner.execute("UPDATE worker_heartbeats SET observed_at=%s WHERE worker_id='test-sweeper'",
+            owner.execute("UPDATE worker_heartbeats SET observed_at=%s WHERE worker_id='celery-consumer'",
                           (datetime.now(timezone.utc),))
             fresh=api.get(path,headers=_h(subject=ADMIN))
             assert fresh.json()['data']['worker']=='ready'

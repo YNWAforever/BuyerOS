@@ -17,7 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from buyeros_api.db.outbox import DISPATCHED_STATE, TERMINAL_STATES, OutboxEvent
-from buyeros_api.db.worker import WorkerHeartbeat
+from buyeros_api.db.worker import CELERY_CONSUMER_HEARTBEAT, WorkerHeartbeat
 from buyeros_api.db.session import tenant_session
 from buyeros_api.providers.base import ProviderAdapter, ProviderIntent
 from buyeros_api.services.worker_execution import legacy_runtime_control
@@ -242,7 +242,7 @@ def record_worker_heartbeat_sync() -> None:
         async with engine.begin() as connection:
             at = datetime.now(timezone.utc)
             statement = insert(WorkerHeartbeat).values(
-                worker_id="celery-sweeper", observed_at=at, broker_state="ready"
+                worker_id=CELERY_CONSUMER_HEARTBEAT, observed_at=at, broker_state="ready"
             ).on_conflict_do_update(
                 index_elements=[WorkerHeartbeat.worker_id],
                 set_={"observed_at": at, "broker_state": "ready"},
@@ -253,7 +253,13 @@ def record_worker_heartbeat_sync() -> None:
 
 @celery_app.task(name="buyeros.execute_intent", acks_late=True, bind=True)
 def execute_intent(self, intent_key: str, workspace_id: str, generation: int) -> str:
+    from .config import get_settings
     try:
+        checkpoint_dsn = get_settings().checkpoint_database_url
+        if checkpoint_dsn:
+            return execute_intent_sync(
+                intent_key, workspace_id, generation, checkpoint_dsn=checkpoint_dsn,
+            )
         return execute_intent_sync(intent_key, workspace_id, generation)
     except RetryRequested:
         raise self.retry(countdown=30, max_retries=3)

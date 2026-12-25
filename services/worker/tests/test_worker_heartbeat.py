@@ -14,7 +14,7 @@ def test_worker_role_can_record_heartbeat_without_schema_ownership(migrated, mon
     try:
         record_worker_heartbeat_sync()
         with psycopg.connect(migrated) as owner:
-            row = owner.execute("SELECT broker_state, observed_at IS NOT NULL FROM worker_heartbeats WHERE worker_id='celery-sweeper'").fetchone()
+            row = owner.execute("SELECT broker_state, observed_at IS NOT NULL FROM worker_heartbeats WHERE worker_id='celery-consumer'").fetchone()
             assert row == ('ready', True)
             role = owner.execute("SELECT rolbypassrls FROM pg_roles WHERE rolname='buyeros_worker'").fetchone()
             assert role == (False,)

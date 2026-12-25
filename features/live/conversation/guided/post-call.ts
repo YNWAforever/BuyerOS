@@ -4,7 +4,7 @@ import { message } from './route'
 import type { PilotPlan } from '../../../studio-pilot/contracts'
 import { cleanInput, mentionBuyers } from './sales-recommendation'
 import { commitDeal, currentUpdate, resolvePlaybook, scopedDeals, stagesFor, stageLabelFor, type Opportunity, type Stage } from './opportunities'
-import { addWorkingDays, latestFollowup, scheduleFollowup, singaporeDate } from './followup'
+import { addDays, addWorkingDays, latestFollowup, scheduleFollowup, singaporeDate } from './followup'
 import { findNote, topics as noteTopics, type Topic } from './relationship'
 
 export const LOCAL_POST_CALL_PLAN_ID='local-post-call-v1'
@@ -53,14 +53,20 @@ function resolveDate(text:string,today:string,lang:Lang):{date:string;explicit:b
   const en=/\b(?:next )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)\b/i.exec(text)
   const day=weekdays[(en?.[1]??'').toLowerCase()]
   const explicit=today+'T00:00:00Z'
-  const shift=(days:number)=>new Date(Date.parse(explicit)+days*86400000).toISOString().slice(0,10)
-  if(/\bnext week\b|下星期|下週/i.test(text))return {date:addWorkingDays(today,5),explicit:true}
-  if(/\btomorrow\b|聽日|明日/i.test(text))return {date:addWorkingDays(today,1),explicit:true}
-  if(day!==undefined){const now=new Date(explicit).getUTCDay();let days=(day-now+7)%7||7;if(/\bnext\b/i.test(en![0]))days+=days<=7?7:0;return {date:shift(days),explicit:true}}
-  const days=/\bin (\d{1,2}) (?:working )?days?\b|(\d{1,2})日後/i.exec(text)
-  if(days){const n=Number(days[1]??days[2]);if(n>0&&n<=90)return {date:addWorkingDays(today,n),explicit:true}}
+  const iso=/\b(\d{4})-(\d{2})-(\d{2})\b/.exec(text)
+  if(iso){
+    const value=iso.slice(1).join('-'),parsed=new Date(value+'T00:00:00Z')
+    if(Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value)return {date:value,explicit:true}
+  }
+  if(/\bnext week\b|下(?:星期|週)(?![一二三四五六日天])/i.test(text))return {date:addWorkingDays(today,5),explicit:true}
+  if(/\btomorrow\b|聽日|明日/i.test(text))return {date:addDays(today,1),explicit:true}
+  if(day!==undefined){const now=new Date(explicit).getUTCDay(),days=(day-now+7)%7||7;return {date:addDays(today,days),explicit:true}}
+  const working=/\bin (\d{1,2}) working days?\b|\b(\d{1,2}) working days? (?:from now|from today)\b/i.exec(text)
+  if(working){const n=Number(working[1]??working[2]);if(n>0&&n<=90)return {date:addWorkingDays(today,n),explicit:true}}
+  const days=/\bin (\d{1,2}) days?\b|(\d{1,2})日後/i.exec(text)
+  if(days){const n=Number(days[1]??days[2]);if(n>0&&n<=90)return {date:addDays(today,n),explicit:true}}
   const zhDay=/星期([一二三四五六日天])|週([一二三四五六日天])/.exec(text)
-  if(zhDay){const map:Record<string,number>={一:1,二:2,三:3,四:4,五:5,六:6,日:0,天:0};const target=map[zhDay[1]??zhDay[2]]!;const now=new Date(explicit).getUTCDay();const n=(target-now+7)%7||7;return {date:shift(n),explicit:true}}
+  if(zhDay){const map:Record<string,number>={一:1,二:2,三:3,四:4,五:5,六:6,日:0,天:0};const target=map[zhDay[1]??zhDay[2]]!;const now=new Date(explicit).getUTCDay();const n=(target-now+7)%7||7;return {date:addDays(today,n),explicit:true}}
   return {date:addWorkingDays(today,3),explicit:false}
 }
 

@@ -70,10 +70,11 @@ export function startResearch(ctx:RunContext,body:RunCreate):Promise<Run>{
   let record=map.get(scope);if(!record){record={intent:new ActionIntent<Run>(),uncertain:false,pending:false,body:normalized,fingerprint};map.set(scope,record);}
   const own=record;
   if(own.uncertain&&own.fingerprint!==fingerprint)throw new Error('Check existing runs and explicitly start a new intent before changing this request.');
+  if(own.pending&&own.fingerprint!==fingerprint)throw new Error('Another research request is pending; wait for it before changing this request.');
   own.body=normalized;own.fingerprint=fingerprint;
+  own.pending=true;
   return own.intent.run(fingerprint,async key=>{
-    own.pending=true;
-    try{const value=await startRun(ctx,normalized,key);if(map.get(scope)===own)map.delete(scope);return value;}
+    try{const value=await startRun(ctx,normalized,key);own.uncertain=false;if(map.get(scope)===own)map.delete(scope);return value;}
     catch(error){own.uncertain=true;throw error;}
     finally{own.pending=false;}
   });
@@ -97,59 +98,96 @@ export interface RunSubscription {
   afterSequence:number;
   ctx:RunContext;
   onEvent:(update:RunUpdate)=>void;
+  retryMs?:number;
+}
+
+const haltedEvents=new Set(['run.completed','run.cancelled','capability_blocked']);
+const haltedStatuses=new Set(['completed','cancelled','blocked']);
+export function isRunHalted(status:string):boolean {
+  return haltedStatuses.has(status);
 }
 
 /** Bearer fetch stream with cursor replay; JSON polling is the same authorized endpoint. */
-export function subscribeRun({runId,afterSequence,ctx,onEvent}:RunSubscription):()=>void {
+export function subscribeRun({runId,afterSequence,ctx,onEvent,retryMs=3000}:RunSubscription):()=>void {
   const own=new AbortController();
   let basis:WriteContext;
   try {basis=captured(ctx,own.signal);} catch(error){onEvent({kind:'error',error});return()=>own.abort();}
   let cursor=afterSequence;
+  let finished=false;
+  const delayMs=Math.max(1,retryMs);
   const active=()=>!basis.signal.aborted&&basis.isCurrent();
   const path=`/v1/workspaces/${encodeURIComponent(ctx.workspaceId)}/runs/${encodeURIComponent(runId)}/events`;
   const emit=(update:RunUpdate)=>{if(active())onEvent(update);};
-  const pause=(ms:number)=>new Promise<void>(resolve=>{const timer=setTimeout(resolve,ms);basis.signal.addEventListener('abort',()=>{clearTimeout(timer);resolve();},{once:true});});
+  const settle=()=>{finished=true;own.abort();};
+  const retryUnauthorized=(token:string|undefined)=>{
+    if(!token||!active())return false;
+    if(ctx.session.clearTokenIfCurrent(token))return false;
+    return Boolean(ctx.session.token());
+  };
+  const pause=(ms:number)=>new Promise<void>(resolve=>{
+    if(basis.signal.aborted)return resolve();
+    let settled=false;
+    const done=()=>{if(settled)return;settled=true;clearTimeout(timer);basis.signal.removeEventListener('abort',done);resolve();};
+    const timer=setTimeout(done,ms);
+    basis.signal.addEventListener('abort',done,{once:true});
+  });
   const accept=async(item:RunEvent)=>{
     if(!active()||item.run_id!==runId||item.workspace_id!==ctx.workspaceId||item.sequence<=cursor)return;
     if(item.sequence!==cursor+1){
       const latest=await getRun(ctx,runId);
       if(!active())return;
-      cursor=latest.last_event_sequence;emit({kind:'snapshot',run:latest});return;
+      cursor=latest.last_event_sequence;emit({kind:'snapshot',run:latest});
+      if(isRunHalted(latest.status))settle();
+      return;
     }
     cursor=item.sequence;emit({kind:'event',event:item});
+    if(haltedEvents.has(item.type))settle();
   };
   const poll=async()=>{
     emit({kind:'connection',transport:'poll'});
-    while(active()){
+    while(active()&&!finished){
+      let presented:string|undefined;
       try{
         const token=await basis.getToken();
+        if(!active())return;
+        presented=token;
         const page=await ctx.client.request<RunEventPage>({path:`${path}?after_sequence=${cursor}&limit=200`,
           token,scope:basis.identity,signal:basis.signal});
-        for(const item of page.items)await accept(item);
-        if(page.has_more)continue;
+        for(const item of page.items){await accept(item);if(finished)return;}
+        if(page.has_more&&active()&&!finished)continue;
       }catch(error){
         if(error instanceof LiveCancelled||!active())return;
-        if(error instanceof LiveError&&error.status===401){ctx.session.setToken(undefined);return;}
+        if(error instanceof LiveError&&error.status===401){
+          if(retryUnauthorized(presented))continue;
+          return;
+        }
         emit({kind:'error',error});
       }
-      await pause(3000);
+      if(active()&&!finished)await pause(delayMs);
     }
   };
   const stream=async()=>{
     emit({kind:'connection',transport:'sse'});
-    while(active()){
+    while(active()&&!finished){
+      let presented:string|undefined;
       try{
         const token=await basis.getToken();
+        if(!active())return;
+        presented=token;
         const response=await fetch(`${ctx.apiBaseUrl.replace(/\/$/,'')}${path}?after_sequence=${cursor}&limit=200`,{
           headers:{Authorization:`Bearer ${token}`,Accept:'text/event-stream','Last-Event-ID':String(cursor)},
           signal:basis.signal,cache:'no-store'});
-        if(response.status===401){ctx.session.setToken(undefined);return;}
+        if(!active()||response.status===401){
+          void response.body?.cancel().catch(()=>{});
+          if(response.status===401&&retryUnauthorized(token))continue;
+          return;
+        }
         if(!response.ok||!response.body||!response.headers.get('content-type')?.includes('text/event-stream')){
           await poll();return;
         }
         const reader=response.body.getReader(),decoder=new TextDecoder();let pending='';
         try{
-          while(active()){
+          while(active()&&!finished){
             const {value,done}=await reader.read();if(done)break;
             // A network chunk can end between CR and LF; normalize after joining.
             pending=(pending+decoder.decode(value,{stream:true})).replaceAll('\r\n','\n');
@@ -162,10 +200,13 @@ export function subscribeRun({runId,afterSequence,ctx,onEvent}:RunSubscription):
         }finally{reader.releaseLock();}
       }catch(error){
         if(!active()||error instanceof LiveCancelled)return;
-        if(error instanceof LiveError&&error.status===401){ctx.session.setToken(undefined);return;}
+        if(error instanceof LiveError&&error.status===401){
+          if(retryUnauthorized(presented))continue;
+          return;
+        }
         await poll();return;
       }
-      await pause(3000);
+      if(active()&&!finished)await pause(delayMs);
     }
   };
   void stream();

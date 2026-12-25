@@ -12,6 +12,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, TenantMixin
 
+CELERY_CONSUMER_HEARTBEAT = "celery-consumer"
+
 
 class WorkerLease(Base, TenantMixin):
     __tablename__ = "worker_leases"

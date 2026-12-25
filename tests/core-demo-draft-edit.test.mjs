@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {loadModule} from './ts-loader.mjs';
 
 const {applyDemoDraftEdit}=await loadModule('features/workspace/apply-demo-draft-edit.ts');
+const {parseDemoStore,parseDemoDrafts,demoSaveSnapshot}=await loadModule('services/live/storage.ts');
+const {seed}=await loadModule('data/demo/fixtures.ts');
 
 function draft(changes={}){
   return {
@@ -16,17 +18,18 @@ function draft(changes={}){
   };
 }
 
-test('policyReviewed-only patch keeps status, revision, and approval',()=>{
+test('policyReviewed-only patch keeps unapproved work and revokes approval when unchecked',()=>{
   for(const status of ['Draft','In review','Approved']){
     for(const value of [true,false]){
       const before=draft({status,policyReviewed:!value});
       const after=applyDemoDraftEdit(before,{policyReviewed:value});
       assert.equal(after.policyReviewed,value);
-      assert.equal(after.status,status);
-      assert.equal(after.revision,3);
-      assert.equal(after.approvedRevision,2);
-      assert.equal(after.approvedAt,'2026-11-29T12:00:00.000Z');
-      assert.equal(after.approver,'approver');
+      const revoked=status==='Approved'&&!value;
+      assert.equal(after.status,revoked?'Draft':status);
+      assert.equal(after.revision,revoked?4:3);
+      assert.equal(after.approvedRevision,revoked?undefined:2);
+      assert.equal(after.approvedAt,revoked?undefined:'2026-11-29T12:00:00.000Z');
+      assert.equal(after.approver,revoked?undefined:'approver');
       assert.equal(before.policyReviewed,!value);
     }
   }
@@ -53,7 +56,7 @@ test('any other patch returns Draft, bumps revision, and clears approval',()=>{
   }
 });
 
-test('DemoWorkspace editDraft uses applyDemoDraftEdit and does not inline the old always-Draft write',()=>{
+test('DemoWorkspace edits invalidate approval and local restore rejects malformed free-text state',()=>{
   const source=readFileSync(new URL('../features/workspace.tsx',import.meta.url),'utf8');
   const start=source.indexOf('function editDraft');
   const end=source.indexOf('function requestDemoReview');
@@ -62,4 +65,21 @@ test('DemoWorkspace editDraft uses applyDemoDraftEdit and does not inline the ol
   assert.match(editDraft,/applyDemoDraftEdit\(d,patch\)/);
   assert.doesNotMatch(editDraft,/status:'Draft'/);
   assert.match(source,/from '\.\/workspace\/apply-demo-draft-edit'/);
+  const valid=seed();
+  assert.deepEqual(parseDemoStore(JSON.stringify(valid),seed()),valid);
+  const missingCosts={...valid};delete missingCosts.costs;
+  assert.equal(parseDemoStore(JSON.stringify(missingCosts),valid),null);
+  assert.equal(parseDemoStore(JSON.stringify({...valid,costs:{length:0}}),valid),null);
+  assert.equal(parseDemoStore(JSON.stringify({...valid,companies:valid.companies.map((c,i)=>i?c:{...c,evidence:null})}),valid),null);
+  const localDraft=draft({recipient:'purchasing@acme.example'});
+  assert.deepEqual(parseDemoDrafts(JSON.stringify([localDraft])),[localDraft]);
+  assert.equal(parseDemoDrafts(JSON.stringify([{...draft(),recipient:null}])),null);
+  const privateReason='private suppression reason';
+  const original={...valid,companies:valid.companies.map((c,i)=>i?c:{...c,note:'private note',activity:[...c.activity,'2026-12-24 · Suppression changed. '+privateReason]}),drafts:[draft()]};
+  const saved=demoSaveSnapshot(original,{defaultMarkets:'Germany, Netherlands, Belgium'});
+  assert.equal(JSON.stringify(saved).includes(privateReason),false);
+  assert.equal(JSON.stringify(saved).includes('private note'),false);
+  assert.deepEqual(saved.drafts,[]);
+  assert.equal(saved.companies.every(c=>c.activity.length===0),true);
+  assert.equal(saved.companies[0].suppressed,original.companies[0].suppressed);
 });

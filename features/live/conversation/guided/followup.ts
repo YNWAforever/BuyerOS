@@ -345,7 +345,7 @@ function checkedDate(value:string){
   return value
 }
 
-function addDays(value:string,days:number){
+export function addDays(value:string,days:number){
   const parsed=new Date(checkedDate(value)+'T00:00:00Z')
   parsed.setUTCDate(parsed.getUTCDate()+days)
   return parsed.toISOString().slice(0,10)
@@ -403,7 +403,9 @@ export function completeFollowup(room:Room,deal:Opportunity,now=new Date()){
 export function snoozeFollowup(room:Room,deal:Opportunity,days=1,now=new Date()){
   const current=currentEvent(deal)
   if(!current||!Number.isInteger(days)||days<1||days>30)throw Error('Invalid snooze')
-  const base=latestFollowup(room,deal.id,current.id)?.dueDate??singaporeDate(now)
+  const today=singaporeDate(now)
+  const due=latestFollowup(room,deal.id,current.id)?.dueDate??today
+  const base=due>today?due:today
   return append(room,deal,current.id,addDays(base,days),'open',now)
 }
 
@@ -539,8 +541,13 @@ export function buildCockpit(room:Room,buyers:Buyer[],threads:Thread[],today:str
     .sort((a,b)=>(b.priority?.score??0)-(a.priority?.score??0)||byBuyer(a,b)).slice(0,8)
 
   const earliest=addDays(today,-6)
-  const completedWeek=new Set((room.followups??[]).filter(record=>activeDealIds.has(record.dealId)&&record.status==='done'&&
-    record.date.slice(0,10)>=earliest&&record.date.slice(0,10)<=today).map(record=>record.dealId)).size
+  const completedWeek=new Set((room.followups??[]).flatMap(record=>{
+    if(!activeDealIds.has(record.dealId)||record.status!=='done')return []
+    const instant=new Date(record.date)
+    if(!Number.isFinite(instant.getTime()))return []
+    const day=singaporeDate(instant)
+    return day>=earliest&&day<=today?[record.dealId]:[]
+  })).size
 
   const outcomes=new Map<string,FollowupOutcome>()
   for(const buyer of buyers){

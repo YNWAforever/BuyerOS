@@ -59,6 +59,35 @@ def test_each_invocation_creates_and_disposes_its_own_engine(monkeypatch):
     assert all(engine.disposed for engine in created)
 
 
+def test_execute_intent_task_passes_configured_checkpoint_connection(monkeypatch):
+    from buyeros_api.execution.config import get_settings as worker_settings
+
+    calls = []
+
+    def fake_without_checkpoint(intent_key, workspace_id, generation):
+        calls.append((intent_key, workspace_id, generation, {}))
+        return "done"
+
+    def fake_with_checkpoint(intent_key, workspace_id, generation, *, checkpoint_dsn):
+        calls.append((intent_key, workspace_id, generation, {"checkpoint_dsn": checkpoint_dsn}))
+        return "done"
+
+    monkeypatch.setattr(tasks, "execute_intent_sync", fake_without_checkpoint)
+    monkeypatch.delenv("BUYEROS_CHECKPOINT_DATABASE_URL", raising=False)
+    worker_settings.cache_clear()
+    try:
+        assert tasks.execute_intent.run("job:fit-unconfigured", "ws", 1) == "done"
+        assert calls[-1] == ("job:fit-unconfigured", "ws", 1, {})
+        checkpoint_dsn = "postgresql://worker:credential@127.0.0.1:5432/buyeros_test_worker"
+        monkeypatch.setenv("BUYEROS_CHECKPOINT_DATABASE_URL", checkpoint_dsn)
+        worker_settings.cache_clear()
+        monkeypatch.setattr(tasks, "execute_intent_sync", fake_with_checkpoint)
+        assert tasks.execute_intent.run("job:fit-configured", "ws", 1) == "done"
+        assert calls[-1] == ("job:fit-configured", "ws", 1, {"checkpoint_dsn": checkpoint_dsn})
+    finally:
+        worker_settings.cache_clear()
+
+
 def test_stale_fencing_returns_stale_and_disposes(monkeypatch):
     created = _patch_engine(monkeypatch)
 
