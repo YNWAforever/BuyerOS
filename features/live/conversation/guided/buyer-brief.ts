@@ -182,7 +182,7 @@ function gapQuestions(room:Room,deal:Opportunity,lang:Lang){
   return (update?.gaps??[]).map(gap=>questionFor(playbook,gap as Gap)[lang])
 }
 
-function planFor(room:Room,buyer:Buyer,lang:Lang,deals:BriefDeal[],momentum:Momentum,memory:ReturnType<typeof findNote>){
+function planFor(room:Room,buyer:Buyer,lang:Lang,deals:BriefDeal[],momentum:Momentum,memory:ReturnType<typeof findNote>,today:string){
   const zh=lang==='zh'
   const focus=deals.find(deal=>deal.id===momentum.dealId)??deals[0]
   const record=(room.opportunities??[]).find(deal=>deal.id===focus?.id)
@@ -229,7 +229,7 @@ function planFor(room:Room,buyer:Buyer,lang:Lang,deals:BriefDeal[],momentum:Mome
   const waitOn=deals.find(deal=>deal.due)?.due
   let nudge:BuyerNudge
   if(momentum.code==='opted_out')nudge={kind:'stop',reason:zh?'買家要求停止聯絡，唔好再追。':'The buyer asked to stop contact. Do not chase.'}
-  else if(momentum.code==='waiting_on_buyer'&&waitOn&&waitOn>singaporeDate())nudge={kind:'wait',sendOn:waitOn,
+  else if(momentum.code==='waiting_on_buyer'&&waitOn&&waitOn>today)nudge={kind:'wait',sendOn:waitOn,
     reason:zh?`下次已排跟進係 ${waitOn}，未到日期唔好催。`:`The next follow-up is scheduled for ${waitOn}. Do not chase before then.`}
   else if(['waiting_on_us'].includes(momentum.code)||momentum.code==='draft')nudge={kind:'review',reason:momentum.action}
   else if(['due','overdue','stalled','waiting_on_buyer'].includes(momentum.code))nudge={kind:'now',reason:momentum.reason,
@@ -287,7 +287,7 @@ function assembleBuyerBrief(input:Scope,buyer:Buyer,mode:BuyerBriefMode):BuyerBr
   if(!deals.length&&!memory)missing.push(zh?'未有已確認嘅買家需要或活躍商機。':'No confirmed buyer needs or active opportunity on record.')
   if(!deals.length&&memory)missing.push(zh?'未有活躍商機。':'No active opportunity on record.')
   const momentum=buyerMomentum({room,buyer,lang,deals,visible,restricted:visible.length<all.length})
-  const plan=planFor(room,buyer,lang,deals,momentum,memory)
+  const plan=planFor(room,buyer,lang,deals,momentum,memory,today)
   return {
     kind:'brief',mode,buyer:{id:buyer.id,name:buyer.name,version:buyer.version!},momentum,deals,missing,
     history:history.sort((left,right)=>right.at.localeCompare(left.at)).slice(0,6),

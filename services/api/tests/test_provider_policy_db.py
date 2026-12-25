@@ -13,10 +13,13 @@ from tests.test_provider_policy_contract import provider_context
 from tests.policy_activation_target import assert_owned_test_dsn
 
 
-def approve(case):
+def approve(case, *, contacts=()):
+    scope = {"provider_name": "synthetic", "account_reference": "owned-test-account", "contract_sha256": "b" * 64}
+    if contacts:
+        scope["recipient_refs"] = [str(contact) for contact in contacts]
     approve_provider_fixture(case["dsn"], case["workspace"], case["project"], case["actors"]["owner"],
-        purpose="contact_research", domains=("rice.example.test",),
-        scope={"provider_name": "synthetic", "account_reference": "owned-test-account", "contract_sha256": "b" * 64})
+        purpose="contact_research", domains=("rice.example.test",), scope=scope,
+        actions=["contact.enrich", "contact.read"] if contacts else None)
 
 
 def worker_gate(case, context):
@@ -41,7 +44,19 @@ def worker_gate(case, context):
 
 def test_provider_approval_is_current_in_api_and_worker_with_exact_column_privileges(policy_case):
     case = policy_case
-    approve(case)
+    company_id, contacts = uuid4(), [uuid4(), uuid4()]
+    with psycopg.connect(case["dsn"]) as db:
+        db.execute("INSERT INTO companies(id,workspace_id,legal_name,display_name,domain) VALUES(%s,%s,'Fixture','Fixture','rice.example.test')",
+                   (company_id, case["workspace"]))
+        db.execute("INSERT INTO project_buyers(id,workspace_id,project_id,company_id) VALUES(%s,%s,%s,%s)",
+                   (uuid4(), case["workspace"], case["project"], company_id))
+        for index, contact_id in enumerate(contacts):
+            db.execute("INSERT INTO contact_points(id,workspace_id,company_id,type,normalized_value,validity,checked_at,retention_expires_at) "
+                       "VALUES(%s,%s,%s,'business_email',%s,'provider_marked_valid',%s,%s)",
+                       (contact_id, case["workspace"], company_id, f"contact-{index}@rice.example.test",
+                        datetime.now(timezone.utc),
+                        datetime.now(timezone.utc) + timedelta(days=2)))
+    approve(case, contacts=contacts)
     from buyeros_api.services.policy_service import evaluate_current_policy
     async def run(session):
         return await evaluate_current_policy(session, {"workspace_id": case["workspace"],
@@ -51,6 +66,14 @@ def test_provider_approval_is_current_in_api_and_worker_with_exact_column_privil
     assert worker_gate(case, provider_context())["allowed"]
     assert not worker_gate(case, provider_context(account_reference="other"))["allowed"]
     assert not worker_gate(case, provider_context(project_id=uuid4()))["allowed"]
+    from types import SimpleNamespace
+    from buyeros_api.services.buyer_read import contact_detail
+    async def read_contacts(session):
+        return await contact_detail(session, workspace_id=case["workspace"],
+                                    buyer=SimpleNamespace(company_id=company_id, project_id=case["project"]))
+    visible = owner_run(case, read_contacts, runtime=True)
+    assert sorted(item["id"] for item in visible) == sorted(str(contact) for contact in contacts)
+    assert all(item["value"].startswith("contact-") for item in visible)
     with psycopg.connect(case["dsn"]) as db:
         for name in ("policy_controller_authorities", "policy_activation_requests", "policy_activation_resolutions"):
             assert not db.execute("SELECT has_table_privilege('buyeros_worker',%s,'SELECT')", (name,)).fetchone()[0]

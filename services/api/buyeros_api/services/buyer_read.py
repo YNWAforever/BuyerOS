@@ -24,22 +24,29 @@ async def contact_detail(session, *, workspace_id, buyer) -> list[dict]:
     """Purpose-gated retained values for authorized detail readers, never list fixtures."""
     from datetime import datetime, timezone
     from ..db.runs import ContactPoint
-    from .policy_service import evaluate_current_policy
+    from .policy_service import evaluate_contact_policies
+    from .provider_policy_context import company_context
 
     now = datetime.now(timezone.utc)
     rows = (await session.execute(select(ContactPoint).where(
         ContactPoint.workspace_id == workspace_id, ContactPoint.company_id == buyer.company_id,
         ContactPoint.quarantined.is_(False), ContactPoint.retention_expires_at > now,
     ).order_by(ContactPoint.id).limit(100))).scalars().all()
+    if not rows:
+        return []
+    base_context = await company_context(
+        session, project_id=buyer.project_id, company_id=buyer.company_id, action="contact.read",
+    )
+    gates = await evaluate_contact_policies(
+        session, workspace_id=workspace_id, project_id=buyer.project_id,
+        company_id=buyer.company_id, contact_ids=[contact.id for contact in rows],
+        purpose="contact_research", now=now,
+        use_contexts={contact.id: base_context.model_copy(update={"recipient_ref": contact.id})
+                      for contact in rows},
+    )
     result = []
     for contact in rows:
-        from .provider_policy_context import company_context
-        use = await company_context(session, project_id=buyer.project_id, company_id=buyer.company_id,
-                                    action="contact.read", recipient_ref=contact.id)
-        gate = await evaluate_current_policy(session, {"workspace_id": workspace_id,
-            "project_id": buyer.project_id, "company_id": buyer.company_id,
-            "contact_point_id": contact.id}, "contact_research", now, use_context=use)
-        if not gate["allowed"]:
+        if not gates[contact.id]["allowed"]:
             continue
         item = {"id": str(contact.id), "company_id": str(contact.company_id), "type": contact.type,
             "value": contact.normalized_value, "validity": contact.validity, "version": contact.version,

@@ -78,6 +78,11 @@ export class SessionScope {
   isCurrent(identity: string): boolean { return identity === this.identity(); }
   controller(): AbortController { return this.currentController; }
   token(): string | undefined { return this.currentToken; }
+  clearTokenIfCurrent(token: string): boolean {
+    if (this.currentToken !== token) return false;
+    this.setToken(undefined);
+    return true;
+  }
   setToken(token: string | undefined): void {
     if (this.currentToken === token) return;
     if (!token) for (const listener of this.clearListeners) {try {listener();} catch {/* Security clearing cannot be prevented by a buffer/storage failure. */}}

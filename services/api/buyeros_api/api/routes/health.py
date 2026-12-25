@@ -85,7 +85,7 @@ async def readiness(workspace_id: uuid.UUID, request: Request, principal: Princi
     from ..errors import envelope
 
     from sqlalchemy import select
-    from ...db.worker import WorkerHeartbeat
+    from ...db.worker import CELERY_CONSUMER_HEARTBEAT, WorkerHeartbeat
     from ..deps import load_membership, permission_for_roles, tenant_scoped
     from ..errors import ApiError
     from ...settings import get_settings
@@ -96,7 +96,8 @@ async def readiness(workspace_id: uuid.UUID, request: Request, principal: Princi
             raise ApiError(403, "PERMISSION_DENIED", "insufficient role")
         from ...db.worker_execution import WorkerRuntimeControl
         backend, enabled = (await session.execute(select(WorkerRuntimeControl.backend, WorkerRuntimeControl.enabled))).one()
-        heartbeat = (await session.execute(select(WorkerHeartbeat)
+        heartbeat = (await session.execute(select(WorkerHeartbeat).where(
+            WorkerHeartbeat.worker_id == CELERY_CONSUMER_HEARTBEAT)
             .order_by(WorkerHeartbeat.observed_at.desc()).limit(1))).scalar_one_or_none() if backend == 'celery' and enabled else None
         worker, queue = "unavailable", "unavailable"
         if backend == 'cloudflare':

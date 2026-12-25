@@ -51,6 +51,7 @@ export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',on
   const recovery=workspace&&project?uncertainResearchBody({client,session,apiBaseUrl,workspaceId:workspace,projectId:project}):null;
   const [list,setList]=useState<Load>({kind:'loading'}),[offset,setOffset]=useState(0);
   const [run,setRun]=useState<Run|null>(null),[detailError,setDetailError]=useState(''),[busy,setBusy]=useState(false);
+  const [resume,setResume]=useState(0);
   const [profileRead,setProfileRead]=useState<ProfileRead|null>(null),[profileRefresh,setProfileRefresh]=useState(0);
   const canOpenProfile=Boolean(onReviewProfile);
   const profileKey=JSON.stringify([snapshot.identity,profileRefresh,setupProfile]);
@@ -125,6 +126,7 @@ export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',on
       if(!active||!session.isCurrent(identity))return;
       if(value.project_id!==ctx.projectId){setDetailError('Run not found (404)');return;}
       setRun(value);
+      if(['completed','cancelled','blocked','failed','partial','paused_budget'].includes(value.status))return;
       unsubscribe=subscribeRun({runId,afterSequence:value.last_event_sequence,ctx,onEvent:update=>{
         if(!active||!session.isCurrent(identity))return;
         if(update.kind==='connection')setTransport(update.transport);
@@ -136,7 +138,7 @@ export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',on
       }});
     }).catch(error=>{if(active&&session.isCurrent(identity)&&!(error instanceof LiveCancelled))setDetailError(describeLiveError(error));});
     return()=>{active=false;unsubscribe();};
-  },[ctx,session,runId]);
+  },[ctx,session,runId,resume]);
   async function start(){
     if(!ctx||!profile||busyRef.current||!canStart||!researchAvailable)return;
     const targetCount=Number(target),amount=maxCost.trim();
@@ -158,7 +160,7 @@ export function LiveRunProgress({runId,canStart,canReview=false,t,locale='en',on
     busyRef.current=true;setBusy(true);setDetailError('');
     try{const value=kind==='cancel'?await cancelRun(ctx,run,reason.trim(),crypto.randomUUID())
       :await retryRun(ctx,run,reason.trim(),crypto.randomUUID());
-      if(current()){setRun(value);setReason('');}
+      if(current()){setRun(value);setReason('');if(kind==='retry')setResume(count=>count+1);}
     }catch(error){if(current()&&!(error instanceof LiveCancelled))setDetailError(describeLiveError(error));}
     finally{busyRef.current=false;setBusy(false);}
   }
